@@ -42,16 +42,16 @@ public class WeaponDetector extends IScriptable {
   public static func LogEquippedWeapon() -> Void {
     let player: wref<PlayerPuppet> = GetPlayer(GetGameInstance());
     if !IsDefined(player) {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Гравець не знайдений (можливо, ти не в грі).");
+      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Player not found (maybe you are not in-game).");
       return;
     }
 
     if !player.m_wss_hasWeapon {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Зброю ще не зафіксовано. Візьми будь-яку зброю в руки і спробуй ще раз.");
+      LogChannel(n"DEBUG", "[WeaponSkinSwapper] No weapon detected yet. Equip any weapon and try again.");
       return;
     }
 
-    WeaponDetector.LogWeapon(player.m_wss_currentWeaponID, "Активна зброя");
+    WeaponDetector.LogWeapon(player.m_wss_currentWeaponID, "Current weapon");
   }
 
   // Спільна функція логування — використовується і з події, і з ручного виклику.
@@ -60,8 +60,8 @@ public class WeaponDetector extends IScriptable {
     let displayName: String = WeaponDetector.GetItemDisplayName(tweakDBID);
 
     LogChannel(n"DEBUG", "[WeaponSkinSwapper] " + label + ": " + displayName);
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] TweakDBID (тип зброї): " + TDBID.ToStringDEBUG(tweakDBID));
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] ItemID (конкретний інстанс): " + ToString(itemID));
+    LogChannel(n"DEBUG", "[WeaponSkinSwapper] TweakDBID (weapon type): " + TDBID.ToStringDEBUG(tweakDBID));
+    LogChannel(n"DEBUG", "[WeaponSkinSwapper] ItemID (specific instance): " + ToString(itemID));
   }
 
   // Дістає локалізовану назву предмета з TweakDB-запису.
@@ -70,7 +70,7 @@ public class WeaponDetector extends IScriptable {
     if IsDefined(record) {
       return GetLocalizedTextByKey(record.DisplayName());
     }
-    return "Невідома зброя (запис не знайдено в TweakDB)";
+    return "Unknown weapon (TweakDB record not found)";
   }
 }
 
@@ -81,7 +81,7 @@ protected cb func OnWeaponEquipEvent(event: ref<WeaponEquipEvent>) -> Bool {
   if IsDefined(item) {
     this.m_wss_currentWeaponID = item.GetItemID();
     this.m_wss_hasWeapon = true;
-    WeaponDetector.LogWeapon(this.m_wss_currentWeaponID, "Заеквіплено зброю");
+    WeaponDetector.LogWeapon(this.m_wss_currentWeaponID, "Weapon equipped");
   }
   return wrappedMethod(event);
 }
