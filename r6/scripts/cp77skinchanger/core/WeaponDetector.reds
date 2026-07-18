@@ -1,10 +1,17 @@
 // Без "module" — клас лишається глобальним
 // ============================================================
 // Крок 1 (MVP): Визначення зброї в руках гравця
-// Файл кладеться в: r6/scripts/cp77skinchanger/core/WeaponDetector.reds
+// Файл кладеться в: r6/scripts/МійМод/Core/WeaponDetector.reds
+//
+// v2: прибрано методи пошуку скінів (GetWeaponSkinAppearances /
+// GetWeaponAppearanceInfo / TestSkinAppearances з OLD-версії) —
+// підхід через перебір flat-полів .appearanceName/.skin/.isSkin
+// виявився хибним (ці поля майже завжди порожні у TweakDB).
+// Пошук "родини" скінів тепер робить VariantFamilyResolver.reds
+// через appearanceResourceName (див. Крок 2 в документації).
 // ============================================================
 
-// Додаємо власні поля прямо на клас гравця
+// Власні поля прямо на класі гравця
 @addField(PlayerPuppet)
 public let m_wss_currentWeaponID: ItemID;
 
@@ -40,7 +47,7 @@ public class WeaponDetector extends IScriptable {
   }
 
   // Дістає локалізовану назву предмета
-  private static func GetItemDisplayName(tweakDBID: TweakDBID) -> String {
+  public static func GetItemDisplayName(tweakDBID: TweakDBID) -> String {
     let record: wref<Item_Record> = TweakDBInterface.GetItemRecord(tweakDBID);
     if IsDefined(record) {
       return GetLocalizedTextByKey(record.DisplayName());
@@ -49,107 +56,21 @@ public class WeaponDetector extends IScriptable {
   }
 
   // ============================================================
-  // Другий етап першого кроку - отримання списку скінів
+  // Публічні геттери для інших модулів (VariantFamilyResolver,
+  // WeaponSwapService тощо) — щоб не лізти напряму в приватний
+  // стан гравця з іншого файлу.
   // ============================================================
 
-  public static func GetWeaponSkinAppearances(weaponItemID: ItemID) -> array<String> {
-    let skinAppearances: array<String> = [];
-
-    // Отримуємо TweakDB ID для конкретної зброї
-    let weaponTDBID = ItemID.GetTDBID(weaponItemID);
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Шукаємо скіни для зброї: " + TDBID.ToStringDEBUG(weaponTDBID));
-
-    let weaponRecord = TweakDBInterface.GetItemRecord(weaponTDBID);
-    if !IsDefined(weaponRecord) {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Запис зброї не знайдено в TweakDB");
-      return skinAppearances;
+  public static func GetCurrentWeaponID(player: wref<PlayerPuppet>) -> ItemID {
+    if IsDefined(player) && player.m_wss_hasWeapon {
+      return player.m_wss_currentWeaponID;
     }
-
-    let weaponTypeName = TDBID.ToStringDEBUG(weaponTDBID);
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Weapon type name: " + weaponTypeName);
-
-    // 1. Перебір усіх записів зброї (тільки для дебагу!)
-    let itemRecords = TweakDBInterface.GetRecords(n"Weapon_Record");
-
-    for record in itemRecords {
-      if IsDefined(record) {
-        let recordID = record.GetID();
-        let idString = TDBID.ToStringDEBUG(recordID);
-
-        let appNameTDBID = TDBID.Create(idString + ".appearanceName");
-        let appearanceName = TweakDBInterface.GetFlat(appNameTDBID);
-        if IsDefined(appearanceName) {
-          LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found appearance: " + ToString(appearanceName));
-          ArrayPush(skinAppearances, ToString(appearanceName));
-        }
-
-        let skinTDBID = TDBID.Create(idString + ".skin");
-        let skinField = TweakDBInterface.GetFlat(skinTDBID);
-        if IsDefined(skinField) {
-          LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found skin: " + ToString(skinField));
-          ArrayPush(skinAppearances, ToString(skinField));
-        }
-      }
-    }
-
-    // 2. Додатковий пошук через Item_Record (тільки для дебагу!)
-    let allItemRecords = TweakDBInterface.GetRecords(n"Item_Record");
-    
-    for record in allItemRecords {
-      if IsDefined(record) {
-        let recordID = record.GetID();
-        let idString = TDBID.ToStringDEBUG(recordID);
-        
-        let isSkinTDBID = TDBID.Create(idString + ".isSkin");
-
-        if TweakDBInterface.GetBool(isSkinTDBID, false) {
-          let nameTDBID = TDBID.Create(idString + ".name");
-          let skinNameFlat = TweakDBInterface.GetFlat(nameTDBID);
-          
-          if IsDefined(skinNameFlat) {
-            let skinName: String = ToString(skinNameFlat);
-            ArrayPush(skinAppearances, skinName);
-          }
-        }
-      }
-    }
-
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found " + ToString(ArraySize(skinAppearances)) + " appearances");
-    return skinAppearances;
+    let empty: ItemID;
+    return empty;
   }
 
-  // Функція, яка видає інформацію про скіни в зручному форматі
-  public static func GetWeaponAppearanceInfo(weaponItemID: ItemID) -> String {
-    let appearances = WeaponDetector.GetWeaponSkinAppearances(weaponItemID);
-
-    if ArraySize(appearances) == 0 {
-      return "No custom appearances found for this weapon type";
-    }
-
-    let info = "Available appearances for weapon (" + TDBID.ToStringDEBUG(ItemID.GetTDBID(weaponItemID)) + "): ";
-
-    let i = 0;
-    while i < ArraySize(appearances) {
-      if i > 0 {
-        info = info + ", ";
-      }
-      info = info + appearances[i];
-      i += 1; 
-    }
-
-    return info;
-  }
-
-  // Тестувальний метод для перевірки функціональності скінів
-  public static func TestSkinAppearances() -> Void {
-    let player: wref<PlayerPuppet> = GetPlayer(GetGameInstance());
-    if !IsDefined(player) || !player.m_wss_hasWeapon {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] No weapon found for skin test");
-      return;
-    }
-
-    let appearances = WeaponDetector.GetWeaponSkinAppearances(player.m_wss_currentWeaponID);
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Test results: " + WeaponDetector.GetWeaponAppearanceInfo(player.m_wss_currentWeaponID));
+  public static func HasWeaponEquipped(player: wref<PlayerPuppet>) -> Bool {
+    return IsDefined(player) && player.m_wss_hasWeapon;
   }
 } // КІНЕЦЬ КЛАСУ WeaponDetector
 
