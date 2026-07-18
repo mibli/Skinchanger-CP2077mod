@@ -37,6 +37,25 @@ public class VariantFamilyResolver extends IScriptable {
 
   // Повертає TweakDBID усіх варіантів зброї з тієї ж родини,
   // що й задана зброя (включно з нею самою).
+  //
+  // ФІЛЬТР №2 (доданий після практичної перевірки на 3 моделях зброї):
+  // сам по собі збіг appearanceResourceName ловить забагато стороннього —
+  // ItemPass_*, Craftable_*, VHard_50_*/Weak_20_* (лут-таблиці складності
+  // NPC), і навіть повністю чужу зброю (Preset_Psycho_* потрапляв у список
+  // Carnage). Тому додатково перевіряємо, що ім'я запису відповідає
+  // патерну "Preset_<токен родини>_..." — токен дістаємо з імені САМОЇ
+  // зброї в руках, а не з appearanceResourceName.
+  //
+  // ФІЛЬТР №3 (тір рідкості): один і той самий "скін" в грі існує як
+  // ОКРЕМИЙ TweakDB-запис для кожного тіру рідкості (Preset_Nue_Maiko,
+  // Preset_Nue_Maiko_Epic, Preset_Nue_Maiko_Legendary — три різні записи,
+  // не варіації одного). Поле "quality" в TweakDB тут НЕ допомагає —
+  // перевірено вручну в WolvenKit: воно показує "Quality.Random" в
+  // ОБОХ записах однаково, це, судячи з усього, налаштування рандомізації
+  // при спавні в лут-таблиці, а не фіксований тір самого запису.
+  // Тому визначаємо тір так само, як родину — за іменем запису (костиль,
+  // але working): якщо останнє слово в імені — один з відомих тірів,
+  // це і є тір; інакше вважаємо "базовий" (без суфікса) тір.
   public static func GetFamilyVariants(weaponItemID: ItemID) -> array<TweakDBID> {
     let variants: array<TweakDBID> = [];
 
@@ -47,6 +66,15 @@ public class VariantFamilyResolver extends IScriptable {
       LogChannel(n"DEBUG", "[WeaponSkinSwapper] appearanceResourceName not found for " + TDBID.ToStringDEBUG(weaponTDBID) + " - either the Step 2 hypothesis doesn't hold for this weapon, or the field name is wrong.");
       return variants;
     }
+
+    // Токен родини з імені самої зброї в руках (напр. "Preset_Carnage_Edgerunners" -> "Carnage").
+    // Якщо зброя не відповідає патерну "Preset_X_Y" — токен порожній, і фільтр №2
+    // просто не застосовується (fallback лише на appearanceResourceName, як і раніше;
+    // це відомий відкритий кейс з розділу 5 документації).
+    let familyToken: String = VariantFamilyResolver.ExtractFamilyToken(weaponTDBID);
+
+    // Тір рідкості поточної зброї (напр. "Epic", "Legendary", або "" якщо базовий).
+    let baseRarity: String = VariantFamilyResolver.ExtractRarityToken(weaponTDBID);
 
     // Підтверджено в WolvenKit (Records-панель, заголовок над полями
     // запису): реальний клас — "gamedataWeaponItem_Record", не
@@ -76,7 +104,9 @@ public class VariantFamilyResolver extends IScriptable {
         }
         // --- /ДІАГНОСТИКА ---
 
-        if !Equals(candidateAppearanceRes, "") && Equals(candidateAppearanceRes, baseAppearanceRes) {
+        if !Equals(candidateAppearanceRes, "") && Equals(candidateAppearanceRes, baseAppearanceRes)
+           && VariantFamilyResolver.MatchesFamilyToken(recordID, familyToken)
+           && Equals(VariantFamilyResolver.ExtractRarityToken(recordID), baseRarity) {
           ArrayPush(variants, recordID);
         }
       }
@@ -89,6 +119,97 @@ public class VariantFamilyResolver extends IScriptable {
 
     LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found " + ToString(ArraySize(variants)) + " variants in family \"" + baseAppearanceRes + "\"");
     return variants;
+  }
+
+  // Витягує тір рідкості з імені запису за останнім словом (костиль,
+  // задокументований вище над GetFamilyVariants). Повертає "" якщо
+  // останнє слово не входить у список відомих тірів — це означає
+  // "базовий" тір (без суфікса рідкості в імені).
+  private static func ExtractRarityToken(recordID: TweakDBID) -> String {
+    let full: String = TDBID.ToStringDEBUG(recordID);
+    let dotParts: array<String> = StrSplit(full, ".");
+    if ArraySize(dotParts) == 0 {
+      return "";
+    }
+
+    let nameOnly: String = dotParts[ArraySize(dotParts) - 1];
+    let underscoreParts: array<String> = StrSplit(nameOnly, "_");
+    if ArraySize(underscoreParts) == 0 {
+      return "";
+    }
+
+    let lastWord: String = underscoreParts[ArraySize(underscoreParts) - 1];
+    let knownRarities: array<String> = ["Common", "Uncommon", "Rare", "Epic", "Legendary"];
+
+    let i: Int32 = 0;
+    while i < ArraySize(knownRarities) {
+      if Equals(lastWord, knownRarities[i]) {
+        return lastWord;
+      }
+      i += 1;
+    }
+    return "";
+  }
+
+  // Витягує "токен родини" з імені TweakDB-запису за патерном "Preset_X_...".
+  // Напр. "Items.Preset_Carnage_Edgerunners" -> "Carnage".
+  // Повертає "" якщо запис не відповідає патерну (не починається з "Preset_"
+  // або має менше 2 частин після розбиття по "_") — це навмисно, щоб не
+  // вигадувати токен там, де його немає.
+  private static func ExtractFamilyToken(recordID: TweakDBID) -> String {
+    let full: String = TDBID.ToStringDEBUG(recordID);
+    let dotParts: array<String> = StrSplit(full, ".");
+    if ArraySize(dotParts) == 0 {
+      return "";
+    }
+
+    let nameOnly: String = dotParts[ArraySize(dotParts) - 1];
+    let underscoreParts: array<String> = StrSplit(nameOnly, "_");
+    if ArraySize(underscoreParts) < 2 {
+      return "";
+    }
+    if !Equals(underscoreParts[0], "Preset") {
+      return "";
+    }
+
+    return underscoreParts[1];
+  }
+
+  // Перевіряє, чи належить кандидат тій самій родині за іменем.
+  // М'яка перевірка: familyToken має ЗУСТРІЧАТИСЬ серед частин імені
+  // кандидата (не обов'язково на позиції [1]) — це потрібно, щоб не
+  // відсіювати легітимні варіанти на кшталт "Preset_V_Unity" (токен
+  // "Unity" тут на позиції [2], а не [1]).
+  // Якщо familyToken порожній (базова зброя сама не відповідає патерну) —
+  // фільтр пропускається (повертає true), fallback лише на appearanceResourceName.
+  private static func MatchesFamilyToken(recordID: TweakDBID, familyToken: String) -> Bool {
+    if Equals(familyToken, "") {
+      return true;
+    }
+
+    let candidateFull: String = TDBID.ToStringDEBUG(recordID);
+    let dotParts: array<String> = StrSplit(candidateFull, ".");
+    if ArraySize(dotParts) == 0 {
+      return false;
+    }
+
+    let nameOnly: String = dotParts[ArraySize(dotParts) - 1];
+    let underscoreParts: array<String> = StrSplit(nameOnly, "_");
+    if ArraySize(underscoreParts) < 2 {
+      return false;
+    }
+    if !Equals(underscoreParts[0], "Preset") {
+      return false;
+    }
+
+    let i: Int32 = 1;
+    while i < ArraySize(underscoreParts) {
+      if Equals(underscoreParts[i], familyToken) {
+        return true;
+      }
+      i += 1;
+    }
+    return false;
   }
 
   // Дістає значення поля appearanceResourceName з TweakDB-запису.
