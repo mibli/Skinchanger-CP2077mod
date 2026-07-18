@@ -1,35 +1,10 @@
-// Без "module" — клас лишається глобальним, це навмисно на етапі дебагу:
-// з module-неймспейсом CET Lua-консоль не бачить клас під коротким іменем
-// напряму (RTTI мангінг імен), а мод поки що складається з одного файлу,
-// конфлікт назв малоймовірний. Повернемось до module-неймспейсу пізніше,
-// коли з'явиться кілька класів і буде готовий власний UI замість ручних
-// викликів з консолі.
-
+// Без "module" — клас лишається глобальним
 // ============================================================
 // Крок 1 (MVP): Визначення зброї в руках гравця
 // Файл кладеться в: r6/scripts/cp77skinchanger/core/WeaponDetector.reds
-//
-// ПІДХІД: офіційно задокументовані патерни з redscript wiki:
-//   - @addField(PlayerPuppet) — додає СПРАВЖНЄ поле прямо на клас гравця
-//     (https://wiki.redmodding.org/redscript/language/language-features/annotations),
-//     тому дані просто живуть в this.поле, без плутанини зі статичними полями
-//     класу (звичайні redscript-класи не підтримують мутабельні static let —
-//     ми на практиці отримали "unresolved reference", коли пробували так).
-//   - @wrapMethod(PlayerPuppet).OnWeaponEquipEvent — перехоплює подію
-//     екіпірування зброї (https://wiki.redmodding.org/redscript/references-and-examples/weapons).
-//
-// Як тестувати:
-//   1. Запусти гру з CET.
-//   2. Візьми в руки будь-яку зброю (не кулаки) — подія спрацює автоматично,
-//      і в лозі одразу з'явиться назва/ID зброї.
-//   3. Додатково можна викликати вручну з CET-консолі (~ або F1 → Console):
-//        WeaponDetector.LogEquippedWeapon()
-//   4. Дивись вивід у вкладці CET, де показуються логи каналу DEBUG
-//      (внизу основного вікна CET — не Lua-консоль, LogChannel пише саме туди).
 // ============================================================
 
-// Додаємо власні поля прямо на клас гравця (префікс m_wss_, щоб не
-// перетнутись з полями інших модів, які теж можуть додавати щось через @addField).
+// Додаємо власні поля прямо на клас гравця
 @addField(PlayerPuppet)
 public let m_wss_currentWeaponID: ItemID;
 
@@ -54,7 +29,7 @@ public class WeaponDetector extends IScriptable {
     WeaponDetector.LogWeapon(player.m_wss_currentWeaponID, "Current weapon");
   }
 
-  // Спільна функція логування — використовується і з події, і з ручного виклику.
+  // Спільна функція логування
   public static func LogWeapon(itemID: ItemID, label: String) -> Void {
     let tweakDBID: TweakDBID = ItemID.GetTDBID(itemID);
     let displayName: String = WeaponDetector.GetItemDisplayName(tweakDBID);
@@ -64,7 +39,7 @@ public class WeaponDetector extends IScriptable {
     LogChannel(n"DEBUG", "[WeaponSkinSwapper] ItemID (specific instance): " + ToString(itemID));
   }
 
-  // Дістає локалізовану назву предмета з TweakDB-запису.
+  // Дістає локалізовану назву предмета
   private static func GetItemDisplayName(tweakDBID: TweakDBID) -> String {
     let record: wref<Item_Record> = TweakDBInterface.GetItemRecord(tweakDBID);
     if IsDefined(record) {
@@ -72,9 +47,117 @@ public class WeaponDetector extends IScriptable {
     }
     return "Unknown weapon (TweakDB record not found)";
   }
-}
 
-// Хук на подію екіпірування зброї — офіційний задокументований патерн.
+  // ============================================================
+  // Другий етап першого кроку - отримання списку скінів
+  // ============================================================
+
+  public static func GetWeaponSkinAppearances(weaponItemID: ItemID) -> array<String> {
+    let skinAppearances: array<String> = [];
+
+    // Отримуємо TweakDB ID для конкретної зброї
+    let weaponTDBID = ItemID.GetTDBID(weaponItemID);
+    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Шукаємо скіни для зброї: " + TDBID.ToStringDEBUG(weaponTDBID));
+
+    let weaponRecord = TweakDBInterface.GetItemRecord(weaponTDBID);
+    if !IsDefined(weaponRecord) {
+      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Запис зброї не знайдено в TweakDB");
+      return skinAppearances;
+    }
+
+    let weaponTypeName = TDBID.ToStringDEBUG(weaponTDBID);
+    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Weapon type name: " + weaponTypeName);
+
+    // 1. Перебір усіх записів зброї (тільки для дебагу!)
+    let itemRecords = TweakDBInterface.GetRecords(n"Weapon_Record");
+
+    for record in itemRecords {
+      if IsDefined(record) {
+        let recordID = record.GetID();
+        let idString = TDBID.ToStringDEBUG(recordID);
+
+        let appNameTDBID = TDBID.Create(idString + ".appearanceName");
+        let appearanceName = TweakDBInterface.GetFlat(appNameTDBID);
+        if IsDefined(appearanceName) {
+          LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found appearance: " + ToString(appearanceName));
+          ArrayPush(skinAppearances, ToString(appearanceName));
+        }
+
+        let skinTDBID = TDBID.Create(idString + ".skin");
+        let skinField = TweakDBInterface.GetFlat(skinTDBID);
+        if IsDefined(skinField) {
+          LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found skin: " + ToString(skinField));
+          ArrayPush(skinAppearances, ToString(skinField));
+        }
+      }
+    }
+
+    // 2. Додатковий пошук через Item_Record (тільки для дебагу!)
+    let allItemRecords = TweakDBInterface.GetRecords(n"Item_Record");
+    
+    for record in allItemRecords {
+      if IsDefined(record) {
+        let recordID = record.GetID();
+        let idString = TDBID.ToStringDEBUG(recordID);
+        
+        let isSkinTDBID = TDBID.Create(idString + ".isSkin");
+
+        if TweakDBInterface.GetBool(isSkinTDBID, false) {
+          let nameTDBID = TDBID.Create(idString + ".name");
+          let skinNameFlat = TweakDBInterface.GetFlat(nameTDBID);
+          
+          if IsDefined(skinNameFlat) {
+            let skinName: String = ToString(skinNameFlat);
+            ArrayPush(skinAppearances, skinName);
+          }
+        }
+      }
+    }
+
+    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found " + ToString(ArraySize(skinAppearances)) + " appearances");
+    return skinAppearances;
+  }
+
+  // Функція, яка видає інформацію про скіни в зручному форматі
+  public static func GetWeaponAppearanceInfo(weaponItemID: ItemID) -> String {
+    let appearances = WeaponDetector.GetWeaponSkinAppearances(weaponItemID);
+
+    if ArraySize(appearances) == 0 {
+      return "No custom appearances found for this weapon type";
+    }
+
+    let info = "Available appearances for weapon (" + TDBID.ToStringDEBUG(ItemID.GetTDBID(weaponItemID)) + "): ";
+
+    let i = 0;
+    while i < ArraySize(appearances) {
+      if i > 0 {
+        info = info + ", ";
+      }
+      info = info + appearances[i];
+      i += 1; 
+    }
+
+    return info;
+  }
+
+  // Тестувальний метод для перевірки функціональності скінів
+  public static func TestSkinAppearances() -> Void {
+    let player: wref<PlayerPuppet> = GetPlayer(GetGameInstance());
+    if !IsDefined(player) || !player.m_wss_hasWeapon {
+      LogChannel(n"DEBUG", "[WeaponSkinSwapper] No weapon found for skin test");
+      return;
+    }
+
+    let appearances = WeaponDetector.GetWeaponSkinAppearances(player.m_wss_currentWeaponID);
+    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Test results: " + WeaponDetector.GetWeaponAppearanceInfo(player.m_wss_currentWeaponID));
+  }
+} // КІНЕЦЬ КЛАСУ WeaponDetector
+
+// ============================================================
+// ХУКИ (повинні бути за межами класу)
+// ============================================================
+
+// Хук на подію екіпірування зброї
 @wrapMethod(PlayerPuppet)
 protected cb func OnWeaponEquipEvent(event: ref<WeaponEquipEvent>) -> Bool {
   let item: wref<ItemObject> = event.item;
@@ -85,15 +168,3 @@ protected cb func OnWeaponEquipEvent(event: ref<WeaponEquipEvent>) -> Bool {
   }
   return wrappedMethod(event);
 }
-
-// ============================================================
-// Якщо знову знадобиться дослідити RTTI гравця через CET:
-//
-//   player = Game.GetPlayer()
-//   dmp = Dump(player, false)
-//   dmpstr = tostring(dmp)
-//   for line in dmpstr:gmatch("[^\n]+") do if line:find("Weapon") then print(line) end end
-//
-// ВАЖЛИВО: пам'ятай, що не все видиме через Dump() доступне з redscript —
-// приватні native-поля видно в Lua-рефлексії, але не в самому redscript.
-// ============================================================
