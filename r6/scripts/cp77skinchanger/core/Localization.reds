@@ -107,6 +107,17 @@ class WSSLocalizationService extends ScriptableService {
     this.SetEntry("en", "popup.crafted_warning", "This weapon is crafted. Changing its skin will convert it to a standard preset.");
     this.SetEntry("en", "popup.suffix_crafted_base", " (crafted base)");
     this.SetEntry("en", "popup.suffix_current_reroll", " (current)");
+
+    // Односкладові варіанти проходять через WSSLocalization.VariantLabel(),
+    // яка шукає саме ці ключі — без них лейбл лишався сирим "VARIANT.NEON" тощо.
+    this.SetEntry("en", "variant.default", "Default");
+    this.SetEntry("en", "variant.neon", "Neon");
+    this.SetEntry("en", "variant.military", "Military");
+    this.SetEntry("en", "variant.pimp", "Pimp");
+    this.SetEntry("en", "variant.krausser", "Krausser");
+    this.SetEntry("en", "variant.trauma", "Trauma Team");
+    this.SetEntry("en", "variant.arasaka_2020", "Arasaka (2020)");
+    this.SetEntry("en", "variant.arasaka_2077", "Arasaka (2077)");
   }
 
   public func Reset() -> Void {

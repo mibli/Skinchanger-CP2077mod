@@ -6,7 +6,7 @@
 // Liberty, Achilles, Nue, Defender, Ajax, Nekomata) — деталі й історія
 // дослідження в documentation_plan_v3.md, розділ 4, Крок 2.
 //
-// Три фільтри працюють разом:
+// Чотири фільтри працюють разом:
 //   1. appearanceResourceName має збігатись (базовий сигнал "та сама модель").
 //   2. Ім'я запису має відповідати патерну "Preset_<родина>_..." з тим самим
 //      токеном родини, що й у зброї в руках (відсіює ItemPass_*/Craftable_*/
@@ -14,6 +14,11 @@
 //   3. Тір рідкості (за останнім словом імені: Common/Uncommon/Rare/Epic/
 //      Legendary) має збігатись — інакше один скін показувався б по 2-3 рази
 //      (Maiko / Maiko_Epic / Maiko_Legendary — три різні TweakDB-записи).
+//   4. Денай-список технічних токенів (Unbreakable/Retrofix/Left/Hand) —
+//      спостережено наживо в UI-попапі, що ці суфікси плутають гравця поруч
+//      зі справжніми скінами. Евристика, не гарантія — якщо колись знайдеться
+//      легітимний скін з таким словом у назві, він теж відсіється помилково.
+//      Сама зброя в руках ніколи не ховається зі свого ж списку (виняток).
 //
 // Відомі відкриті питання (не вирішувати тут, дивись documentation_plan_v3.md):
 //   - Craftable_* зброя в руках — familyToken буде порожній (ExtractFamilyToken
@@ -50,7 +55,8 @@ public class VariantFamilyResolver extends IScriptable {
 
         if !Equals(candidateAppearanceRes, "") && Equals(candidateAppearanceRes, baseAppearanceRes)
            && VariantFamilyResolver.MatchesFamilyToken(recordID, familyToken)
-           && Equals(VariantFamilyResolver.ExtractRarityToken(recordID), baseRarity) {
+           && Equals(VariantFamilyResolver.ExtractRarityToken(recordID), baseRarity)
+           && (Equals(TDBID.ToStringDEBUG(recordID), TDBID.ToStringDEBUG(weaponTDBID)) || !VariantFamilyResolver.IsKnownTechnicalVariant(recordID)) {
           ArrayPush(variants, recordID);
         }
       }
@@ -156,6 +162,39 @@ public class VariantFamilyResolver extends IScriptable {
     while i < ArraySize(underscoreParts) {
       if Equals(underscoreParts[i], familyToken) {
         return true;
+      }
+      i += 1;
+    }
+    return false;
+  }
+
+  // ФІЛЬТР №4 (доданий після реального тесту UI, не гадання): суфікси
+  // _Unbreakable, _Left_Hand, _Retrofix спостерігались наживо в попапі
+  // мода поруч зі звичайними скінами (Neon/Military/Pimp) і, судячи з назв,
+  // є технічними/службовими версіями (незламна для квестів, ліва рука для
+  // NPC-моделей, виправлена версія бага), а не косметичним вибором для
+  // гравця. Денай-список — евристика, не гарантія (як і фільтр №3).
+  // ВИНЯТОК: якщо це сама зброя в руках — вона НІКОЛИ не ховається зі
+  // свого ж списку варіантів, навіть якщо має технічний суфікс.
+  private static func IsKnownTechnicalVariant(recordID: TweakDBID) -> Bool {
+    let full: String = TDBID.ToStringDEBUG(recordID);
+    let dotParts: array<String> = StrSplit(full, ".");
+    if ArraySize(dotParts) == 0 {
+      return false;
+    }
+
+    let nameOnly: String = dotParts[ArraySize(dotParts) - 1];
+    let underscoreParts: array<String> = StrSplit(nameOnly, "_");
+    let knownTechnicalTokens: array<String> = ["Unbreakable", "Retrofix", "Left", "Hand"];
+
+    let i: Int32 = 0;
+    while i < ArraySize(underscoreParts) {
+      let j: Int32 = 0;
+      while j < ArraySize(knownTechnicalTokens) {
+        if Equals(underscoreParts[i], knownTechnicalTokens[j]) {
+          return true;
+        }
+        j += 1;
       }
       i += 1;
     }
