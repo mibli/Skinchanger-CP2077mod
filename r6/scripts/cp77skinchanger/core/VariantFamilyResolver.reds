@@ -6,7 +6,7 @@
 // Liberty, Achilles, Nue, Defender, Ajax, Nekomata) — деталі й історія
 // дослідження в documentation_plan_v3.md, розділ 4, Крок 2.
 //
-// Чотири фільтри працюють разом:
+// П'ять фільтрів працюють разом:
 //   1. appearanceResourceName має збігатись (базовий сигнал "та сама модель").
 //   2. Ім'я запису має відповідати патерну "Preset_<родина>_..." з тим самим
 //      токеном родини, що й у зброї в руках (відсіює ItemPass_*/Craftable_*/
@@ -19,6 +19,25 @@
 //      зі справжніми скінами. Евристика, не гарантія — якщо колись знайдеться
 //      легітимний скін з таким словом у назві, він теж відсіється помилково.
 //      Сама зброя в руках ніколи не ховається зі свого ж списку (виняток).
+//   5. Iconic-тег (ПІДТВЕРДЖЕНО в WolvenKit, не здогадка — перевірено на
+//      Preset_Liberty_Yorinobu/Dex/Padre/Rogue(_Stash), Preset_Nue_Maiko,
+//      Preset_Ajax_Moron/Amazon: усі quest/NPC-ексклюзивні пресети мають
+//      у полі "tags" додатковий елемент "IconicWeapon", якого немає на
+//      звичайних скінах типу Neon/Pimp/Military. Ці ж записи мають
+//      "statModifierGroups" з "IconicQualityRandomization" замість
+//      звичайного "QualityRandomization" — це, найімовірніше, і є
+//      першопричина бага з "сірою якістю" й несумісними ексклюзивними
+//      weaponMod-слотами (AjaxMoronWeaponMod/PowerOfThePackMod), з яких
+//      почалось це розслідування.
+//      Це поле "tags" на TweakDB-записі — окремий механізм від ігрового
+//      тега на РІВНІ ІНСТАНСА предмета, яким Lua-сторона (classify_weapon)
+//      вже блокує саму зброю в руках через HasTag(itemData, "Iconic")
+//      (інша назва тега, інший рівень — інстанс vs голий TweakDB-запис).
+//      Тут перевіряється голий запис-кандидат через
+//      TweakDBInterface.GetWeaponItemRecord() — той самий record-тип,
+//      де в Tweak Browser видно поле tags поруч зі statModifierGroups.
+//      Сама зброя в руках ніколи не ховається зі свого ж списку (виняток,
+//      як і у фільтрі №4).
 //
 // Відомі відкриті питання (не вирішувати тут, дивись documentation_plan_v3.md):
 //   - Craftable_* зброя в руках — familyToken буде порожній (ExtractFamilyToken
@@ -26,7 +45,14 @@
 //     фільтр №1 — не тестовано окремо, можливо поверне забагато сміття.
 //   - "_Stash"/"_Cutscene"/"_Scene"/"_Hologram" записи проходять усі фільтри,
 //     невідомо чи це справжні скіни для гравця чи спеціальні контекстні
-//     варіанти — перевірити практично на Кроці 3, не гадати.
+//     варіанти — перевірити практично на Кроці 3, не гадати. Rogue_Stash,
+//     ймовірно, тепер відсіється фільтром №5 як IconicWeapon — перевірити.
+//   - IsIconicVariant() покладається на TweakDBInterface.GetWeaponItemRecord()
+//     і record.Tags() — назва методу-геттера логічно виведена з того, що
+//     поле "tags" видно на записі типу gamedataWeaponItem_Record у Tweak
+//     Browser, але сам виклик не перевірений компіляцією. Якщо
+//     GetWeaponItemRecord не існує в API — спробувати
+//     TweakDBInterface.GetItemRecord(recordID) as WeaponItem_Record (каст).
 // ============================================================
 
 public class VariantFamilyResolver extends IScriptable {
@@ -52,11 +78,13 @@ public class VariantFamilyResolver extends IScriptable {
       if IsDefined(record) {
         let recordID: TweakDBID = record.GetID();
         let candidateAppearanceRes: String = VariantFamilyResolver.GetAppearanceResourceName(recordID);
+        let isSelf: Bool = Equals(TDBID.ToStringDEBUG(recordID), TDBID.ToStringDEBUG(weaponTDBID));
 
         if !Equals(candidateAppearanceRes, "") && Equals(candidateAppearanceRes, baseAppearanceRes)
            && VariantFamilyResolver.MatchesFamilyToken(recordID, familyToken)
            && Equals(VariantFamilyResolver.ExtractRarityToken(recordID), baseRarity)
-           && (Equals(TDBID.ToStringDEBUG(recordID), TDBID.ToStringDEBUG(weaponTDBID)) || !VariantFamilyResolver.IsKnownTechnicalVariant(recordID)) {
+           && (isSelf || !VariantFamilyResolver.IsKnownTechnicalVariant(recordID))
+           && (isSelf || !VariantFamilyResolver.IsIconicVariant(recordID)) {
           ArrayPush(variants, recordID);
         }
       }
@@ -199,6 +227,55 @@ public class VariantFamilyResolver extends IScriptable {
       i += 1;
     }
     return false;
+  }
+
+  // ФІЛЬТР №5 (підтверджено в WolvenKit, не здогадка): варіанти типу
+  // Preset_Liberty_Yorinobu, Preset_Liberty_Dex, Preset_Liberty_Padre,
+  // Preset_Liberty_Rogue(_Stash), Preset_Nue_Maiko, Preset_Ajax_Moron/Amazon
+  // тощо — це унікальна iconic-зброя квестових персонажів. Перевірено
+  // напряму в Tweak Browser: на цих записах поле "tags" містить
+  // додатковий елемент "IconicWeapon" (якого немає на звичайних скінах
+  // типу Neon/Pimp/Military), а "statModifierGroups" використовує
+  // "IconicQualityRandomization" замість звичайного "QualityRandomization" —
+  // це, найімовірніше, і є першопричина бага з "сірою якістю" й
+  // несумісними ексклюзивними weaponMod-слотами (Moron/Amazon), з яких
+  // почалась ця розмова.
+  //
+  // Той самий тег ("Iconic"), яким Lua-сторона (classify_weapon) блокує
+  // саму зброю в руках через HasTag(itemData, "Iconic") — це тег гри на
+  // РІВНІ ІНСТАНСА предмета, окремий механізм від цього поля "tags" на
+  // TweakDB-записі. Тут перевіряється голий запис (кандидат ще не є
+  // інстансом у гравця), тому береться саме поле tags через
+  // TweakDBInterface.GetWeaponItemRecord() — той самий record-тип, що
+  // видно в Tweak Browser (де й видно поле statModifierGroups поруч).
+  //
+  // ВИНЯТОК: якщо це сама зброя в руках — вона НІКОЛИ не ховається зі
+  // свого ж списку варіантів, навіть якщо позначена IconicWeapon (так
+  // само, як і у фільтрі №4).
+  // Дістає поле "tags" (array<CName>) з TweakDB-запису напряму через
+  // GetFlat — той самий перевірений підхід, що й GetAppearanceResourceName
+  // нижче, замість типізованих record-класів/методів (GetWeaponItemRecord,
+  // WeaponItem_Record.Tags()), чиє існування в API НЕ підтверджено
+  // компіляцією і, найімовірніше, спричиняло тиху помилку компіляції —
+  // після якої redscript-рушій підхоплював СТАРИЙ закешований бандл замість
+  // нового коду (звідси відсутність [DIAG]-логів і незмінна кількість
+  // варіантів у логах, попри заміну файлу на диску й рестарт гри).
+  private static func GetRecordTags(recordID: TweakDBID) -> array<CName> {
+    let idString: String = TDBID.ToStringDEBUG(recordID);
+    let fieldTDBID: TweakDBID = TDBID.Create(idString + ".tags");
+    let value = TweakDBInterface.GetFlat(fieldTDBID);
+    let tags: array<CName>;
+
+    if IsDefined(value) {
+      tags = FromVariant<array<CName>>(value);
+    }
+
+    return tags;
+  }
+
+  private static func IsIconicVariant(recordID: TweakDBID) -> Bool {
+    let tags: array<CName> = VariantFamilyResolver.GetRecordTags(recordID);
+    return ArrayContains(tags, n"IconicWeapon");
   }
 
   // Дістає значення поля appearanceResourceName з TweakDB-запису.
