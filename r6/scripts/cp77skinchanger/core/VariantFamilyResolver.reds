@@ -158,6 +158,17 @@ public class VariantFamilyResolver extends IScriptable {
       return "";
     }
 
+    // Технічний плейсхолдер-токен одразу після "Preset_" (напр.
+    // "Preset_Base_Lexington", "Preset_Base_Copperhead" — підтверджено в
+    // WolvenKit, той самий шаблонний "Base_"-запис існує в кількох моделях).
+    // Якщо його не пропустити, токеном родини помилково стає "Base" замість
+    // реальної назви моделі ("Lexington"/"Copperhead") — тоді свап з такої
+    // зброї бачить лише самого себе в списку варіантів (жодного Neon/Pimp/
+    // Military і т.д.), бо жоден нормальний пресет не містить токена "Base".
+    if Equals(underscoreParts[1], "Base") && ArraySize(underscoreParts) >= 3 {
+      return underscoreParts[2];
+    }
+
     return underscoreParts[1];
   }
 
@@ -201,7 +212,11 @@ public class VariantFamilyResolver extends IScriptable {
   // мода поруч зі звичайними скінами (Neon/Military/Pimp) і, судячи з назв,
   // є технічними/службовими версіями (незламна для квестів, ліва рука для
   // NPC-моделей, виправлена версія бага), а не косметичним вибором для
-  // гравця. Денай-список — евристика, не гарантія (як і фільтр №3).
+  // гравця. Токен "Base" (напр. Preset_Base_Lexington, Preset_Base_Copperhead)
+  // додано після підтвердженого в грі бага — це шаблонний/технічний запис,
+  // не косметичний скін (див. також фікс у ExtractFamilyToken, де цей самий
+  // токен пропускається при визначенні родини зброї в руках). Денай-список —
+  // евристика, не гарантія (як і фільтр №3).
   // ВИНЯТОК: якщо це сама зброя в руках — вона НІКОЛИ не ховається зі
   // свого ж списку варіантів, навіть якщо має технічний суфікс.
   private static func IsKnownTechnicalVariant(recordID: TweakDBID) -> Bool {
@@ -213,7 +228,15 @@ public class VariantFamilyResolver extends IScriptable {
 
     let nameOnly: String = dotParts[ArraySize(dotParts) - 1];
     let underscoreParts: array<String> = StrSplit(nameOnly, "_");
-    let knownTechnicalTokens: array<String> = ["Unbreakable", "Retrofix", "Left", "Hand"];
+    // "Scene" додано по імені, НЕ по тегу — підтверджено в WolvenKit, що
+    // Preset_Ajax_Scene має ІДЕНТИЧНИЙ набір tags з Preset_Ajax_Default
+    // (жодного IconicWeapon чи іншого маркера), тому тег тут не допомагає,
+    // єдиний робочий сигнал — назва запису. Це закриває відкрите питання
+    // "_Stash"/"_Cutscene"/"_Scene"/"_Hologram" з документації — але лише
+    // частково: "Hologram" свідомо НЕ додано сюди, підтверджено наживо в
+    // грі, що це легітимний атмосферний скін (з дрібними візуальними
+    // вадами — без іконки, без можливості поставити приціл), а не баг.
+    let knownTechnicalTokens: array<String> = ["Unbreakable", "Retrofix", "Left", "Hand", "Base", "Scene"];
 
     let i: Int32 = 0;
     while i < ArraySize(underscoreParts) {
