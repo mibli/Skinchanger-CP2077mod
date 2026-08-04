@@ -127,7 +127,7 @@ public class VariantFamilyResolver extends IScriptable {
     }
 
     let lastWord: String = underscoreParts[ArraySize(underscoreParts) - 1];
-    let knownRarities: array<String> = ["Common", "Uncommon", "Rare", "Epic", "Legendary"];
+    let knownRarities: array<String> = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "C", "U", "R", "E", "L"];
 
     let i: Int32 = 0;
     while i < ArraySize(knownRarities) {
