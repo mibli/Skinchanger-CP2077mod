@@ -83,11 +83,11 @@ class WSSInventoryPopup extends InMenuPopup {
   // зброї зі скріншота (image 3). Назва скіна тепер під кнопкою
   // окремим текстом, іконка в саму кнопку ще не додана.
   private func GetButtonWidth() -> Float {
-    return 420.0;
+    return 560.0;
   }
 
   private func GetButtonHeight() -> Float {
-    return 130.0;
+    return 160.0;
   }
 
   // Фіксований розмір самого попапу (запит користувача, орієнтир
