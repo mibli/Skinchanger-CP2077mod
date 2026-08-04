@@ -63,6 +63,7 @@ class WSSInventoryPopup extends InMenuPopup {
   private let m_cellLabels: array<ref<inkText>>;
   private let m_cellPanels: array<ref<inkVerticalPanel>>;
   private let m_cellHighlights: array<ref<inkRectangle>>;
+  private let m_cellIcons: array<ref<inkImage>>;
   private let m_pageIndicatorText: ref<inkText>;
   private let m_prevPageButton: ref<SimpleButton>;
   private let m_nextPageButton: ref<SimpleButton>;
@@ -340,6 +341,20 @@ class WSSInventoryPopup extends InMenuPopup {
         button.Reparent(cellPanel, this.GetGameController());
         ArrayPush(this.m_cellButtons, button);
 
+        let cellIcon: ref<inkImage> = new inkImage();
+        cellIcon.SetName(n"WSSCellIcon");
+        cellIcon.SetFitToContent(false);
+        cellIcon.SetSize(Vector2(buttonWidth - 220.0, buttonHeight - 70.0));
+        cellIcon.SetHAlign(inkEHorizontalAlign.Center);
+        cellIcon.SetVAlign(inkEVerticalAlign.Center);
+        cellIcon.SetMargin(inkMargin(110.0, 35.0, 110.0, 35.0));
+        cellIcon.SetVisible(false);
+        let btnRoot = button.GetRootWidget() as inkCompoundWidget;
+        if IsDefined(btnRoot) {
+          cellIcon.Reparent(btnRoot);
+        }
+        ArrayPush(this.m_cellIcons, cellIcon);
+
         let highlight: ref<inkRectangle> = new inkRectangle();
         highlight.SetName(n"WSSCellHighlight");
         highlight.SetFitToContent(false);
@@ -399,11 +414,28 @@ class WSSInventoryPopup extends InMenuPopup {
         if slot < ArraySize(this.m_cellHighlights) {
           this.m_cellHighlights[slot].SetVisible(isCurrent);
         }
+        if slot < ArraySize(this.m_cellIcons) {
+          let variantTDBID = TDBID.Create(this.m_allVariants[variantIndex].id);
+          let weaponRecord = TweakDBInterface.GetWeaponItemRecord(variantTDBID);
+          let iconLoaded = false;
+          if IsDefined(weaponRecord) {
+            let hudIcon = weaponRecord.HudIcon();
+            if IsDefined(hudIcon) {
+              this.m_cellIcons[slot].SetAtlasResource(hudIcon.AtlasResourcePath());
+              this.m_cellIcons[slot].SetTexturePart(hudIcon.AtlasPartName());
+              iconLoaded = true;
+            }
+          }
+          this.m_cellIcons[slot].SetVisible(iconLoaded);
+        }
       } else {
         this.m_cellLabels[slot].SetText("");
         this.m_cellButtons[slot].SetDisabled(true);
         if slot < ArraySize(this.m_cellHighlights) {
           this.m_cellHighlights[slot].SetVisible(false);
+        }
+        if slot < ArraySize(this.m_cellIcons) {
+          this.m_cellIcons[slot].SetVisible(false);
         }
       }
 
