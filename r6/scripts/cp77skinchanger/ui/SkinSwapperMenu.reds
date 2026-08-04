@@ -340,16 +340,7 @@ class WSSInventoryPopup extends InMenuPopup {
         }
         if slot < ArraySize(this.m_cellIcons) {
           let variantTDBID = TDBID.Create(this.m_allVariants[variantIndex].id);
-          let weaponRecord = TweakDBInterface.GetWeaponItemRecord(variantTDBID);
-          let iconLoaded = false;
-          if IsDefined(weaponRecord) {
-            let hudIcon = weaponRecord.HudIcon();
-            if IsDefined(hudIcon) {
-              this.m_cellIcons[slot].SetAtlasResource(hudIcon.AtlasResourcePath());
-              this.m_cellIcons[slot].SetTexturePart(hudIcon.AtlasPartName());
-              iconLoaded = true;
-            }
-          }
+          let iconLoaded = WSSIconResolver.ApplyIcon(variantTDBID, this.m_cellIcons[slot]);
           this.m_cellIcons[slot].SetVisible(iconLoaded);
         }
       } else {

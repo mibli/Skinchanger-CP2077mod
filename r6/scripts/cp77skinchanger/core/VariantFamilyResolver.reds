@@ -22,8 +22,15 @@ public class VariantFamilyResolver extends IScriptable {
         let candidateAppearanceRes: String = VariantFamilyResolver.GetAppearanceResourceName(recordID);
         let isSelf: Bool = Equals(TDBID.ToStringDEBUG(recordID), TDBID.ToStringDEBUG(weaponTDBID));
 
-        if !Equals(candidateAppearanceRes, "") && Equals(candidateAppearanceRes, baseAppearanceRes)
-           && VariantFamilyResolver.MatchesFamilyToken(recordID, familyToken)
+        let isMatch: Bool;
+        if !Equals(familyToken, "") {
+          isMatch = !Equals(candidateAppearanceRes, "")
+                    && VariantFamilyResolver.MatchesFamilyToken(recordID, familyToken);
+        } else {
+          isMatch = !Equals(candidateAppearanceRes, "")
+                    && Equals(candidateAppearanceRes, baseAppearanceRes);
+        }
+        if isMatch
            && Equals(VariantFamilyResolver.ExtractRarityToken(recordID), baseRarity)
            && (isSelf || !VariantFamilyResolver.IsKnownTechnicalVariant(recordID))
            && (isSelf || !VariantFamilyResolver.IsIconicVariant(recordID)) {
@@ -32,7 +39,7 @@ public class VariantFamilyResolver extends IScriptable {
       }
     }
 
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found " + ToString(ArraySize(variants)) + " variants in family \"" + baseAppearanceRes + "\"");
+LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found " + ToString(ArraySize(variants)) + " variants in family \"" + baseAppearanceRes + "\"");
     return variants;
   }
 
