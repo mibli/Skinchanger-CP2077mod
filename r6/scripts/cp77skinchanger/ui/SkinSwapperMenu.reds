@@ -395,13 +395,13 @@ class WSSInventoryPopup extends InMenuPopup {
           label = label + WSSLocalization.Text("popup.suffix_crafted_base");
         }
         this.m_cellLabels[slot].SetText(label);
-        this.m_cellPanels[slot].SetVisible(true);
+        this.m_cellButtons[slot].SetDisabled(false);
         if slot < ArraySize(this.m_cellHighlights) {
           this.m_cellHighlights[slot].SetVisible(isCurrent);
         }
       } else {
         this.m_cellLabels[slot].SetText("");
-        this.m_cellPanels[slot].SetVisible(false);
+        this.m_cellButtons[slot].SetDisabled(true);
         if slot < ArraySize(this.m_cellHighlights) {
           this.m_cellHighlights[slot].SetVisible(false);
         }
