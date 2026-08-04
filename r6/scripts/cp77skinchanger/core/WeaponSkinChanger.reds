@@ -1,19 +1,14 @@
 import Codeware.UI.*
 import RedFileSystem.*
 
-// ============================================================
+
 // Core-логіка: сервіси, дані про варіанти, перевірка приєднань,
 // міст до RedFileSystem, хуки на інвентар. Сама побудова UI-попапу
 // (WSSInventoryPopup, WSSMessagePopup, WSSUILabels) винесена в
 // окремий файл UI/SkinSwapperMenu.reds — обидва файли компілюються
 // в одному глобальному просторі імен redscript, тож перехресні
 // посилання між класами працюють без додаткових import.
-//
-// import Codeware.UI.* тут лишається лише заради типу SimpleButton
-// у полі wssSkinButton (кнопка "Weapon Skin" в нативному інвентарі) —
-// решта Codeware.UI-функціоналу (InMenuPopup, PopupButton і т.д.)
-// перенесена разом з UI-класами в UI/SkinSwapperMenu.reds.
-// ============================================================
+
 
 class WSSVariantOption extends IScriptable {
   public let id: String;
@@ -46,17 +41,12 @@ abstract class WSSInventoryVariants {
     return StrReplace(suffix, "_", " ");
   }
 
-  // ============================================================
-  // ЗАМІНЕНО: раніше тут був перебір захардкодженого списку суфіксів
-  // (GetVariantSuffixes) з перевіркою "чи існує такий запис" —
-  // працювало тільки для зброї, що збігається з патерном іменування
-  // CDPR, і не бачило кастомних скінів спільноти.
-  //
-  // Тепер варіанти беруться з VariantFamilyResolver.GetFamilyVariantsByTDBID —
+
+  // варіанти беруться з VariantFamilyResolver.GetFamilyVariantsByTDBID -
   // реального сканування TweakDB за appearanceResourceName + токен родини +
   // тір рідкості (п'ять фільтрів, підтверджено на 8 моделях зброї,
   // деталі в documentation_plan_v3.md, розділ 4, Крок 2).
-  // ============================================================
+
   public static func GetVariants(baseId: String) -> array<ref<WSSVariantOption>> {
     let variants: array<ref<WSSVariantOption>>;
     let weaponTDBID: TweakDBID = TDBID.Create(baseId);
@@ -73,14 +63,14 @@ abstract class WSSInventoryVariants {
     return variants;
   }
 
-  // Людяна назва родини зброї для заголовку попапу — тепер через
+  // Людяна назва родини зброї для заголовку попапу - тепер через
   // VariantFamilyResolver.GetFamilyLabel замість старого GetVariantFamilyID.
   public static func GetModelLabel(baseId: String) -> String {
     let weaponTDBID: TweakDBID = TDBID.Create(baseId);
     return WSSInventoryVariants.PrettifyVariantSuffix(VariantFamilyResolver.GetFamilyLabel(weaponTDBID));
   }
 
-  // Поточний варіант — оскільки GetFamilyVariantsByTDBID завжди включає
+  // Поточний варіант - оскільки GetFamilyVariantsByTDBID завжди включає
   // саму зброю в руках (задокументовано в VariantFamilyResolver), у типовому
   // випадку baseId вже присутній у списку варіантів, і саме він і є "поточним".
   // Виняток — крафтована зброя (Craftable_*), чий власний запис може не
@@ -364,14 +354,12 @@ abstract class WSSCommandBridge {
   }
 }
 
-// ============================================================
 // Хуки на нативний інвентар: кнопка "Weapon Skin", синхронізація
 // вибору предмета. Створення попапів (WSSInventoryPopup/
 // WSSMessagePopup) відбувається тут, але самі класи цих попапів
 // тепер визначені в UI/SkinSwapperMenu.reds — виклик `new
 // WSSInventoryPopup()` працює без додаткового import, бо це наш
 // власний клас у тому самому глобальному просторі redscript.
-// ============================================================
 
 @addField(gameuiInventoryGameController)
 private let wssSkinButton: ref<SimpleButton>;

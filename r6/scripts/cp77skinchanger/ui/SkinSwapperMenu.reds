@@ -1,49 +1,14 @@
-import Codeware.UI.*
-
-// ============================================================
 // UI-шар: сам попап зі сіткою скінів, повідомлення-попап, дрібні
 // текстові хелпери. Логіка/дані (WSSSelectionService,
 // WSSInventoryVariants, WSSCommandBridge, WSSBridgeStateService)
-// лишаються в Core/WeaponSkinChanger.reds — обидва файли
+// лишаються в Core/WeaponSkinChanger.reds - обидва файли
 // компілюються в одному глобальному просторі redscript, тож
 // перехресні виклики (WSSSelectionService.Get(), WSSCommandBridge.
-// QueueSwap(...) і т.д.) працюють без додаткового import.
-//
-// ЗМІНА РОЗМІРУ (запит користувача, v2): розмір кнопки-комірки за
-// референсом скріншота слоту зброї — 330x100. Задається через
-// GetButtonWidth()/GetButtonHeight(), не шукай по всьому файлу.
-//
-// Висота кнопки задається через GetRootWidget().SetSize(Vector2(...)) —
-// це базовий метод inkWidget (той самий клас методів, що вже
-// підтверджено працює в цьому проєкті: SetVisible на GetRootWidget()
-// нижче, і SetSize на inkCanvas у Core-файлі). SetWidth() лишається
-// окремим викликом перед SetSize (як і було раніше) — на випадок,
-// якщо Codeware-обгортка SimpleButton.SetWidth робить щось додаткове
-// поверх голого inkWidget-розміру (напр. керує внутрішнім
-// текст-контейнером), тому не прибираю його, а лише доповнюю.
-//
-// СТРУКТУРА КОМІРКИ (v2, за скетчем користувача): кожна комірка
-// сітки — це окрема inkVerticalPanel, що містить:
-//   1) SimpleButton (330x100) — поки що ПУСТА, без тексту й іконки;
-//   2) inkText під кнопкою — окремий елемент з назвою скіна.
-// Раніше назва писалась прямо в SimpleButton.SetText(), через що
-// текст сусідніх кнопок зʼїжджався і вилазив за межі (звідси й
-// "LOWDAMAGE FUNCTIONALTESTSPIMP" зі скріншота). Тепер текст живе
-// окремо в m_cellLabels і не залежить від внутрішнього рендеру
-// кнопки.
-//
-// ФІКСОВАНИЙ РОЗМІР ПОПАПУ (запит користувача: "має бути фіксованим,
-// бо інколи гіпер малі попапи трапляються"): орієнтир від
-// користувача — приблизно 1800x1000. Спроба зафіксувати задана через
-// GetRootWidget().SetSize(...) на самому попапі (this) в OnCreate —
-// ЦЕ НЕ ПІДТВЕРДЖЕНО документацією Codeware, я гуглив і не знайшов
-// офіційного SetSize/SetMinSize саме для InMenuPopup/
-// InMenuPopupContent. Якщо після цієї зміни попап все одно "дихає"
-// або розмір не застосовується — кажи, будемо шукати правильний
-// метод через Dump() в CET на інстансі попапу.
-// Ланцюжок SetFitToContent(true) (rowPanel -> gridPanel -> контейнер
-// попапу) залишений як є для внутрішнього компонування вмісту.
-// ============================================================
+
+
+import Codeware.UI.*
+
+// * UI попап: сітка скінів + повідомлення. Логіка — у Core/WeaponSkinChanger.reds.
 
 abstract class WSSUILabels {
   public static func CurrentVariantSuffix(isCrafted: Bool) -> String {
@@ -72,43 +37,13 @@ class WSSInventoryPopup extends InMenuPopup {
   private let m_pageCount: Int32;
   private let m_commandQueued: Bool;
 
-  // Розмір сторінки сітки — 9 = 3x3, лишається без змін за запитом.
-  private func GetPageSize() -> Int32 {
-    return 9;
-  }
-
-  private func GetGridColumns() -> Int32 {
-    return 3;
-  }
-
-  // Розмір однієї кнопки-комірки — 330x100, за референсом слоту
-  // зброї зі скріншота (image 3). Назва скіна тепер під кнопкою
-  // окремим текстом, іконка в саму кнопку ще не додана.
-  private func GetButtonWidth() -> Float {
-    return 560.0;
-  }
-
-  private func GetButtonHeight() -> Float {
-    return 180.0;
-  }
-
-  // Фіксований розмір самого попапу (запит користувача, орієнтир
-  // "на око" зі скріншота: ~1800x1000). Див. коментар на початку
-  // файлу — метод фіксації не підтверджений документацією, тестуй
-  // в грі.
-  private func GetPopupWidth() -> Float {
-    return 1800.0;
-  }
-
-  private func GetPopupHeight() -> Float {
-    return 1000.0;
-  }
-
-  // Відступ між комірками сітки — трохи збільшений під новий масштаб
-  // кнопок (було 10/10).
-  private func GetCellSpacing() -> Float {
-    return 16.0;
-  }
+  private func GetPageSize() -> Int32 { return 9; }
+  private func GetGridColumns() -> Int32 { return 3; }
+  private func GetButtonWidth() -> Float { return 560.0; }
+  private func GetButtonHeight() -> Float { return 180.0; }
+  private func GetPopupWidth() -> Float { return 1800.0; }
+  private func GetPopupHeight() -> Float { return 1000.0; }
+  private func GetCellSpacing() -> Float { return 16.0; }
 
   private func GetGridTotalWidth() -> Float {
     return this.GetButtonWidth() * Cast<Float>(this.GetGridColumns()) + this.GetCellSpacing() * Cast<Float>(this.GetGridColumns() - 1);
@@ -125,10 +60,7 @@ class WSSInventoryPopup extends InMenuPopup {
     }
     this.BuildContent();
 
-    // Спроба зафіксувати розмір попапу — НЕ підтверджено документацією
-    // Codeware (гуглив, офіційного SetSize/SetMinSize на InMenuPopup /
-    // InMenuPopupContent не знайшов). Якщо не спрацює або дасть дивний
-    // результат — прибираємо/шукаємо інший метод через Dump().
+    // ? SetSize на InMenuPopup не підтверджено Codeware API — залишено як референс
     //!this.GetRootWidget().SetSize(Vector2(this.GetPopupWidth(), this.GetPopupHeight()));
   }
 
@@ -149,13 +81,14 @@ class WSSInventoryPopup extends InMenuPopup {
     let totalWidth: Float = this.GetGridTotalWidth();
     let halfWidth: Float = totalWidth * 0.5;
 
+    // * SetTitle("") — нативний title bar прибрано, хедер будується вручну нижче
     content.SetTitle("");
     content.Reparent(this);
     this.m_content = content;
     container = content.GetContainerWidget();
     container.SetFitToContent(true);
 
-    // Row 1: mod title (left) | weapon name (right) — same vertical level
+    // Row 1: назва мода (ліво) | назва зброї (право)
     let titleRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     titleRow.SetName(n"WSSTitleRow");
     titleRow.SetFitToContent(false);
@@ -195,7 +128,7 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_weaponNameText.SetText(IsDefined(selection) ? selection.GetModelLabel() : "");
     this.m_weaponNameText.Reparent(titleRightCol);
 
-    // Row 2: hint text (left) | base ID (right) — same vertical level
+    // Row 2: підказка (ліво) | технічний ID (право)
     let subtitleRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     subtitleRow.SetName(n"WSSSubtitleRow");
     subtitleRow.SetFitToContent(false);
@@ -270,18 +203,13 @@ class WSSInventoryPopup extends InMenuPopup {
     gridPanel = new inkVerticalPanel();
     gridPanel.SetName(n"WSSGridPanel");
     gridPanel.SetFitToContent(true);
-    gridPanel.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
     gridPanel.Reparent(container);
 
     this.BuildVariantGrid(gridPanel, selection);
     this.BuildFooter(container);
   }
 
-  // Будує ФІКСОВАНУ сітку 3x3 (9 кнопок-комірок) один раз при створенні
-  // попапу. Самі кнопки не перестворюються при гортанні сторінок —
-  // RefreshGridPage() просто переприв'язує текст/видимість/ціль кліку
-  // на вже існуючих кнопках. Це стабільніше за перестворення інкВіджетів
-  // щоразу (менше шансів на витік/зайвий Reparent).
+  // * кнопки будуються один раз, RefreshGridPage() лише оновлює їх вміст
   private func BuildVariantGrid(gridPanel: ref<inkVerticalPanel>, selection: ref<WSSSelectionService>) -> Void {
     let pageSize = this.GetPageSize();
     let columns = this.GetGridColumns();
@@ -323,8 +251,6 @@ class WSSInventoryPopup extends InMenuPopup {
 
       col = 0;
       while col < columns {
-        // Комірка = вертикальна панель: кнопка (поки пуста, без тексту
-        // й іконки всередині) + окремий inkText з назвою скіна ПІД нею.
         cellPanel = new inkVerticalPanel();
         cellPanel.SetName(n"WSSGridCell");
         cellPanel.SetFitToContent(true);
@@ -341,6 +267,7 @@ class WSSInventoryPopup extends InMenuPopup {
         button.Reparent(cellPanel, this.GetGameController());
         ArrayPush(this.m_cellButtons, button);
 
+        // * іконка додається в root widget SimpleButton щоб рендеритись всередині кнопки
         let cellIcon: ref<inkImage> = new inkImage();
         cellIcon.SetName(n"WSSCellIcon");
         cellIcon.SetFitToContent(false);
@@ -389,9 +316,6 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_pageCount = 0;
   }
 
-  // Переприв'язує 9 уже існуючих кнопок до варіантів поточної сторінки.
-  // Комірки, для яких на останній неповній сторінці не вистачає варіантів,
-  // просто ховаються (SetVisible(false)), а не лишаються порожніми.
   private func RefreshGridPage() -> Void {
     let selection = WSSSelectionService.Get();
     let pageSize = this.GetPageSize();
@@ -479,7 +403,6 @@ class WSSInventoryPopup extends InMenuPopup {
     footerPanel.SetMargin(inkMargin(0.0, 0.0, 0.0, 8.0));
     footerPanel.Reparent(container);
 
-    // Ліва секція: версія моду
     let leftSection: ref<inkVerticalPanel> = new inkVerticalPanel();
     leftSection.SetName(n"WSSFooterLeft");
     leftSection.SetFitToContent(false);
@@ -497,7 +420,6 @@ class WSSInventoryPopup extends InMenuPopup {
     authorLeftText.SetText("Author - s1sp");
     authorLeftText.Reparent(leftSection);
 
-    // Центральна секція: < 1/1 > — вміст центрується через HAlign
     let centerSection: ref<inkVerticalPanel> = new inkVerticalPanel();
     centerSection.SetName(n"WSSFooterCenter");
     centerSection.SetFitToContent(false);
@@ -536,7 +458,6 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_nextPageButton.RegisterToCallback(n"OnBtnClick", this, n"OnNextPageClick");
     this.m_nextPageButton.Reparent(centerInner, this.GetGameController());
 
-    // Права секція: автор + close — вміст праворуч через HAlign
     let rightSection: ref<inkVerticalPanel> = new inkVerticalPanel();
     rightSection.SetName(n"WSSFooterRight");
     rightSection.SetFitToContent(false);
@@ -556,6 +477,9 @@ class WSSInventoryPopup extends InMenuPopup {
     closeButton.SetText(WSSLocalization.Text("button.close"));
     closeButton.SetWidth(200.0);
     closeButton.GetRootWidget().SetSize(Vector2(200.0, 60.0));
+
+    // * розмір тексту SimpleButton доступний через GetRootWidget() -> GetWidgetByPathName(n"text")
+    
     let closeRoot = closeButton.GetRootWidget() as inkCompoundWidget;
     if IsDefined(closeRoot) {
       let closeLabel = closeRoot.GetWidgetByPathName(n"text") as inkText;
