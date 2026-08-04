@@ -108,6 +108,13 @@ class WSSLocalizationService extends ScriptableService {
     this.SetEntry("en", "popup.suffix_crafted_base", " (crafted base)");
     this.SetEntry("en", "popup.suffix_current_reroll", " (current)");
 
+    // Для футера нової сітки — версія та автор мода.
+    // ⚠️ ПАМ'ЯТАЙ: значення тут дублюється вручну, не тягнеться
+    // автоматично з mod.version в init.lua — онови в обох місцях,
+    // якщо зміниш версію.
+    this.SetEntry("en", "mod.version", "1.0.0");
+    this.SetEntry("en", "mod.author", "s1spa");
+
     // Односкладові варіанти проходять через WSSLocalization.VariantLabel(),
     // яка шукає саме ці ключі — без них лейбл лишався сирим "VARIANT.NEON" тощо.
     this.SetEntry("en", "variant.default", "Default");

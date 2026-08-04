@@ -1,6 +1,20 @@
 import Codeware.UI.*
 import RedFileSystem.*
 
+// ============================================================
+// Core-логіка: сервіси, дані про варіанти, перевірка приєднань,
+// міст до RedFileSystem, хуки на інвентар. Сама побудова UI-попапу
+// (WSSInventoryPopup, WSSMessagePopup, WSSUILabels) винесена в
+// окремий файл UI/SkinSwapperMenu.reds — обидва файли компілюються
+// в одному глобальному просторі імен redscript, тож перехресні
+// посилання між класами працюють без додаткових import.
+//
+// import Codeware.UI.* тут лишається лише заради типу SimpleButton
+// у полі wssSkinButton (кнопка "Weapon Skin" в нативному інвентарі) —
+// решта Codeware.UI-функціоналу (InMenuPopup, PopupButton і т.д.)
+// перенесена разом з UI-класами в UI/SkinSwapperMenu.reds.
+// ============================================================
+
 class WSSVariantOption extends IScriptable {
   public let id: String;
   public let label: String;
@@ -10,16 +24,6 @@ class WSSVariantOption extends IScriptable {
     self.id = id;
     self.label = label;
     return self;
-  }
-}
-
-abstract class WSSUILabels {
-  public static func CurrentVariantSuffix(isCrafted: Bool) -> String {
-    if isCrafted {
-      return WSSLocalization.Text("popup.suffix_crafted_base");
-    }
-
-    return WSSLocalization.Text("popup.suffix_current_reroll");
   }
 }
 
@@ -50,7 +54,7 @@ abstract class WSSInventoryVariants {
   //
   // Тепер варіанти беруться з VariantFamilyResolver.GetFamilyVariantsByTDBID —
   // реального сканування TweakDB за appearanceResourceName + токен родини +
-  // тір рідкості (три фільтри, підтверджено на 8 моделях зброї,
+  // тір рідкості (п'ять фільтрів, підтверджено на 8 моделях зброї,
   // деталі в documentation_plan_v3.md, розділ 4, Крок 2).
   // ============================================================
   public static func GetVariants(baseId: String) -> array<ref<WSSVariantOption>> {
@@ -360,294 +364,14 @@ abstract class WSSCommandBridge {
   }
 }
 
-class WSSInventoryPopup extends InMenuPopup {
-  private let m_content: ref<InMenuPopupContent>;
-  private let m_footer: ref<InMenuPopupFooter>;
-  private let m_variantButtons: array<ref<SimpleButton>>;
-  private let m_variantIDs: array<String>;
-  private let m_statusText: ref<inkText>;
-  private let m_commandQueued: Bool;
-
-  protected cb func OnCreate() {
-    let bridgeState = WSSBridgeStateService.Get();
-
-    super.OnCreate();
-    this.m_commandQueued = false;
-    if IsDefined(bridgeState) {
-      bridgeState.SetBridgeActive(true);
-    }
-    this.BuildContent();
-    this.BuildFooter();
-  }
-
-  protected cb func OnUninitialize() -> Bool {
-    let bridgeState = WSSBridgeStateService.Get();
-
-    if !this.m_commandQueued && IsDefined(bridgeState) {
-      bridgeState.SetBridgeActive(false);
-    }
-  }
-
-  private func BuildContent() -> Void {
-    let selection = WSSSelectionService.Get();
-    let content = InMenuPopupContent.Create();
-    let container: wref<inkCompoundWidget>;
-    let selectionText: ref<inkText>;
-    let hintText: ref<inkText>;
-    let craftedWarningText: ref<inkText>;
-    let buttonList: ref<inkVerticalPanel>;
-
-    content.SetTitle(WSSLocalization.Text("popup.title"));
-    content.Reparent(this);
-    this.m_content = content;
-    container = content.GetContainerWidget();
-
-    selectionText = new inkText();
-    selectionText.SetName(n"WSSSelectionText");
-    selectionText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    selectionText.SetFontStyle(n"Medium");
-    selectionText.SetFontSize(28);
-    selectionText.SetFitToContent(true);
-    selectionText.SetMargin(inkMargin(0.0, 0.0, 0.0, 14.0));
-    selectionText.SetText(this.GetSelectionDescription(selection));
-    selectionText.Reparent(container);
-
-    hintText = new inkText();
-    hintText.SetName(n"WSSHintText");
-    hintText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    hintText.SetFontStyle(n"Regular");
-    hintText.SetFontSize(22);
-    hintText.SetFitToContent(true);
-    hintText.SetMargin(inkMargin(0.0, 0.0, 0.0, 18.0));
-    hintText.SetText(this.GetHintText(selection));
-    hintText.Reparent(container);
-
-    if IsDefined(selection) && selection.IsCrafted() {
-      craftedWarningText = new inkText();
-      craftedWarningText.SetName(n"WSSCraftedWarningText");
-      craftedWarningText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-      craftedWarningText.SetFontStyle(n"Medium");
-      craftedWarningText.SetFontSize(26);
-      craftedWarningText.SetFitToContent(true);
-      craftedWarningText.SetMargin(inkMargin(0.0, 0.0, 0.0, 20.0));
-      craftedWarningText.SetText(WSSLocalization.Text("popup.crafted_warning"));
-      craftedWarningText.SetTintColor(new HDRColor(1.0, 0.84, 0.0, 1.0));
-      craftedWarningText.Reparent(container);
-    }
-
-    this.m_statusText = new inkText();
-    this.m_statusText.SetName(n"WSSStatusText");
-    this.m_statusText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    this.m_statusText.SetFontStyle(n"Regular");
-    this.m_statusText.SetFontSize(20);
-    this.m_statusText.SetFitToContent(true);
-    this.m_statusText.SetMargin(inkMargin(0.0, 0.0, 0.0, 18.0));
-    this.m_statusText.SetText("");
-    this.m_statusText.Reparent(container);
-
-    buttonList = new inkVerticalPanel();
-    buttonList.SetName(n"WSSButtonList");
-    buttonList.SetFitToContent(true);
-    buttonList.SetChildMargin(inkMargin(0.0, 10.0, 0.0, 0.0));
-    buttonList.Reparent(container);
-
-    this.BuildVariantButtons(buttonList, selection);
-  }
-
-  private func BuildVariantButtons(buttonList: ref<inkVerticalPanel>, selection: ref<WSSSelectionService>) -> Void {
-    let variants: array<ref<WSSVariantOption>>;
-    let emptyText: ref<inkText>;
-    let i = 0;
-
-    if !IsDefined(selection) || !selection.HasSelection() {
-      emptyText = this.CreateInfoText(WSSLocalization.Text("popup.empty_select_weapon"));
-      emptyText.Reparent(buttonList);
-      return;
-    }
-
-    if !selection.IsSupported() {
-      emptyText = this.CreateInfoText(WSSLocalization.Text("popup.empty_no_family"));
-      emptyText.Reparent(buttonList);
-      return;
-    }
-
-    variants = WSSInventoryVariants.GetVariants(selection.GetBaseId());
-    if ArraySize(variants) == 0 {
-      emptyText = this.CreateInfoText(WSSLocalization.Text("popup.empty_no_targets"));
-      emptyText.Reparent(buttonList);
-      return;
-    }
-
-    while i < ArraySize(variants) {
-      let button = SimpleButton.Create();
-      let label = WSSLocalization.VariantLabel(variants[i].label);
-      if StrCmp(variants[i].id, selection.GetCurrentVariantId()) == 0 {
-        label = label + WSSUILabels.CurrentVariantSuffix(selection.IsCrafted());
-      }
-
-      button.SetText(label);
-      button.SetWidth(860.0);
-      button.RegisterToCallback(n"OnBtnClick", this, n"OnVariantButtonClick");
-      button.Reparent(buttonList, this.GetGameController());
-
-      ArrayPush(this.m_variantButtons, button);
-      ArrayPush(this.m_variantIDs, variants[i].id);
-      i += 1;
-    }
-  }
-
-  private func BuildFooter() -> Void {
-    let footer = InMenuPopupFooter.Create();
-    let cancel = PopupButton.Create();
-
-    footer.Reparent(this);
-    this.m_footer = footer;
-
-    cancel.SetText(WSSLocalization.Text("button.close"));
-    cancel.SetInputAction(n"cancel");
-    cancel.RegisterToCallback(n"OnBtnClick", this, n"OnCloseButtonClick");
-    cancel.Reparent(footer);
-  }
-
-  private func GetSelectionDescription(selection: ref<WSSSelectionService>) -> String {
-    let description: String;
-
-    if !IsDefined(selection) || !selection.HasSelection() {
-      return WSSLocalization.Text("popup.selection_none");
-    }
-
-    description = WSSLocalization.Text2("popup.selection", "model", selection.GetModelLabel(), "baseId", selection.GetBaseId());
-    if selection.IsCrafted() {
-      description += WSSLocalization.Text("popup.selection_crafted_suffix");
-    }
-
-    return description;
-  }
-
-  private func GetHintText(selection: ref<WSSSelectionService>) -> String {
-    return WSSLocalization.Text("popup.hint");
-  }
-
-  private func CreateInfoText(text: String) -> ref<inkText> {
-    let widget = new inkText();
-    widget.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    widget.SetFontStyle(n"Regular");
-    widget.SetFontSize(24);
-    widget.SetFitToContent(true);
-    widget.SetText(text);
-    return widget;
-  }
-
-  private func SetStatusText(text: String) -> Void {
-    if IsDefined(this.m_statusText) {
-      this.m_statusText.SetText(text);
-    }
-  }
-
-  private func IsWidgetWithinButton(widget: wref<inkWidget>, button: ref<SimpleButton>) -> Bool {
-    let current = widget;
-    let root: wref<inkWidget>;
-
-    if !IsDefined(button) {
-      return false;
-    }
-
-    root = button.GetRootWidget();
-    while IsDefined(current) {
-      if Equals(current, root) {
-        return true;
-      }
-
-      current = current.GetParentWidget();
-    }
-
-    return false;
-  }
-
-  protected cb func OnVariantButtonClick(widget: wref<inkWidget>) {
-    let selection = WSSSelectionService.Get();
-    let bridgeState = WSSBridgeStateService.Get();
-    let i = 0;
-
-    if !IsDefined(selection) || !selection.HasSelection() {
-      this.SetStatusText(WSSLocalization.Text("popup.empty_select_weapon"));
-      if IsDefined(bridgeState) {
-        bridgeState.SetBridgeActive(false);
-      }
-      this.Close();
-      return;
-    }
-
-    while i < ArraySize(this.m_variantButtons) {
-      if this.IsWidgetWithinButton(widget, this.m_variantButtons[i]) {
-        if WSSCommandBridge.QueueSwap(selection.GetItemKey(), selection.GetBaseId(), this.m_variantIDs[i]) {
-          this.m_commandQueued = true;
-          this.Close();
-        } else {
-          this.SetStatusText(WSSLocalization.Text("popup.status_send_failed"));
-        }
-        return;
-      }
-      i += 1;
-    }
-  }
-
-  protected cb func OnCloseButtonClick(widget: wref<inkWidget>) {
-    let bridgeState = WSSBridgeStateService.Get();
-
-    this.m_commandQueued = false;
-    if IsDefined(bridgeState) {
-      bridgeState.SetBridgeActive(false);
-    }
-
-    this.Close();
-  }
-}
-
-class WSSMessagePopup extends InMenuPopup {
-  private let m_content: ref<InMenuPopupContent>;
-  private let m_footer: ref<InMenuPopupFooter>;
-  private let m_message: String;
-
-  public func SetMessage(message: String) -> Void {
-    this.m_message = message;
-  }
-
-  protected cb func OnCreate() {
-    let content: ref<InMenuPopupContent>;
-    let footer: ref<InMenuPopupFooter>;
-    let closeButton: ref<PopupButton>;
-    let messageText: ref<inkText>;
-    let container: wref<inkCompoundWidget>;
-
-    super.OnCreate();
-
-    content = InMenuPopupContent.Create();
-    content.SetTitle(WSSLocalization.Text("popup.title"));
-    content.Reparent(this);
-    this.m_content = content;
-    container = content.GetContainerWidget();
-
-    messageText = new inkText();
-    messageText.SetName(n"WSSMessageText");
-    messageText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    messageText.SetFontStyle(n"Medium");
-    messageText.SetFontSize(32);
-    messageText.SetFitToContent(true);
-    messageText.SetMargin(inkMargin(0.0, 0.0, 0.0, 18.0));
-    messageText.SetText(this.m_message);
-    messageText.Reparent(container);
-
-    footer = InMenuPopupFooter.Create();
-    footer.Reparent(this);
-    this.m_footer = footer;
-
-    closeButton = PopupButton.Create();
-    closeButton.SetText(WSSLocalization.Text("button.close"));
-    closeButton.SetInputAction(n"cancel");
-    closeButton.Reparent(footer);
-  }
-}
+// ============================================================
+// Хуки на нативний інвентар: кнопка "Weapon Skin", синхронізація
+// вибору предмета. Створення попапів (WSSInventoryPopup/
+// WSSMessagePopup) відбувається тут, але самі класи цих попапів
+// тепер визначені в UI/SkinSwapperMenu.reds — виклик `new
+// WSSInventoryPopup()` працює без додаткового import, бо це наш
+// власний клас у тому самому глобальному просторі redscript.
+// ============================================================
 
 @addField(gameuiInventoryGameController)
 private let wssSkinButton: ref<SimpleButton>;
