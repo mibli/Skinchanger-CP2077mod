@@ -62,6 +62,7 @@ class WSSInventoryPopup extends InMenuPopup {
   private let m_cellButtons: array<ref<SimpleButton>>;
   private let m_cellLabels: array<ref<inkText>>;
   private let m_cellPanels: array<ref<inkVerticalPanel>>;
+  private let m_cellHighlights: array<ref<inkRectangle>>;
   private let m_pageIndicatorText: ref<inkText>;
   private let m_prevPageButton: ref<SimpleButton>;
   private let m_nextPageButton: ref<SimpleButton>;
@@ -257,10 +258,18 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_statusText.SetText("");
     this.m_statusText.Reparent(container);
 
+    let headerSeparator: ref<inkRectangle> = new inkRectangle();
+    headerSeparator.SetName(n"WSSHeaderSeparator");
+    headerSeparator.SetFitToContent(false);
+    headerSeparator.SetSize(Vector2(totalWidth, 2.0));
+    headerSeparator.SetTintColor(new HDRColor(0.55, 0.04, 0.04, 1.0));
+    headerSeparator.SetMargin(inkMargin(0.0, 0.0, 0.0, 16.0));
+    headerSeparator.Reparent(container);
+
     gridPanel = new inkVerticalPanel();
     gridPanel.SetName(n"WSSGridPanel");
     gridPanel.SetFitToContent(true);
-    gridPanel.SetMargin(inkMargin(0.0, 20.0, 0.0, 0.0));
+    gridPanel.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
     gridPanel.Reparent(container);
 
     this.BuildVariantGrid(gridPanel, selection);
@@ -331,6 +340,15 @@ class WSSInventoryPopup extends InMenuPopup {
         button.Reparent(cellPanel, this.GetGameController());
         ArrayPush(this.m_cellButtons, button);
 
+        let highlight: ref<inkRectangle> = new inkRectangle();
+        highlight.SetName(n"WSSCellHighlight");
+        highlight.SetFitToContent(false);
+        highlight.SetSize(Vector2(buttonWidth, 3.0));
+        highlight.SetTintColor(new HDRColor(0.0, 0.85, 0.85, 1.0));
+        highlight.SetVisible(false);
+        highlight.Reparent(cellPanel);
+        ArrayPush(this.m_cellHighlights, highlight);
+
         cellLabel = new inkText();
         cellLabel.SetName(n"WSSGridCellLabel");
         cellLabel.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
@@ -371,19 +389,22 @@ class WSSInventoryPopup extends InMenuPopup {
       variantIndex = startIndex + slot;
 
       if variantIndex < ArraySize(this.m_allVariants) {
+        let isCurrent = IsDefined(selection) && StrCmp(this.m_allVariants[variantIndex].id, selection.GetCurrentVariantId()) == 0;
         label = WSSLocalization.VariantLabel(this.m_allVariants[variantIndex].label);
-        if IsDefined(selection) && StrCmp(this.m_allVariants[variantIndex].id, selection.GetCurrentVariantId()) == 0 {
-          label = label + WSSUILabels.CurrentVariantSuffix(selection.IsCrafted());
+        if isCurrent && selection.IsCrafted() {
+          label = label + WSSLocalization.Text("popup.suffix_crafted_base");
         }
-
-        // Кнопка лишається порожньою (без тексту й іконки — за
-        // запитом користувача, іконка додасться пізніше). Назва
-        // скіна пишеться в окремий inkText під кнопкою.
         this.m_cellLabels[slot].SetText(label);
         this.m_cellPanels[slot].SetVisible(true);
+        if slot < ArraySize(this.m_cellHighlights) {
+          this.m_cellHighlights[slot].SetVisible(isCurrent);
+        }
       } else {
         this.m_cellLabels[slot].SetText("");
         this.m_cellPanels[slot].SetVisible(false);
+        if slot < ArraySize(this.m_cellHighlights) {
+          this.m_cellHighlights[slot].SetVisible(false);
+        }
       }
 
       slot += 1;
@@ -411,11 +432,19 @@ class WSSInventoryPopup extends InMenuPopup {
     let sectionWidth: Float = totalWidth / 3.0;
     let sectionHeight: Float = 60.0;
 
+    let footerSeparator: ref<inkRectangle> = new inkRectangle();
+    footerSeparator.SetName(n"WSSFooterSeparator");
+    footerSeparator.SetFitToContent(false);
+    footerSeparator.SetSize(Vector2(totalWidth, 2.0));
+    footerSeparator.SetTintColor(new HDRColor(0.55, 0.04, 0.04, 1.0));
+    footerSeparator.SetMargin(inkMargin(0.0, 16.0, 0.0, 16.0));
+    footerSeparator.Reparent(container);
+
     let footerPanel: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     footerPanel.SetName(n"WSSFooterPanel");
     footerPanel.SetFitToContent(false);
     footerPanel.SetSize(Vector2(totalWidth, sectionHeight));
-    footerPanel.SetMargin(inkMargin(0.0, 24.0, 0.0, 8.0));
+    footerPanel.SetMargin(inkMargin(0.0, 0.0, 0.0, 8.0));
     footerPanel.Reparent(container);
 
     // Ліва секція: версія моду
