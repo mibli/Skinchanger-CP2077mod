@@ -87,7 +87,7 @@ class WSSInventoryPopup extends InMenuPopup {
   }
 
   private func GetButtonHeight() -> Float {
-    return 160.0;
+    return 180.0;
   }
 
   // Фіксований розмір самого попапу (запит користувача, орієнтир
@@ -277,7 +277,7 @@ class WSSInventoryPopup extends InMenuPopup {
         cellLabel.SetName(n"WSSGridCellLabel");
         cellLabel.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
         cellLabel.SetFontStyle(n"Regular");
-        cellLabel.SetFontSize(18);
+        cellLabel.SetFontSize(28);
         cellLabel.SetFitToContent(true);
         cellLabel.SetText("");
         cellLabel.Reparent(cellPanel);
