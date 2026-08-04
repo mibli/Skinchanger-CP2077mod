@@ -384,9 +384,9 @@ public final func WSSEnsureSkinButton() -> Void {
 
   holder = new inkCanvas();
   holder.SetName(n"WSSSkinButtonHolder");
-  holder.SetAnchor(inkEAnchor.TopRight);
-  holder.SetAnchorPoint(Vector2(1.0, 0.0));
-  holder.SetMargin(inkMargin(0.0, 255.0, 96.0, 0.0));
+  holder.SetAnchor(inkEAnchor.TopLeft);
+  holder.SetAnchorPoint(Vector2(0.0, 0.0));
+  holder.SetMargin(inkMargin(56.0, 248.0, 0.0, 0.0));
   holder.SetSize(Vector2(360.0, 100.0));
   holder.SetInteractive(false);
   holder.Reparent(root);
@@ -395,7 +395,7 @@ public final func WSSEnsureSkinButton() -> Void {
   button.SetName(n"WSSSkinButton");
   button.SetText(WSSLocalization.Text("button.weapon_skin"));
   button.SetWidth(320.0);
-  button.SetPosition(160.0, 50.0);
+  button.SetPosition(340.0, 0.0);
   button.RegisterToCallback(n"OnBtnClick", this, n"OnWSSSkinButtonClick");
   button.Reparent(holder, this);
 
