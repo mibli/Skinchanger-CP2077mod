@@ -142,65 +142,97 @@ class WSSInventoryPopup extends InMenuPopup {
     let selection = WSSSelectionService.Get();
     let content = InMenuPopupContent.Create();
     let container: wref<inkCompoundWidget>;
-    let hintText: ref<inkText>;
     let craftedWarningText: ref<inkText>;
     let gridPanel: ref<inkVerticalPanel>;
+    let totalWidth: Float = this.GetGridTotalWidth();
+    let halfWidth: Float = totalWidth * 0.5;
 
-    // Заголовок мода лишається в нативному титульному барі попапу —
-    // він уже стилізований під гру автоматично, без ризику розʼїхатись
-    // з рештою UI гри.
-    content.SetTitle(WSSLocalization.Text("popup.title"));
+    content.SetTitle("");
     content.Reparent(this);
     this.m_content = content;
     container = content.GetContainerWidget();
     container.SetFitToContent(true);
 
-    // Назва зброї, що змінюється — окремий яскравий рядок під заголовком
-    // (відповідає правому верхньому боксу на кресленні "Назва зброї яка
-    // змінюється", просто розташований рядком нижче, а не поруч, бо
-    // нативний титульний бар не дає легко вставити другий елемент поряд
-    // із заголовком — це відоме обмеження, не нова регресія).
-    let headerRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
-    let leftHalf: ref<inkVerticalPanel> = new inkVerticalPanel();
-    let rightHalf: ref<inkVerticalPanel> = new inkVerticalPanel();
-    let halfWidth: Float = this.GetGridTotalWidth() * 0.5;
+    // Row 1: mod title (left) | weapon name (right) — same vertical level
+    let titleRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+    titleRow.SetName(n"WSSTitleRow");
+    titleRow.SetFitToContent(false);
+    titleRow.SetSize(Vector2(totalWidth, 56.0));
+    titleRow.SetMargin(inkMargin(0.0, 0.0, 0.0, 4.0));
+    titleRow.Reparent(container);
 
-    headerRow.SetName(n"WSSHeaderRow");
-    headerRow.SetFitToContent(false);
-    headerRow.SetSize(Vector2(this.GetGridTotalWidth(), 60.0));
-    headerRow.SetMargin(inkMargin(0.0, 0.0, 0.0, 20.0));
-    headerRow.Reparent(container);
+    let titleLeftCol: ref<inkVerticalPanel> = new inkVerticalPanel();
+    titleLeftCol.SetName(n"WSSTitleLeft");
+    titleLeftCol.SetFitToContent(false);
+    titleLeftCol.SetSize(Vector2(halfWidth, 56.0));
+    titleLeftCol.Reparent(titleRow);
 
-    leftHalf.SetName(n"WSSHeaderLeft");
-    leftHalf.SetFitToContent(false);
-    leftHalf.SetSize(Vector2(halfWidth, 60.0));
-    leftHalf.Reparent(headerRow);
+    let modTitleText: ref<inkText> = new inkText();
+    modTitleText.SetName(n"WSSModTitle");
+    modTitleText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    modTitleText.SetFontStyle(n"Medium");
+    modTitleText.SetFontSize(40);
+    modTitleText.SetFitToContent(true);
+    modTitleText.SetTintColor(new HDRColor(0.0, 0.85, 0.85, 1.0));
+    modTitleText.SetText("SKIN CHANGER");
+    modTitleText.Reparent(titleLeftCol);
 
-    hintText = new inkText();
-    hintText.SetName(n"WSSHintText");
-    hintText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    hintText.SetFontStyle(n"Regular");
-    hintText.SetFontSize(22);
-    hintText.SetFitToContent(true);
-    hintText.SetVAlign(inkEVerticalAlign.Center);
-    hintText.SetText(this.GetHintText(selection));
-    hintText.Reparent(leftHalf);
-
-    rightHalf.SetName(n"WSSHeaderRight");
-    rightHalf.SetFitToContent(false);
-    rightHalf.SetSize(Vector2(halfWidth, 60.0));
-    rightHalf.Reparent(headerRow);
+    let titleRightCol: ref<inkVerticalPanel> = new inkVerticalPanel();
+    titleRightCol.SetName(n"WSSTitleRight");
+    titleRightCol.SetFitToContent(false);
+    titleRightCol.SetSize(Vector2(halfWidth, 56.0));
+    titleRightCol.Reparent(titleRow);
 
     this.m_weaponNameText = new inkText();
     this.m_weaponNameText.SetName(n"WSSWeaponNameText");
     this.m_weaponNameText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     this.m_weaponNameText.SetFontStyle(n"Medium");
-    this.m_weaponNameText.SetFontSize(28);
+    this.m_weaponNameText.SetFontSize(46);
     this.m_weaponNameText.SetFitToContent(true);
-    this.m_weaponNameText.SetVAlign(inkEVerticalAlign.Center);
     this.m_weaponNameText.SetHAlign(inkEHorizontalAlign.Right);
-    this.m_weaponNameText.SetText(this.GetSelectionDescription(selection));
-    this.m_weaponNameText.Reparent(rightHalf);
+    this.m_weaponNameText.SetText(IsDefined(selection) ? selection.GetModelLabel() : "");
+    this.m_weaponNameText.Reparent(titleRightCol);
+
+    // Row 2: hint text (left) | base ID (right) — same vertical level
+    let subtitleRow: ref<inkHorizontalPanel> = new inkHorizontalPanel();
+    subtitleRow.SetName(n"WSSSubtitleRow");
+    subtitleRow.SetFitToContent(false);
+    subtitleRow.SetSize(Vector2(totalWidth, 32.0));
+    subtitleRow.SetMargin(inkMargin(0.0, 0.0, 0.0, 16.0));
+    subtitleRow.Reparent(container);
+
+    let subtitleLeftCol: ref<inkVerticalPanel> = new inkVerticalPanel();
+    subtitleLeftCol.SetName(n"WSSSubtitleLeft");
+    subtitleLeftCol.SetFitToContent(false);
+    subtitleLeftCol.SetSize(Vector2(halfWidth, 32.0));
+    subtitleLeftCol.Reparent(subtitleRow);
+
+    let hintText: ref<inkText> = new inkText();
+    hintText.SetName(n"WSSHintText");
+    hintText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    hintText.SetFontStyle(n"Regular");
+    hintText.SetFontSize(22);
+    hintText.SetFitToContent(true);
+    hintText.SetTintColor(new HDRColor(0.6, 0.6, 0.6, 1.0));
+    hintText.SetText(this.GetHintText(selection));
+    hintText.Reparent(subtitleLeftCol);
+
+    let subtitleRightCol: ref<inkVerticalPanel> = new inkVerticalPanel();
+    subtitleRightCol.SetName(n"WSSSubtitleRight");
+    subtitleRightCol.SetFitToContent(false);
+    subtitleRightCol.SetSize(Vector2(halfWidth, 32.0));
+    subtitleRightCol.Reparent(subtitleRow);
+
+    let baseIdText: ref<inkText> = new inkText();
+    baseIdText.SetName(n"WSSBaseIdText");
+    baseIdText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    baseIdText.SetFontStyle(n"Regular");
+    baseIdText.SetFontSize(22);
+    baseIdText.SetFitToContent(true);
+    baseIdText.SetHAlign(inkEHorizontalAlign.Right);
+    baseIdText.SetTintColor(new HDRColor(0.55, 0.55, 0.55, 1.0));
+    baseIdText.SetText(IsDefined(selection) ? selection.GetBaseId() : "");
+    baseIdText.Reparent(subtitleRightCol);
 
     if IsDefined(selection) && selection.IsCrafted() {
       craftedWarningText = new inkText();
@@ -377,7 +409,7 @@ class WSSInventoryPopup extends InMenuPopup {
   private func BuildFooter(container: wref<inkCompoundWidget>) -> Void {
     let totalWidth: Float = this.GetGridTotalWidth();
     let sectionWidth: Float = totalWidth / 3.0;
-    let sectionHeight: Float = 50.0;
+    let sectionHeight: Float = 60.0;
 
     let footerPanel: ref<inkHorizontalPanel> = new inkHorizontalPanel();
     footerPanel.SetName(n"WSSFooterPanel");
@@ -393,15 +425,16 @@ class WSSInventoryPopup extends InMenuPopup {
     leftSection.SetSize(Vector2(sectionWidth, sectionHeight));
     leftSection.Reparent(footerPanel);
 
-    let versionText: ref<inkText> = new inkText();
-    versionText.SetName(n"WSSVersionText");
-    versionText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    versionText.SetFontStyle(n"Regular");
-    versionText.SetFontSize(20);
-    versionText.SetFitToContent(true);
-    versionText.SetVAlign(inkEVerticalAlign.Center);
-    versionText.SetText("v" + WSSLocalization.Text("mod.version"));
-    versionText.Reparent(leftSection);
+    let authorLeftText: ref<inkText> = new inkText();
+    authorLeftText.SetName(n"WSSAuthorText");
+    authorLeftText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    authorLeftText.SetFontStyle(n"Medium");
+    authorLeftText.SetFontSize(28);
+    authorLeftText.SetFitToContent(true);
+    authorLeftText.SetMargin(inkMargin(0.0, 28.0, 0.0, 0.0));
+    authorLeftText.SetTintColor(new HDRColor(0.65, 0.65, 0.65, 1.0));
+    authorLeftText.SetText("Author - s1sp");
+    authorLeftText.Reparent(leftSection);
 
     // Центральна секція: < 1/1 > — вміст центрується через HAlign
     let centerSection: ref<inkVerticalPanel> = new inkVerticalPanel();
@@ -421,6 +454,7 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_prevPageButton = SimpleButton.Create();
     this.m_prevPageButton.SetText("<");
     this.m_prevPageButton.SetWidth(60.0);
+    this.m_prevPageButton.GetRootWidget().SetSize(Vector2(60.0, 60.0));
     this.m_prevPageButton.RegisterToCallback(n"OnBtnClick", this, n"OnPrevPageClick");
     this.m_prevPageButton.Reparent(centerInner, this.GetGameController());
 
@@ -428,7 +462,7 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_pageIndicatorText.SetName(n"WSSPageIndicatorText");
     this.m_pageIndicatorText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     this.m_pageIndicatorText.SetFontStyle(n"Regular");
-    this.m_pageIndicatorText.SetFontSize(22);
+    this.m_pageIndicatorText.SetFontSize(32);
     this.m_pageIndicatorText.SetFitToContent(true);
     this.m_pageIndicatorText.SetVAlign(inkEVerticalAlign.Center);
     this.m_pageIndicatorText.SetText("1 / 1");
@@ -437,6 +471,7 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_nextPageButton = SimpleButton.Create();
     this.m_nextPageButton.SetText(">");
     this.m_nextPageButton.SetWidth(60.0);
+    this.m_nextPageButton.GetRootWidget().SetSize(Vector2(60.0, 60.0));
     this.m_nextPageButton.RegisterToCallback(n"OnBtnClick", this, n"OnNextPageClick");
     this.m_nextPageButton.Reparent(centerInner, this.GetGameController());
 
@@ -455,20 +490,21 @@ class WSSInventoryPopup extends InMenuPopup {
     rightInner.SetChildMargin(inkMargin(12.0, 0.0, 0.0, 0.0));
     rightInner.Reparent(rightSection);
 
-    let authorText: ref<inkText> = new inkText();
-    authorText.SetName(n"WSSAuthorText");
-    authorText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    authorText.SetFontStyle(n"Regular");
-    authorText.SetFontSize(20);
-    authorText.SetFitToContent(true);
-    authorText.SetVAlign(inkEVerticalAlign.Center);
-    authorText.SetText(WSSLocalization.Text("mod.author"));
-    authorText.Reparent(rightInner);
-
     let closeButton: ref<SimpleButton> = SimpleButton.Create();
     closeButton.SetName(n"WSSCloseButton");
     closeButton.SetText(WSSLocalization.Text("button.close"));
-    closeButton.SetWidth(120.0);
+    closeButton.SetWidth(200.0);
+    closeButton.GetRootWidget().SetSize(Vector2(200.0, 60.0));
+    let closeRoot = closeButton.GetRootWidget() as inkCompoundWidget;
+    if IsDefined(closeRoot) {
+      let closeLabel = closeRoot.GetWidgetByPathName(n"text") as inkText;
+      if !IsDefined(closeLabel) {
+        closeLabel = closeRoot.GetWidgetByPathName(n"label") as inkText;
+      }
+      if IsDefined(closeLabel) {
+        closeLabel.SetFontSize(28);
+      }
+    }
     closeButton.RegisterToCallback(n"OnBtnClick", this, n"OnCloseButtonClick");
     closeButton.Reparent(rightInner, this.GetGameController());
 

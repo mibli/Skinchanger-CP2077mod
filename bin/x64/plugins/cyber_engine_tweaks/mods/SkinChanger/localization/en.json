@@ -1,7 +1,7 @@
 {
   "button.weapon_skin": "Weapon Skin",
   "button.close": "Close",
-  "popup.title": "Weapon Skin Swapper",
+  "popup.title": "Skin Changer",
   "popup.selection": "{model} ({baseId})",
   "popup.selection_none": "No weapon selected.",
   "popup.selection_crafted_suffix": " [crafted]",
