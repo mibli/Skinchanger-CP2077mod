@@ -38,9 +38,6 @@ public class WeaponDetector extends IScriptable {
     let tweakDBID: TweakDBID = ItemID.GetTDBID(itemID);
     let displayName: String = WeaponDetector.GetItemDisplayName(tweakDBID);
 
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] " + label + ": " + displayName);
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] TweakDBID (weapon type): " + TDBID.ToStringDEBUG(tweakDBID));
-    LogChannel(n"DEBUG", "[WeaponSkinSwapper] ItemID (specific instance): " + ToString(itemID));
   }
 
   // Дістає локалізовану назву предмета

@@ -39,7 +39,6 @@ public class VariantFamilyResolver extends IScriptable {
       }
     }
 
-LogChannel(n"DEBUG", "[WeaponSkinSwapper] Found " + ToString(ArraySize(variants)) + " variants in family \"" + baseAppearanceRes + "\"");
     return variants;
   }
 

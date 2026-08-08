@@ -43,28 +43,6 @@ local function on_native_error(message)
   inventoryUI.set_status("error", message)
 end
 
--- ============================================================
--- Hotkeys / CET events
--- ============================================================
-
-registerHotkey("weapon_skin_swapper_toggle", "Weapon Skin Swapper - Toggle Window", function()
-  localization.sync()
-  inventoryUI.toggle_open()
-end)
-
-registerForEvent("onOverlayOpen", function()
-  localization.sync()
-  inventoryUI.set_overlay_visible(true)
-end)
-
-registerForEvent("onOverlayClose", function()
-  inventoryUI.set_overlay_visible(false)
-end)
-
-registerForEvent("onDraw", function()
-  inventoryUI.draw()
-end)
-
 registerForEvent("onUpdate", function(deltaTime)
   nativeBridge.poll(deltaTime, on_native_command, on_native_error)
   localization.tick(deltaTime)
@@ -75,7 +53,7 @@ registerForEvent("onInit", function()
   localization.sync()
   nativeBridge.set_active(false)
   mod.ready = true
-  inventoryUI.set_status("info", "Hotkey registered. Open the window from CET.")
+  inventoryUI.set_status("info", "Skin Changer ready.")
 end)
 
 return mod
