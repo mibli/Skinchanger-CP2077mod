@@ -427,19 +427,23 @@ return function(utils, weaponData)
   end
 
   local function move_preserved_attachments(ctx, oldWeaponID, newWeaponID, preservedAttachments, movedParts)
+    local warnings = {}
+
     for _, attachmentInfo in ipairs(preservedAttachments or {}) do
       if not detach_part(ctx, oldWeaponID, attachmentInfo) then
         return false, "Could not detach preserved attachment '" .. attachmentInfo.label .. "' from the original weapon."
       end
 
       if not try_install_part(ctx, newWeaponID, attachmentInfo) then
-        if not try_install_part(ctx, oldWeaponID, attachmentInfo) then
-          try_install_part_by_base_id(ctx, oldWeaponID, attachmentInfo)
-        end
-        return false, "Could not preserve attachment '" .. attachmentInfo.label .. "' on the new weapon."
+        -- Attachment slot not compatible with target preset; scope is already in inventory (detach returned it there)
+        utils.push(warnings, attachmentInfo.label)
+      else
+        utils.push(movedParts, attachmentInfo)
       end
+    end
 
-      utils.push(movedParts, attachmentInfo)
+    if #warnings > 0 then
+      return true, "Attachment(s) left in inventory (slot not available on target): " .. table.concat(warnings, ", ")
     end
 
     return true
