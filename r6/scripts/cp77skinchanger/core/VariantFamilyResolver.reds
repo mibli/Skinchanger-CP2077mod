@@ -7,7 +7,6 @@ public class VariantFamilyResolver extends IScriptable {
 
     let baseAppearanceRes: String = VariantFamilyResolver.GetAppearanceResourceName(weaponTDBID);
     if Equals(baseAppearanceRes, "") {
-      LogChannel(n"DEBUG", "[SkinChanger] appearanceResourceName not found for " + TDBID.ToStringDEBUG(weaponTDBID));
       return variants;
     }
 
@@ -194,33 +193,6 @@ public class VariantFamilyResolver extends IScriptable {
       return ToString(value);
     }
     return "";
-  }
-
-  public static func TestFamilyLookup() -> Void {
-    let player: wref<PlayerPuppet> = GetPlayer(GetGameInstance());
-    if !IsDefined(player) {
-      LogChannel(n"DEBUG", "[SkinChanger] Player not found (maybe you are not in-game).");
-      return;
-    }
-
-    if !WeaponDetector.HasWeaponEquipped(player) {
-      LogChannel(n"DEBUG", "[SkinChanger] No weapon detected yet. Equip any weapon and try again.");
-      return;
-    }
-
-    let weaponItemID: ItemID = WeaponDetector.GetCurrentWeaponID(player);
-    let variants: array<TweakDBID> = VariantFamilyResolver.GetFamilyVariants(weaponItemID);
-
-    if ArraySize(variants) == 0 {
-      LogChannel(n"DEBUG", "[SkinChanger] TestFamilyLookup: no variants found.");
-      return;
-    }
-
-    let i: Int32 = 0;
-    while i < ArraySize(variants) {
-      LogChannel(n"DEBUG", "[SkinChanger] Variant " + ToString(i) + ": " + VariantFamilyResolver.GetVariantDisplayLabel(variants[i]));
-      i += 1;
-    }
   }
 
   // * повертає частину імені після токена родини: "Preset_Unity_Neon" -> "Neon"
