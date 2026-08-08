@@ -531,7 +531,7 @@ return function(utils, weaponData)
     end
 
     if removedAttachmentCount > 0 then
-      print("[WeaponSkinSwapper] removed " .. tostring(removedAttachmentCount) .. " baked attachment(s) from target preset " .. targetVariantId .. ".")
+      print("[SkinChanger] removed " .. tostring(removedAttachmentCount) .. " baked attachment(s) from target preset " .. targetVariantId .. ".")
     end
 
     newItemData = ctx.ts:GetItemData(ctx.player, newWeaponID)

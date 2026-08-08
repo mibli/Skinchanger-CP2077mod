@@ -7,7 +7,7 @@
 
 local NativeBridge = {}
 
-local MOD_NAME = "WeaponSkinSwapper"
+local MOD_NAME = "SkinChanger"
 local NATIVE_COMMAND_POLL_INTERVAL = 0.20
 local nativeCommandPollElapsed = 0
 local nativeSharedStorage = nil
@@ -88,7 +88,7 @@ local function read_shared_storage_command_file()
   end
 
   local okFile, file = pcall(function()
-    return storage:GetFile("WeaponSkinSwapper.command.txt")
+    return storage:GetFile("SkinChanger.command.txt")
   end)
 
   if not okFile or not file then
@@ -110,7 +110,7 @@ local function read_shared_storage_command_file()
   end
 
   local okDelete = pcall(function()
-    storage:DeleteFile("WeaponSkinSwapper.command.txt")
+    storage:DeleteFile("SkinChanger.command.txt")
   end)
 
   if not okDelete then

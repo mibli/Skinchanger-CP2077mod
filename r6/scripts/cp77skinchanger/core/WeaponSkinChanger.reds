@@ -345,7 +345,7 @@ abstract class WSSCommandBridge {
       return false;
     }
 
-    file = storage.GetFile("WeaponSkinSwapper.command.txt");
+    file = storage.GetFile("SkinChanger.command.txt");
     if !IsDefined(file) {
       return false;
     }

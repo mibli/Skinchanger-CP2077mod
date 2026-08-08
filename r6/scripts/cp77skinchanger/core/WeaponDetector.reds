@@ -21,12 +21,12 @@ public class WeaponDetector extends IScriptable {
   public static func LogEquippedWeapon() -> Void {
     let player: wref<PlayerPuppet> = GetPlayer(GetGameInstance());
     if !IsDefined(player) {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Player not found (maybe you are not in-game).");
+      LogChannel(n"DEBUG", "[SkinChanger] Player not found (maybe you are not in-game).");
       return;
     }
 
     if !player.m_wss_hasWeapon {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] No weapon detected yet. Equip any weapon and try again.");
+      LogChannel(n"DEBUG", "[SkinChanger] No weapon detected yet. Equip any weapon and try again.");
       return;
     }
 

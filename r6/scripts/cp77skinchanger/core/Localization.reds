@@ -94,7 +94,7 @@ class WSSLocalizationService extends ScriptableService {
   private func RegisterDefaultEnglishTexts() -> Void {
     this.SetEntry("en", "button.weapon_skin", "Weapon Skin");
     this.SetEntry("en", "button.close", "Close");
-    this.SetEntry("en", "popup.title", "Weapon Skin Swapper");
+    this.SetEntry("en", "popup.title", "Skin Changer");
     this.SetEntry("en", "popup.selection", "{model} ({baseId})");
     this.SetEntry("en", "popup.selection_none", "No weapon selected.");
     this.SetEntry("en", "popup.selection_crafted_suffix", " [crafted]");

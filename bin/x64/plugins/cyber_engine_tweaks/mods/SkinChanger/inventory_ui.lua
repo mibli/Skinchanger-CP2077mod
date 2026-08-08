@@ -7,7 +7,7 @@
 return function(utils, weaponData, swapEngine)
   local InventoryUI = {}
 
-  local MOD_NAME = "WeaponSkinSwapper"
+  local MOD_NAME = "SkinChanger"
 
   local state = {
     weapons = {},

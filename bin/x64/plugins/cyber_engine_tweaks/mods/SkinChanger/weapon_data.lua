@@ -17,7 +17,7 @@
 return function(utils)
   local WeaponData = {}
 
-  local MOD_NAME = "WeaponSkinSwapper"
+  local MOD_NAME = "SkinChanger"
 
   -- ------------------------------------------------------------
   -- Part / attachment / mod recognition

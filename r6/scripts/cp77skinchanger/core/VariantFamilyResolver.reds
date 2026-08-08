@@ -7,7 +7,7 @@ public class VariantFamilyResolver extends IScriptable {
 
     let baseAppearanceRes: String = VariantFamilyResolver.GetAppearanceResourceName(weaponTDBID);
     if Equals(baseAppearanceRes, "") {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] appearanceResourceName not found for " + TDBID.ToStringDEBUG(weaponTDBID));
+      LogChannel(n"DEBUG", "[SkinChanger] appearanceResourceName not found for " + TDBID.ToStringDEBUG(weaponTDBID));
       return variants;
     }
 
@@ -199,12 +199,12 @@ public class VariantFamilyResolver extends IScriptable {
   public static func TestFamilyLookup() -> Void {
     let player: wref<PlayerPuppet> = GetPlayer(GetGameInstance());
     if !IsDefined(player) {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Player not found (maybe you are not in-game).");
+      LogChannel(n"DEBUG", "[SkinChanger] Player not found (maybe you are not in-game).");
       return;
     }
 
     if !WeaponDetector.HasWeaponEquipped(player) {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] No weapon detected yet. Equip any weapon and try again.");
+      LogChannel(n"DEBUG", "[SkinChanger] No weapon detected yet. Equip any weapon and try again.");
       return;
     }
 
@@ -212,13 +212,13 @@ public class VariantFamilyResolver extends IScriptable {
     let variants: array<TweakDBID> = VariantFamilyResolver.GetFamilyVariants(weaponItemID);
 
     if ArraySize(variants) == 0 {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] TestFamilyLookup: no variants found.");
+      LogChannel(n"DEBUG", "[SkinChanger] TestFamilyLookup: no variants found.");
       return;
     }
 
     let i: Int32 = 0;
     while i < ArraySize(variants) {
-      LogChannel(n"DEBUG", "[WeaponSkinSwapper] Variant " + ToString(i) + ": " + VariantFamilyResolver.GetVariantDisplayLabel(variants[i]));
+      LogChannel(n"DEBUG", "[SkinChanger] Variant " + ToString(i) + ": " + VariantFamilyResolver.GetVariantDisplayLabel(variants[i]));
       i += 1;
     }
   }
