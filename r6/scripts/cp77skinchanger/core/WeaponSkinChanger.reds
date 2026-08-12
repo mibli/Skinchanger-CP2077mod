@@ -48,10 +48,24 @@ abstract class WSSInventoryVariants {
   // деталі в documentation_plan_v3.md, розділ 4, Крок 2).
 
   public static func GetVariants(baseId: String) -> array<ref<WSSVariantOption>> {
+    return WSSInventoryVariants.GetVariantsFor(baseId, false);
+  }
+
+  public static func GetIconicVariants(baseId: String) -> array<ref<WSSVariantOption>> {
+    return WSSInventoryVariants.GetVariantsFor(baseId, true);
+  }
+
+  private static func GetVariantsFor(baseId: String, iconic: Bool) -> array<ref<WSSVariantOption>> {
     let variants: array<ref<WSSVariantOption>>;
     let weaponTDBID: TweakDBID = TDBID.Create(baseId);
-    let recordIDs: array<TweakDBID> = VariantFamilyResolver.GetFamilyVariantsByTDBID(weaponTDBID);
+    let recordIDs: array<TweakDBID>;
     let i = 0;
+
+    if iconic {
+      recordIDs = VariantFamilyResolver.GetIconicFamilyVariantsByTDBID(weaponTDBID);
+    } else {
+      recordIDs = VariantFamilyResolver.GetFamilyVariantsByTDBID(weaponTDBID);
+    }
 
     while i < ArraySize(recordIDs) {
       let candidateId: String = TDBID.ToStringDEBUG(recordIDs[i]);
@@ -75,8 +89,7 @@ abstract class WSSInventoryVariants {
   // випадку baseId вже присутній у списку варіантів, і саме він і є "поточним".
   // Виняток — крафтована зброя (Craftable_*), чий власний запис може не
   // потрапити в Preset_-родину; тоді пробуємо "_Default", інакше перший-ліпший.
-  public static func GetCurrentVariantID(baseId: String) -> String {
-    let variants: array<ref<WSSVariantOption>> = WSSInventoryVariants.GetVariants(baseId);
+  private static func FindCurrentVariantID(baseId: String, variants: array<ref<WSSVariantOption>>) -> String {
     let i = 0;
 
     while i < ArraySize(variants) {
@@ -100,6 +113,15 @@ abstract class WSSInventoryVariants {
 
     return "";
   }
+
+  public static func GetCurrentVariantID(baseId: String) -> String {
+    return WSSInventoryVariants.FindCurrentVariantID(baseId, WSSInventoryVariants.GetVariants(baseId));
+  }
+
+  public static func GetCurrentIconicVariantID(baseId: String) -> String {
+    return WSSInventoryVariants.FindCurrentVariantID(baseId, WSSInventoryVariants.GetIconicVariants(baseId));
+  }
+
 }
 
 abstract class WSSAttachmentInspector {
@@ -217,6 +239,7 @@ class WSSSelectionService extends ScriptableService {
   private let m_baseId: String;
   private let m_modelLabel: String;
   private let m_isSupported: Bool;
+  private let m_isIconic: Bool;
   private let m_hasBlockingAttachments: Bool;
   private let m_isCrafted: Bool;
   private let m_currentVariantId: String;
@@ -230,6 +253,7 @@ class WSSSelectionService extends ScriptableService {
     this.m_baseId = "";
     this.m_modelLabel = "";
     this.m_isSupported = false;
+    this.m_isIconic = false;
     this.m_hasBlockingAttachments = false;
     this.m_isCrafted = false;
     this.m_currentVariantId = "";
@@ -253,10 +277,20 @@ class WSSSelectionService extends ScriptableService {
     this.m_itemKey = itemKey;
     this.m_baseId = TDBID.ToStringDEBUG(ItemID.GetTDBID(itemId));
     this.m_modelLabel = WSSInventoryVariants.GetModelLabel(this.m_baseId);
-    variants = WSSInventoryVariants.GetVariants(this.m_baseId);
-    this.m_isSupported = ArraySize(variants) > 0;
+    this.m_isIconic = VariantFamilyResolver.IsIconicWeapon(ItemID.GetTDBID(itemId));
+    if this.m_isIconic {
+      variants = WSSInventoryVariants.GetIconicVariants(this.m_baseId);
+    } else {
+      variants = WSSInventoryVariants.GetVariants(this.m_baseId);
+    }
+    // * Iconic зброя: кнопку завжди показуємо — попап пояснює ситуацію і пропонує розблокування.
+    this.m_isSupported = this.m_isIconic || ArraySize(variants) > 0;
     this.m_isCrafted = WSSInventoryVariants.IsCraftableBaseID(this.m_baseId);
-    this.m_currentVariantId = WSSInventoryVariants.GetCurrentVariantID(this.m_baseId);
+    if this.m_isIconic {
+      this.m_currentVariantId = WSSInventoryVariants.GetCurrentIconicVariantID(this.m_baseId);
+    } else {
+      this.m_currentVariantId = WSSInventoryVariants.GetCurrentVariantID(this.m_baseId);
+    }
     this.m_hasBlockingAttachments = this.m_isSupported && WSSAttachmentInspector.HasInstalledBlockingAttachments(this.m_baseId, itemData);
   }
 
@@ -266,6 +300,10 @@ class WSSSelectionService extends ScriptableService {
 
   public func IsSupported() -> Bool {
     return this.m_isSupported;
+  }
+
+  public func IsIconic() -> Bool {
+    return this.m_isIconic;
   }
 
   public func GetItemKey() -> String {

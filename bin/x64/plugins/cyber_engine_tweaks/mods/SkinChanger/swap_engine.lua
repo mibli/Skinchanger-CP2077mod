@@ -188,31 +188,67 @@ return function(utils, weaponData)
     return stats
   end
 
+  local function apply_stat_value(ctx, statsObjectId, statName, value)
+    pcall(function()
+      ctx.ss:RemoveAllModifiers(statsObjectId, statName, true)
+    end)
+
+    local okModifier, modifier = pcall(function()
+      return Game["gameRPGManager::CreateStatModifier;gamedataStatTypegameStatModifierTypeFloat"](statName, "Additive", value)
+    end)
+
+    if not okModifier or not modifier then
+      return false, "Could not create the modifier for " .. statName .. "."
+    end
+
+    local okApply = pcall(function()
+      ctx.ss:AddSavedModifier(statsObjectId, modifier)
+    end)
+
+    if not okApply then
+      return false, "Could not apply stat " .. statName .. "."
+    end
+
+    return true
+  end
+
+  -- After apply_stats, RemoveAllModifiers(true) may leave TweakDB-persistent
+  -- base modifiers intact. For same-family swaps the base is identical so the
+  -- math cancels; for cross-record Iconic swaps the bases differ and the
+  -- resulting value is wrong. This function reads back the actual stat value
+  -- and corrects it with a delta modifier so the final value matches exactly.
+  local function correct_stat_after_apply(ctx, statsObjectId, statName, targetValue)
+    local ok, actual = pcall(function()
+      return ctx.ss:GetStatValue(statsObjectId, statName)
+    end)
+
+    if not ok or actual == nil then return end
+
+    local delta = targetValue - actual
+    if math.abs(delta) < 0.001 then return end
+
+    local okMod, corrMod = pcall(function()
+      return Game["gameRPGManager::CreateStatModifier;gamedataStatTypegameStatModifierTypeFloat"](statName, "Additive", delta)
+    end)
+
+    if okMod and corrMod then
+      pcall(function()
+        ctx.ss:AddSavedModifier(statsObjectId, corrMod)
+      end)
+    end
+  end
+
   local function apply_stats(ctx, itemData, statSnapshot)
     local statsObjectId = itemData:GetStatsObjectID()
 
     for _, statName in ipairs(PRESERVED_STATS) do
       local value = statSnapshot[statName]
       if value ~= nil then
-        pcall(function()
-          ctx.ss:RemoveAllModifiers(statsObjectId, statName, true)
-        end)
-
-        local okModifier, modifier = pcall(function()
-          return Game["gameRPGManager::CreateStatModifier;gamedataStatTypegameStatModifierTypeFloat"](statName, "Additive", value)
-        end)
-
-        if not okModifier or not modifier then
-          return false, "Could not create the modifier for " .. statName .. "."
+        local ok, err = apply_stat_value(ctx, statsObjectId, statName, value)
+        if not ok then
+          return false, err
         end
-
-        local okApply = pcall(function()
-          ctx.ss:AddSavedModifier(statsObjectId, modifier)
-        end)
-
-        if not okApply then
-          return false, "Could not apply stat " .. statName .. "."
-        end
+        correct_stat_after_apply(ctx, statsObjectId, statName, value)
       end
     end
 

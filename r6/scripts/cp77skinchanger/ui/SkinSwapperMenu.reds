@@ -186,7 +186,7 @@ class WSSInventoryPopup extends InMenuPopup {
     this.m_statusText.SetName(n"WSSStatusText");
     this.m_statusText.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     this.m_statusText.SetFontStyle(n"Regular");
-    this.m_statusText.SetFontSize(20);
+    this.m_statusText.SetFontSize(30);
     this.m_statusText.SetFitToContent(true);
     this.m_statusText.SetMargin(inkMargin(0.0, 0.0, 0.0, 18.0));
     this.m_statusText.SetText("");
@@ -234,13 +234,25 @@ class WSSInventoryPopup extends InMenuPopup {
       return;
     }
 
-    this.m_allVariants = WSSInventoryVariants.GetVariants(selection.GetBaseId());
-    if ArraySize(this.m_allVariants) == 0 {
-      this.ShowEmptyGridMessage(gridPanel, WSSLocalization.Text("popup.empty_no_targets"));
-      return;
+    if selection.IsIconic() {
+      this.m_allVariants = WSSInventoryVariants.GetIconicVariants(selection.GetBaseId());
+    } else {
+      this.m_allVariants = WSSInventoryVariants.GetVariants(selection.GetBaseId());
     }
-
+    if ArraySize(this.m_allVariants) == 0 {
+      if selection.IsIconic() {
+        this.ShowEmptyGridMessage(gridPanel, "Iconic weapons have unique stats, tier and abilities tied to their base record. Swapping between different Iconics is not supported.");
+        return;
+      } else {
+        this.ShowEmptyGridMessage(gridPanel, WSSLocalization.Text("popup.empty_no_targets"));
+        return;
+      }
+    }
     this.m_pageCount = (ArraySize(this.m_allVariants) - 1) / pageSize + 1;
+
+    if selection.IsIconic() {
+      this.SetStatusText("Iconic weapons have unique stats, tier and abilities tied to their base record. Swapping between different Iconics is not supported.");
+    }
 
     while row < rows {
       rowPanel = new inkHorizontalPanel();
@@ -651,3 +663,4 @@ class WSSMessagePopup extends InMenuPopup {
     this.Close();
   }
 }
+

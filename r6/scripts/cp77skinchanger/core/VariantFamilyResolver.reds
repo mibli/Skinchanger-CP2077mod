@@ -45,6 +45,66 @@ public class VariantFamilyResolver extends IScriptable {
     return VariantFamilyResolver.GetFamilyVariantsByTDBID(ItemID.GetTDBID(weaponItemID));
   }
 
+  // * Для Iconic зброї: шукає тільки skin-варіанти ТІЄЇ САМОЇ зброї.
+  // * Items.Preset_Nue_Kongou → приймає Items.Preset_Nue_Kongou_* але НЕ Items.Preset_Nue_Seraph.
+  // * Це запобігає свапу між різними NPC-зброями (різні здібності, різний тір).
+  public static func GetIconicFamilyVariantsByTDBID(weaponTDBID: TweakDBID) -> array<TweakDBID> {
+    let variants: array<TweakDBID> = [];
+
+    let baseRarity: String = VariantFamilyResolver.ExtractRarityToken(weaponTDBID);
+    let baseIdStr: String = TDBID.ToStringDEBUG(weaponTDBID);
+    let weaponToken: String = VariantFamilyResolver.ExtractWeaponToken(weaponTDBID);
+
+    if Equals(weaponToken, "") {
+      return variants;
+    }
+
+    let allWeaponRecords = TweakDBInterface.GetRecords(n"gamedataWeaponItem_Record");
+
+    for record in allWeaponRecords {
+      if IsDefined(record) {
+        let recordID: TweakDBID = record.GetID();
+        let isSelf: Bool = Equals(TDBID.ToStringDEBUG(recordID), baseIdStr);
+
+        let candidateAppearanceRes: String = VariantFamilyResolver.GetAppearanceResourceName(recordID);
+        if !Equals(candidateAppearanceRes, "")
+           && VariantFamilyResolver.HasWeaponToken(recordID, weaponToken)
+           && Equals(VariantFamilyResolver.ExtractRarityToken(recordID), baseRarity)
+           && (isSelf || !VariantFamilyResolver.IsKnownTechnicalVariant(recordID))
+           && VariantFamilyResolver.IsIconicVariant(recordID) {
+          ArrayPush(variants, recordID);
+        }
+      }
+    }
+
+    return variants;
+  }
+
+  // * "Items.Preset_Nue_Kongou" → "Kongou" (позиція [2] після "Preset")
+  // * "Items.Preset_Nue_Kongou_MySkin" → "Kongou" (теж позиція [2])
+  private static func ExtractWeaponToken(recordID: TweakDBID) -> String {
+    let full: String = TDBID.ToStringDEBUG(recordID);
+    let dotParts: array<String> = StrSplit(full, ".");
+    if ArraySize(dotParts) == 0 {
+      return "";
+    }
+
+    let nameOnly: String = dotParts[ArraySize(dotParts) - 1];
+    let underscoreParts: array<String> = StrSplit(nameOnly, "_");
+
+    // Формат: Preset_Family_Weapon[_Variant...]
+    if ArraySize(underscoreParts) < 3 || !Equals(underscoreParts[0], "Preset") {
+      return "";
+    }
+
+    return underscoreParts[2];
+  }
+
+  // * Перевіряє що кандидат має weaponToken на позиції [2]: Preset_Family_WEAPON[_...]
+  private static func HasWeaponToken(recordID: TweakDBID, weaponToken: String) -> Bool {
+    return Equals(VariantFamilyResolver.ExtractWeaponToken(recordID), weaponToken);
+  }
+
   public static func GetFamilyLabel(weaponTDBID: TweakDBID) -> String {
     let token: String = VariantFamilyResolver.ExtractFamilyToken(weaponTDBID);
     if !Equals(token, "") {
@@ -179,6 +239,10 @@ public class VariantFamilyResolver extends IScriptable {
   }
 
   // * квестова/NPC-зброя має тег "IconicWeapon" у TweakDB-записі
+  public static func IsIconicWeapon(weaponTDBID: TweakDBID) -> Bool {
+    return VariantFamilyResolver.IsIconicVariant(weaponTDBID);
+  }
+
   private static func IsIconicVariant(recordID: TweakDBID) -> Bool {
     let tags: array<CName> = VariantFamilyResolver.GetRecordTags(recordID);
     return ArrayContains(tags, n"IconicWeapon");

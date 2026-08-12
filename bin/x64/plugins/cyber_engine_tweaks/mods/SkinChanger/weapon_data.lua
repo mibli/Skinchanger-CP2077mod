@@ -267,6 +267,15 @@ return function(utils)
   }
 
   local function load_variants()
+    -- variants.lua is an optional, unshipped dev file (debug overlay only,
+    -- see comment above) - check existence first so a normal install
+    -- doesn't spam the log with a dofile-not-found exception.
+    local file = io.open("variants.lua", "r")
+    if not file then
+      return
+    end
+    file:close()
+
     local ok, result = pcall(dofile, "variants.lua")
     if ok and type(result) == "table" and type(result.models) == "table" then
       variants = result

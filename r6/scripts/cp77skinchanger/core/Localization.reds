@@ -104,6 +104,11 @@ class WSSLocalizationService extends ScriptableService {
     this.SetEntry("en", "popup.empty_no_targets", "No alternate skins found for this weapon.");
     this.SetEntry("en", "popup.status_send_failed", "Failed to send the swap command. Try again.");
     this.SetEntry("en", "popup.message_remove_attachments", "Remove blocking attachments (e.g. scope) before changing the skin.");
+    this.SetEntry("en", "popup.iconic_not_supported", "Skin changing for Iconic weapons is not currently supported.");
+    this.SetEntry("en", "popup.iconic_no_custom", "No custom skins found for this weapon. Use 'Unlock Iconic Skins' to enable NPC weapon variants.");
+    this.SetEntry("en", "popup.iconic_unlock_warning", "Each Iconic weapon has its own tier, damage, and unique abilities baked in.\n\nUnlocking lets you swap between Kongou, Seraph, Dex, Pride and other family variants - but each has different stats. This is not standard gameplay.\n\nDo you want to unlock all Iconic variants for this weapon family?");
+    this.SetEntry("en", "button.unlock_iconic", "Unlock Iconic Skins");
+    this.SetEntry("en", "button.confirm", "Confirm");
     this.SetEntry("en", "popup.crafted_warning", "This weapon is crafted. Changing its skin will convert it to a standard preset.");
     this.SetEntry("en", "popup.suffix_crafted_base", " (crafted base)");
     this.SetEntry("en", "popup.suffix_current_reroll", " (current)");
