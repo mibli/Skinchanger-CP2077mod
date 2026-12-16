@@ -12,7 +12,11 @@ def doc(root):
     return {"Header":{"WKitJsonVersion":"0.0.9"}, "Data":{"RootChunk":root,"EmbeddedFiles":[]}}
 
 def template():
-    return doc({"$type":"Multilayer_LayerTemplate","overrides":{"colorScale":[],"roughLevelsOut":[],"metalLevelsOut":[]}, "defaultOverrides":{}})
+    return doc({"$type":"Multilayer_LayerTemplate","overrides":{
+        "colorScale":[{"n":pack.cname("vanilla"),"v":{"Elements":[1,1,1]}},{"n":pack.cname("other"),"v":{"Elements":[0,1,0]}}],
+        "roughLevelsOut":[{"n":pack.cname("vanilla"),"v":{"Elements":[1,0]}}],
+        "metalLevelsOut":[{"n":pack.cname("vanilla"),"v":{"Elements":[1,0]}}]
+    }, "defaultOverrides":{}})
 
 class ScopeTests(unittest.TestCase):
     def setUp(self):
@@ -21,27 +25,46 @@ class ScopeTests(unittest.TestCase):
         graphite = self.specs["short_01"]["scp_custom_graphite"]
         self.assertEqual(graphite["roughness"], .75)
         self.assertEqual(graphite["metalness"], .35)
-        self.assertEqual(graphite["layers"], [0])
+        self.assertEqual(graphite["layers"], [0,1,2,3,4,5,6,12,18])
     def test_template(self):
         original = template()
-        clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_graphite"], "scp_custom_graphite")
+        clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_graphite"], ("vanilla",)*3)
         self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], {"Elements": [0,.75]})
         self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"], {"Elements": [0,.35]})
         self.assertEqual(clone["overrides"]["colorScale"][0]["v"], {"Elements": [72/255,74/255,77/255]})
         self.assertEqual(original, template())
+        self.assertEqual(clone["overrides"]["colorScale"][1], pack.root(original)["overrides"]["colorScale"][1])
+        self.assertEqual(pack.value(clone["overrides"]["colorScale"][0]["n"]), "vanilla")
     def test_setup_only_selected_layer(self):
-        layer = {"material":pack.ref("base/material.mltemplate"),"colorScale":pack.cname("vanilla"),"overrides":pack.cname("None")}
+        layer = {"material":pack.ref("base/material.mltemplate"), **{field:pack.cname("vanilla") for field in pack.TINT_FIELDS},"overrides":pack.cname("None")}
         setup = doc({"layers":[copy.deepcopy(layer), copy.deepcopy(layer)]})
         class Assets:
             def get(self, p):
                 return copy.deepcopy(setup if p.suffix == ".mlsetup" else template())
         with tempfile.TemporaryDirectory() as d:
             src = Path(d)
-            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), self.specs["short_01"]["scp_custom_graphite"],"scp_custom_graphite")
+            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), {**self.specs["short_01"]["scp_custom_graphite"], "layers":[0]},"scp_custom_graphite")
             result = pack.root(pack.read_json(src / (str(out)+".json")))
             self.assertEqual(result["layers"][1], layer)
-            self.assertEqual(pack.value(result["layers"][0]["colorScale"]), "scp_custom_graphite")
+            self.assertEqual(pack.value(result["layers"][0]["colorScale"]), "vanilla")
+            self.assertNotEqual(result["layers"][0]["material"], layer["material"])
             self.assertEqual(len(files), 2)
+    def test_distinct_existing_presets_get_distinct_private_templates(self):
+        base = {"material":pack.ref("base/material.mltemplate"), **{field:pack.cname("vanilla") for field in pack.TINT_FIELDS}, "overrides":pack.cname("None")}
+        other = {**base, "colorScale":pack.cname("other")}
+        setup = doc({"layers":[copy.deepcopy(base), copy.deepcopy(other), copy.deepcopy(base), copy.deepcopy(other)]})
+        class Assets:
+            def get(self, p):
+                return copy.deepcopy(setup if p.suffix == ".mlsetup" else template())
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d)
+            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"),
+                {**self.specs["short_01"]["scp_custom_graphite"], "layers":[0,1,2]}, "scp_custom_graphite")
+            layers = pack.root(pack.read_json(src / (str(out)+".json")))["layers"]
+            self.assertEqual(len(files), 3)
+            self.assertEqual(layers[0]["material"], layers[2]["material"])
+            self.assertNotEqual(layers[0]["material"], layers[1]["material"])
+            self.assertEqual(layers[3], other)
     def test_catalogue_and_tweaks(self):
         # Exercise all supported model branches and legendary records.
         specs = {m:self.specs["short_01"] for m in pack.MODELS}
