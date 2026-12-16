@@ -29,8 +29,10 @@ IDs (the YAML keys) when adjusting colours. One combined custom pack at a time.
 
 ## Generate and inspect other scopes
 
-GimletEye (`short_01`) is the default, with its tested explicit layer list.
-Build more scope models without editing your configuration:
+The bundled configuration now includes all 16 models, using explicit layer
+selections derived from the game 2.51 inspection. GimletEye (`short_01`)
+is visually tested; the other 15 selections are starting points.
+Build a subset without editing your configuration:
 
 ```sh
 make scope-pack GAME="/path/to/Cyberpunk 2077" SCOPE_MODELS=all
@@ -38,6 +40,7 @@ make scope-pack GAME="/path/to/Cyberpunk 2077" SCOPE_MODELS=all
 make scope-pack GAME="/path/to/Cyberpunk 2077" SCOPE_MODELS=short_01,long_01
 ```
 
+WolvenKit conversion is batched per output directory and each output is checked.
 The other models have not yet been validated in-game. Unsupported extraction
 or material layouts fail by default. To generate only the models that pass
 the JSON generation stage, add `SCOPE_ARGS=--skip-unsupported`. Read the
@@ -63,7 +66,8 @@ third-person mask paths. The detailed report is saved to
 model is recorded as an error while inspection continues for the others.
 No binary pack is generated. The inspector does not require PyYAML.
 
-The automatic choice (`layers: auto`, the default for unconfigured models)
+The automatic choice (`layers: auto`, the fallback when no explicit
+model/preset selection exists)
 selects nearly opaque plastic and metal layers with no combined overrides.
 It is a heuristic, not visual mask analysis. In particular it may miss a
 painted or translucent layer, or select a plastic detail. Use an explicit
@@ -84,6 +88,46 @@ overrides:
       color: "#FF00FF"
       layers: [1]
 ```
+
+## Material-first configuration
+
+`materials` defines reusable parameter sets; `presets` defines the stable
+picker IDs and chooses a material. `scope_layers` is shared by all presets
+for a model. Per-model/preset overrides can select different layers,
+refine a material parameter, or assign a second material to individual
+layers. For example:
+
+```yaml
+models: [short_01]
+materials:
+  graphite:
+    color: "#34363A"
+    roughness: 0.65
+    metalness: 0.35
+  rubber_trim:
+    color: "#202020"
+    roughness: 0.95
+    metalness: 0.0
+presets:
+  graphite:
+    label: Graphite
+    material: graphite
+scope_layers:
+  short_01: [0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 17, 18]
+overrides:
+  short_01:
+    graphite:
+      roughness: 0.75
+      layer_materials:
+        10: rubber_trim
+        11: rubber_trim
+```
+
+The example illustrates assignment syntax, not a verified mapping of trim
+geometry. Indexes in `layer_materials` are also added to the selection if
+not already present. A referenced material is an independent set of
+parameters; inline preset overrides apply to the default material only.
+The old inline preset format remains supported.
 
 Color is a normalized RGB material multiplier, not a guaranteed on-screen
 hex color; lighting and existing textures still affect it. Roughness and
