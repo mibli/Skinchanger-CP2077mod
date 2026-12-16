@@ -1,7 +1,8 @@
 -- Runtime weapon finishes. No inventory transactions or resource replacement.
 local POLL_INTERVAL = 0.25
 local CACHE_LIMIT = 256
--- Initial scope: conventional cosmetic looks sharing the same geometry.
+-- Ordinary looks can be selected before their entity has been assembled.
+-- Other catalogue looks need positive mesh evidence before being stored.
 local STANDARD_LOOKS = {
   default = true, military1 = true, military2 = true,
   neon1 = true, neon2 = true, neon3 = true, pimp1 = true, pimp2 = true,
@@ -17,24 +18,46 @@ end
 local function variant_parts(record)
   if type(record) ~= "string" then return nil end
   local base, look = record:match("^Items%.SCP_(Preset_[%w_]+)__([%w_]+)$")
-  if base and STANDARD_LOOKS[look] then return "Items." .. base, look end
+  if base then return "Items." .. base, look end
 end
 
--- Only components belonging to the firearm's own internal part families.
--- In particular, never infer ownership from a mesh supporting the same look.
+-- Item records can say "rifle_sniper" or "submachinegun", whereas the
+-- assembly may say "smg". Use the manufacturer/model between the double
+-- underscores, derived from the weapon's actual internal parts.
+local function family_token(name)
+  if type(name) ~= "string" or name:match("^w_att_") then return nil end
+  return name:match("^w_[%w_]-__([%w_]-)__")
+end
+
 local function internal_families(parts)
   local families = {}
   for _, part in ipairs(parts.internalParts or {}) do
-    local prefix = (part.baseId or ""):match("^Items%.(w_[^_]+__.-__)")
-    if prefix and not prefix:match("^w_att_") then families[prefix] = true end
+    local name = (part.baseId or ""):match("^Items%.(.+)$")
+    local family = family_token(name)
+    if family then families[family] = true end
   end
   return families
 end
 
 local function belongs_to_weapon(component, families)
-  local name = name_string(component:GetName())
-  for prefix in pairs(families) do
-    if name:sub(1, #prefix) == prefix then return true end
+  local family = family_token(name_string(component:GetName()))
+  return family ~= nil and families[family] == true
+end
+
+-- The native picker already resolves iconic/unbreakable record families.
+-- Use its catalogue rather than duplicating that logic in Lua.
+local function catalogue_contains(baseId, target)
+  local getters = {
+    function() return SCPInventoryVariants.GetVariants(baseId) end,
+    function() return SCPInventoryVariants.GetIconicVariants(baseId) end,
+  }
+  for _, getter in ipairs(getters) do
+    local ok, variants = pcall(getter)
+    if ok then
+      for _, variant in ipairs(variants or {}) do
+        if variant.id == target then return true end
+      end
+    end
   end
   return false
 end
@@ -99,25 +122,59 @@ return function(utils, weaponData)
     return entry.names
   end
 
-  local function apply(entity, data, look)
-    if not entity or not data or not entity:IsAttached() or not STANDARD_LOOKS[look] then return end
+  -- Returns counts instead of assuming ChangeAppearance() succeeded because
+  -- a catalogue tag exists. Pending resource tokens are checked on later ticks.
+  local function inspect_assembly(entity, data, look, change)
+    if not entity or not data or not entity:IsAttached() or not look or look == "" then return 0, false end
     local families = internal_families(weaponData.inspect_weapon_parts(data))
     if not next(families) then
       report_once("no recognized internal parts for " .. utils.base_id_from_item_id(entity:GetItemID()))
-      return
+      return 0, false
     end
+    local compatible, pending = 0, false
     for _, component in ipairs(entity:GetComponents()) do
       if belongs_to_weapon(component, families) then
         local ok, hash = pcall(function() return component.mesh.hash end)
         if ok and hash then
           local names = appearances(hash)
-          if names and names[look] and name_string(component.meshAppearance) ~= look then
-            if not component:ChangeAppearance(CName.new(look), true) then
-              report_once("mesh refused " .. look .. " on " .. tostring(hash))
+          if not names then
+            pending = true
+          elseif names[look] then
+            compatible = compatible + 1
+            if change and name_string(component.meshAppearance) ~= look then
+              if not component:ChangeAppearance(CName.new(look), true) then
+                report_once("mesh refused " .. look .. " on " .. tostring(hash))
+              end
             end
           end
         end
       end
+    end
+    return compatible, pending
+  end
+
+  local function apply(entity, data, look)
+    if not look or look == "" then return end
+    local count, pending = inspect_assembly(entity, data, look, true)
+    if count == 0 and not pending then
+      report_once("no compatible meshes for " .. look .. " on " .. utils.base_id_from_item_id(entity:GetItemID()))
+    end
+  end
+
+  -- Special looks can only be committed after checking a concrete assembly.
+  -- A copied preview must correspond to this exact inventory item.
+  local function selected_assembly(player, ts, id)
+    local key = utils.item_instance_key(id)
+    local weapon = player:GetWeaponRight()
+    if weapon and key ~= "" and key == utils.item_instance_key(weapon:GetItemID()) then
+      return weapon
+    end
+    local puppet = Game.GetPlayerSystem():GetInventoryPuppet()
+    local preview = puppet and puppet:IsAttached() and ts:GetItemInSlot(puppet, TweakDBID.new("AttachmentSlots.WeaponRight"))
+    if preview then
+      local previewKey = utils.item_instance_key(preview:GetItemID())
+      local expected = utils.item_instance_key(ts:CreatePreviewItemID(id))
+      if previewKey ~= "" and (previewKey == key or previewKey == expected) then return preview end
     end
   end
 
@@ -176,22 +233,34 @@ return function(utils, weaponData)
     end
     local base, look = variant_parts(target)
     if not base then
-      return { ok = false, message = "Only standard cosmetic weapon looks are supported by runtime transmog yet." }
+      return { ok = false, message = "Unsupported weapon finish record." }
     end
     if not weapon.baseId:match("^Items%.Preset_") then
       return { ok = false, message = "Fit an original weapon first; legacy and crafted records are not supported yet." }
     end
-    local sourceModel = weaponData.get_model_for_base_id(weapon.baseId)
-    if not sourceModel or sourceModel ~= weaponData.get_model_for_base_id(base) then
-      return { ok = false, message = "Weapon finish does not match this original weapon model." }
+    if not catalogue_contains(weapon.baseId, target) then
+      return { ok = false, message = "Weapon finish is not in this original weapon's catalogue." }
     end
     if not TweakDB:GetRecord(target) then
       return { ok = false, message = "Weapon finish record unavailable." }
     end
     local player = Game.GetPlayer()
-    local data = player and Game.GetTransactionSystem():GetItemData(player, weapon.itemID)
+    local ts = player and Game.GetTransactionSystem()
+    local data = ts and ts:GetItemData(player, weapon.itemID)
     if not data or not next(internal_families(weaponData.inspect_weapon_parts(data))) then
       return { ok = false, message = "No recognized weapon mesh families; this assembly is not supported yet." }
+    end
+    local assembly = selected_assembly(player, ts, weapon.itemID)
+    if assembly then
+      local compatible, pending = inspect_assembly(assembly, data, look, false)
+      if compatible == 0 and not pending then
+        return { ok = false, message = "No assembled weapon mesh supports " .. look .. " yet." }
+      end
+      if compatible == 0 and not STANDARD_LOOKS[look] then
+        return { ok = false, message = "Mesh appearance information is loading; try this finish again." }
+      end
+    elseif not STANDARD_LOOKS[look] then
+      return { ok = false, message = "Draw or preview this weapon first to verify the special finish." }
     end
     local system = state()
     if not system or not system:Remember(weapon.itemID, CName.new(look), TweakDBID.new(target)) then

@@ -1,17 +1,24 @@
 # Experimental runtime weapon finishes
 
 The weapon picker on this branch never silently falls back to inventory
-replacement. The first implementation supports conventional default,
-military, neon and pimp finishes on original, recognized firearm families.
-Special/iconic looks, crafted and legacy replacement records, and geometry
-changes are intentionally rejected rather than swapped.
+replacement. Conventional default, military, neon and pimp finishes are supported on
+recognized original firearm families. Other cosmetic catalogue looks are
+accepted only if an assembled mesh declares the requested appearance.
+Crafted and legacy replacement records, geometry-changing iconic looks,
+and unsupported mesh appearances are rejected rather than swapped.
 
 ## Design
 
 - Save-backed preferences keyed by the original full weapon ItemID, separate
   from scope preferences.
 - Ownership is derived from the weapon's actual internal part record families.
+  The shared manufacturer/model token is used even if an item record and its
+  rendered mesh use different weapon class prefixes (e.g. submachinegun/smg).
   Scope and muzzle components are not part of this selection.
+- The native picker catalogue authorizes variants. A nonstandard appearance
+  must be found on a drawn or matching preview assembly before it is saved;
+  retry after resource loading if prompted. Catalogue names may differ from
+  actual mesh names, which require separately verified mappings.
 - Codeware loads each candidate mesh resource asynchronously using its existing
   hash. Only appearances actually declared by that mesh can be applied.
 - The bounded cache retains the names, not the native resources or components.
@@ -29,6 +36,8 @@ changes are intentionally rejected rather than swapped.
    attachment IDs and stats. No loot messages should appear.
 3. Re-equip and save/reload; check the weapon and scope appearances separately.
 4. Test switching and inventory preview. Check Undo / Redo.
+   Repeat on Grad (standard looks and Soviet) and Shigure (special looks).
+   Rejection of an unsupported tag must not change the stored preference.
 5. On a disposable copy, remove the mod and reload. The original gun and
    attachment items should remain; native appearances should return.
 

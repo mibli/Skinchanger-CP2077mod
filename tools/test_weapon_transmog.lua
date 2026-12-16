@@ -4,6 +4,21 @@ local path = os.getenv("SCP_WEAPON_RUNTIME_MODULE")
 local default = "Items.Preset_Nue_Default"
 local gold = "Items.SCP_Preset_Nue_Pimp__pimp1"
 local neon = "Items.SCP_Preset_Nue_Neon__neon2"
+local grad = "Items.Preset_Grad_Military"
+local gradNeon = "Items.SCP_Preset_Grad_Neon__neon2"
+local gradSoviet = "Items.SCP_Preset_Grad_Default__soviet"
+local shigure = "Items.Preset_Saratoga_Arasaka_2077_Unbreakable"
+local shigureDefault = "Items.SCP_Preset_Saratoga_Arasaka_2077__shigure_default"
+local shigure2077 = "Items.SCP_Preset_Saratoga_Arasaka_2077__shigure_2077"
+local catalogue = {
+  [default] = { { id = gold }, { id = neon }, { id = "Items.SCP_Preset_Nue_Default__jackie" } },
+  [grad] = { { id = gradNeon }, { id = gradSoviet } },
+  [shigure] = { { id = shigureDefault }, { id = shigure2077 } },
+}
+SCPInventoryVariants = {
+  GetVariants = function(id) return catalogue[id] or {} end,
+  GetIconicVariants = function() return {} end,
+}
 local memory, loaded, loads, iconHook = {}, false, 0, nil
 local state = {}
 function state:HasPreferences() return next(memory) ~= nil end
@@ -36,7 +51,8 @@ local function entity(id, components)
   return { GetItemID = function() return id end, IsAttached = function() return true end,
     GetComponents = function() return components end, GetItemData = function() return data end }
 end
-local weapon = entity("gun", { body, duplicate, mag, diode, scope, silencer })
+local originalWeapon = entity("gun", { body, duplicate, mag, diode, scope, silencer })
+local weapon = originalWeapon
 local previewBody = component("w_handgun__tsunami_nue__base1_018463", "11ULL")
 local preview = entity("preview-gun", { previewBody })
 local player = { GetWeaponRight = function() return weapon end }
@@ -47,6 +63,10 @@ local ts = {
   CreatePreviewItemID = function(_, id) return "preview-" .. id end,
 }
 local function app(name) return { name = CName.new(name) } end
+local meshLooks = {
+  ["14768798123914893417ULL"] = { app("default"), app("neon2"), app("soviet") },
+  ["4108776956731999944ULL"] = { app("old"), app("shigure_default") },
+}
 Game = {
   GetPlayer = function() return player end,
   GetTransactionSystem = function() return ts end,
@@ -58,8 +78,8 @@ Game = {
     loads = loads + 1
     assert(hash ~= "14ULL" and hash ~= "15ULL", "attachment must not be loaded")
     return { IsLoaded = function() return loaded end, IsFailed = function() return false end,
-      GetResource = function() return { appearances = hash == "13ULL" and { app("default") }
-        or { app("default"), app("pimp1"), app("neon2") } } end }
+      GetResource = function() return { appearances = meshLooks[hash] or (hash == "13ULL" and { app("default") }
+        or { app("default"), app("pimp1"), app("neon2") }) } end }
   end } end,
 }
 local utils = { item_instance_key = function(id) return id or "" end, base_id_from_item_id = function() return default end }
@@ -94,6 +114,34 @@ local otherTile = { itemData = { ID = "other", IconPath = "vanilla" } }
 iconHook(otherTile)
 assert(otherTile.itemData.IconPath == "vanilla")
 assert(runtime.select(selected, default).ok and not state:HasPreferences())
+-- Grad's compound weapon class and Shigure's different item/render class
+-- come directly from the in-game dumps. Match the shared family, not class.
+local originalParts, originalPreview = data.internalParts, preview
+preview = nil
+local function test_family(base, partName, componentName, hash, target, expected)
+  data.internalParts = { { baseId = partName } }
+  local body = component(componentName, hash)
+  weapon = entity("gun", { body, scope, silencer })
+  local choice = { baseId = base, itemID = "gun" }
+  assert(runtime.select(choice, target).ok)
+  runtime.tick(0.25)
+  assert(body.meshAppearance.value == expected)
+  assert(scope.calls == 0 and silencer.calls == 0)
+  return choice, body
+end
+local gradChoice, gradBody = test_family(grad, "Items.w_rifle_sniper__techtronika_grad__rcv1",
+  "w_rifle_sniper__techtronika_grad__base1_015286", "14768798123914893417ULL", gradNeon, "neon2")
+assert(runtime.select(gradChoice, gradSoviet).ok)
+runtime.tick(0.25)
+assert(gradBody.meshAppearance.value == "soviet")
+assert(runtime.forget("gun"))
+local shigureChoice, shigureBody = test_family(shigure, "Items.w_submachinegun__militech_saratoga__rcv1",
+  "w_smg__militech_saratoga__base1_012530", "4108776956731999944ULL", shigureDefault, "shigure_default")
+assert(not runtime.select(shigureChoice, shigure2077).ok)
+assert(memory.gun.look == "shigure_default")
+assert(runtime.forget("gun"))
+data.internalParts, weapon, preview = originalParts, originalWeapon, originalPreview
+
 -- Exercise the picker entry and runtime undo/redo. A legacy replacement call
 -- is a test failure, including when a look is unsupported or the key is stale.
 local uiPath = os.getenv("SCP_INVENTORY_MODULE")
