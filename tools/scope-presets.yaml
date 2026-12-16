@@ -18,6 +18,6 @@ overrides:
       roughness: 0.75
       # Main opaque plastic/metal layers plus matching translucent overlays.
       # Excludes glass (7), inactive layers, dirt and other detail layers.
-      layers: [0, 1, 2, 3, 4, 5, 6, 12, 18]
+      layers: [0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 17, 18]
     matte_black:
-      layers: [0, 1, 2, 3, 4, 5, 6, 12, 18]
+      layers: [0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 17, 18]
