@@ -226,7 +226,9 @@ def tint_template(doc, spec, tag):
     ):
         require(isinstance(overrides.get(field), list), f"Unsupported template override layout: {field}")
         require(not any(value(row["n"]) == tag for row in overrides[field]), f"Duplicate template preset: {tag}")
-        overrides[field].append({"$type": typ, "n": cname(tag), "v": values})
+        # WolvenKit's CArrayFixedSize converter expects an object containing
+        # Elements, not the ordinary JSON array used by CArray.
+        overrides[field].append({"$type": typ, "n": cname(tag), "v": {"Elements": values}})
     return chunk
 
 
