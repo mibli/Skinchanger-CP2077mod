@@ -1,0 +1,136 @@
+-- Run from repository root: lua tools/test_weapon_transmog.lua
+local path = os.getenv("SCP_WEAPON_RUNTIME_MODULE")
+  or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_transmog.lua"
+local default = "Items.Preset_Nue_Default"
+local gold = "Items.SCP_Preset_Nue_Pimp__pimp1"
+local neon = "Items.SCP_Preset_Nue_Neon__neon2"
+local memory, loaded, loads, iconHook = {}, false, 0, nil
+local state = {}
+function state:HasPreferences() return next(memory) ~= nil end
+function state:LookName(id) return memory[id] and memory[id].look or "" end
+function state:VariantName(id) return memory[id] and memory[id].variant or "" end
+function state:Remember(id, look, variant) memory[id] = { look = look.value, variant = variant }; return true end
+function state:Forget(id) memory[id] = nil end
+CName = { new = function(value) return { value = value } end }
+TweakDBID = { new = function(value) return value end }
+TweakDB = { GetRecord = function() return {} end, GetFlat = function() return "gold_icon" end }
+ObserveBefore = function(_, _, cb) iconHook = cb end
+local function component(name, hash)
+  return {
+    mesh = { hash = hash }, meshAppearance = CName.new("default"), calls = 0,
+    GetName = function() return CName.new(name) end,
+    ChangeAppearance = function(self, look) self.calls = self.calls + 1; self.meshAppearance = look; return true end,
+  }
+end
+local body = component("w_handgun__tsunami_nue__base1_018463", "11ULL")
+local mag = component("w_handgun__tsunami_nue__mag_std_01", "12ULL")
+local diode = component("w_handgun__tsunami_nue__base1_01_diode_back", "13ULL")
+local scope = component("w_att__scope_short_01_015017", "14ULL")
+local silencer = component("w_att__power_01_018467", "15ULL")
+local duplicate = component("w_handgun__tsunami_nue__base1_123", "11ULL")
+local data = { internalParts = {
+  { baseId = "Items.w_handgun__tsunami_nue__rcv1" },
+  { baseId = "Items.w_handgun__tsunami_nue__mag_std" },
+} }
+local function entity(id, components)
+  return { GetItemID = function() return id end, IsAttached = function() return true end,
+    GetComponents = function() return components end, GetItemData = function() return data end }
+end
+local weapon = entity("gun", { body, duplicate, mag, diode, scope, silencer })
+local previewBody = component("w_handgun__tsunami_nue__base1_018463", "11ULL")
+local preview = entity("preview-gun", { previewBody })
+local player = { GetWeaponRight = function() return weapon end }
+local puppet = { IsAttached = function() return true end }
+local ts = {
+  GetItemData = function() return data end,
+  GetItemInSlot = function() return preview end,
+  CreatePreviewItemID = function(_, id) return "preview-" .. id end,
+}
+local function app(name) return { name = CName.new(name) } end
+Game = {
+  GetPlayer = function() return player end,
+  GetTransactionSystem = function() return ts end,
+  GetScriptableSystemsContainer = function() return { Get = function() return state end } end,
+  GetAllBlackboardDefs = function() return { UI_System = { IsInMenu = 1 } } end,
+  GetBlackboardSystem = function() return { Get = function() return { GetBool = function() return true end } end } end,
+  GetPlayerSystem = function() return { GetInventoryPuppet = function() return puppet end } end,
+  GetResourceDepot = function() return { LoadResource = function(_, hash)
+    loads = loads + 1
+    assert(hash ~= "14ULL" and hash ~= "15ULL", "attachment must not be loaded")
+    return { IsLoaded = function() return loaded end, IsFailed = function() return false end,
+      GetResource = function() return { appearances = hash == "13ULL" and { app("default") }
+        or { app("default"), app("pimp1"), app("neon2") } } end }
+  end } end,
+}
+local utils = { item_instance_key = function(id) return id or "" end, base_id_from_item_id = function() return default end }
+local weaponData = {
+  inspect_weapon_parts = function(d) return d end,
+  get_model_for_base_id = function(id) return id:find("Nue", 1, true) and "nue" or "other" end,
+}
+local runtime = dofile(path)(utils, weaponData)
+local selected = { baseId = default, itemID = "gun" }
+assert(runtime.select(selected, gold).ok)
+assert(memory.gun.look == "pimp1")
+runtime.tick(0.25)
+assert(body.calls == 0 and loads == 3)
+loaded = true
+runtime.tick(0.25)
+assert(body.meshAppearance.value == "pimp1" and duplicate.meshAppearance.value == "pimp1")
+assert(mag.meshAppearance.value == "pimp1" and previewBody.meshAppearance.value == "pimp1")
+assert(diode.calls == 0 and scope.calls == 0 and silencer.calls == 0)
+runtime.tick(0.25)
+assert(body.calls == 1 and loads == 3)
+assert(runtime.select(selected, neon).ok)
+runtime.tick(0.25)
+assert(body.meshAppearance.value == "neon2" and loads == 3)
+assert(not runtime.select(selected, "Items.SCP_Preset_Nue_Default__jackie").ok)
+assert(not runtime.select(selected, "Items.SCP_Preset_Omaha_Pimp__pimp1").ok)
+assert(not runtime.select({ baseId = gold, itemID = "gun" }, gold).ok)
+runtime.install_icon_hook()
+local tile = { itemData = { ID = "gun", IconPath = "vanilla" } }
+iconHook(tile)
+assert(tile.itemData.IconPath == "gold_icon")
+local otherTile = { itemData = { ID = "other", IconPath = "vanilla" } }
+iconHook(otherTile)
+assert(otherTile.itemData.IconPath == "vanilla")
+assert(runtime.select(selected, default).ok and not state:HasPreferences())
+-- Exercise the picker entry and runtime undo/redo. A legacy replacement call
+-- is a test failure, including when a look is unsupported or the key is stale.
+local uiPath = os.getenv("SCP_INVENTORY_MODULE")
+  or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/inventory_ui.lua"
+utils.is_valid_item_id = function() return true end
+utils.has_tag = function() return true end
+utils.get_display_name = function() return "Nue" end
+utils.push = table.insert
+weaponData.variants = { models = { nue = { label = "Nue" } } }
+weaponData.classify_weapon = function() return true end
+weaponData.is_crafted_weapon = function() return false end
+weaponData.get_current_variant_id = function() return nil end
+weaponData.pick_default_variant_id = function() return nil end
+Game.GetScriptableServiceContainer = function() return { GetService = function()
+  return { SetSkinHistory = function() end, NotifySwapFinished = function() end,
+    SkinStepFailed = function() end }
+end } end
+local swapEngine = {
+  get_context = function() return { ts = ts, player = player } end,
+  get_equipped_weapon_slots = function() return {} end,
+  get_inventory_items = function() return { { GetID = function() return "gun" end } } end,
+  perform_swap = function() error("legacy weapon swap called") end,
+}
+local ui = dofile(uiPath)(utils, weaponData, swapEngine)
+ui.weaponTransmog = runtime
+ui.swap_native("gun", default, gold)
+assert(memory.gun.look == "pimp1")
+ui.swap_native("wrong-key", default, neon)
+assert(memory.gun.look == "pimp1")
+ui.swap_native("gun", default, neon)
+assert(memory.gun.look == "neon2")
+ui.step_skin("undo", "gun", default)
+assert(memory.gun.look == "pimp1")
+ui.step_skin("undo", "gun", default)
+assert(not state:HasPreferences())
+ui.step_skin("redo", "gun", default)
+assert(memory.gun.look == "pimp1")
+ui.swap_native("gun", default, "Items.SCP_Preset_Nue_Default__jackie")
+assert(memory.gun.look == "pimp1")
+print("Runtime weapon transmog tests passed")

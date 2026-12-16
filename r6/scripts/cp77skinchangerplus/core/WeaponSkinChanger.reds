@@ -1549,6 +1549,13 @@ class SCPSelectionService extends ScriptableService {
   }
 
   public func GetCurrentVariantId() -> String {
+    // Runtime finishes do not change the original weapon record or selection key.
+    if ItemID.IsValid(this.m_itemId) {
+      let runtime = SCPRuntimeWeaponSystem.Get();
+      if IsDefined(runtime) && StrLen(runtime.LookName(this.m_itemId)) > 0 {
+        return runtime.VariantName(this.m_itemId);
+      };
+    };
     return this.m_currentVariantId;
   }
 

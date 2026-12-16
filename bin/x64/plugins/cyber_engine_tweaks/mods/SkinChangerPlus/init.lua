@@ -31,6 +31,14 @@ local swapEngine = dofile("swap_engine.lua")(utils, weaponData)
 local inventoryUI = dofile("inventory_ui.lua")(utils, weaponData, swapEngine)
 local scopeTransmog = dofile("scope_transmog.lua")(utils, weaponData, swapEngine)
 inventoryUI.scopeTransmog = scopeTransmog
+local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData)
+inventoryUI.weaponTransmog = weaponTransmog
+mod.weapon_transmog_clear = function()
+  local player = Game.GetPlayer()
+  local weapon = player and player:GetWeaponRight()
+  if not weapon then return false end
+  return weaponTransmog.forget(weapon:GetItemID())
+end
 mod.scope_transmog_clear = function()
   local player = Game.GetPlayer()
   local weapon = player and player:GetWeaponRight()
@@ -183,6 +191,7 @@ registerForEvent("onUpdate", function(deltaTime)
   localization.tick(deltaTime)
   inventoryUI.tick(deltaTime)
   scopeTransmog.tick(deltaTime)
+  weaponTransmog.tick(deltaTime)
   local okCp, cpErr = pcall(colourPreview.tick, deltaTime)
   if not okCp then
     print("[SkinChangerPlus] colour preview step failed: " .. tostring(cpErr))
@@ -207,6 +216,10 @@ registerForEvent("onInit", function()
   local okIcon, iconErr = pcall(scopeTransmog.install_icon_hook)
   if not okIcon then
     print("[SkinChangerPlus] Scope transmog icon hook unavailable: " .. tostring(iconErr))
+  end
+  local okWeaponIcon, weaponIconErr = pcall(weaponTransmog.install_icon_hook)
+  if not okWeaponIcon then
+    print("[SkinChangerPlus] Weapon transmog icon hook unavailable: " .. tostring(weaponIconErr))
   end
   mod.ready = true
   inventoryUI.set_status("info", "Weapon Skin Changer ready.")

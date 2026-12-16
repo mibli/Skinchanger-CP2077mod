@@ -1,6 +1,6 @@
 -- ============================================================
 -- inventory_ui.lua - owns `state`, refresh_inventory, and the
--- native bridge swap entry point. Wraps swap_engine.perform_swap:
+-- native bridge appearance entry point:
 -- this file decides what happens to selection/status after a swap.
 -- ============================================================
 
@@ -142,77 +142,42 @@ return function(utils, weaponData, swapEngine)
   -- Seconds until each queued refresh; run by InventoryUI.tick.
   InventoryUI.pendingRefreshes = {}
 
-  -- Shared by both call sites (ImGui button + native bridge):
-  -- runs the engine, applies the result to state/status, and
-  -- refreshes the inventory list afterwards.
-  local function apply_swap_result(result)
-    if not result.ok then
-      set_status("warn", result.message)
-      return
-    end
-
-    state.selectedWeaponKey = result.newWeaponKey
-    state.selectedVariantId = result.targetVariantId
-    InventoryUI.refresh()
-    set_status("ok", result.message)
-
-    -- A gun skin change makes a NEW gun, equips it, then moves the scope across. Equipping is
-    -- asynchronous, so the screen checked the new gun before its scope arrived and hid the Scope Skin
-    -- button (Gary, build 13 - the scope-swap version of this bug was already fixed). Re-check a
-    -- moment later, twice, once the new gun is really in the slot.
-    table.insert(InventoryUI.pendingRefreshes, 0.3)
-    table.insert(InventoryUI.pendingRefreshes, 1.0)
-  end
-
-  -- Called by native_bridge's onCommand callback (swap requested
-  -- from the reds popup in the real inventory UI).
+  -- Applying a weapon skin is runtime-only on this branch. Fail closed if
+  -- an instance or a compatible cosmetic appearance cannot be resolved.
   function InventoryUI.swap_native(weaponKey, baseId, targetVariantId, targetSeed)
     InventoryUI.refresh()
-
     local weapon = get_weapon_entry_by_key(weaponKey)
-    if not weapon and baseId and baseId ~= "" then
-      weapon = get_weapon_entry_by_base_id(baseId)
-    end
-
-    if not weapon then
-      set_status("error", "Native inventory request could not find the selected weapon.")
+    local runtime = InventoryUI.weaponTransmog
+    if not weapon or not runtime then
+      set_status("error", "Could not resolve the original weapon or runtime backend.")
       return
     end
-
-    -- Remember exactly what was on the gun before (record + seed), so UNDO SKIN
-    -- can restore the same look instead of rolling a new one.
-    local previous = InventoryUI.look_of(weapon)
-    local oldKey = weapon.key
-    -- 1.7.9-test9: the gun's Custom Weapon Colours paint before the swap. One of our looks / RESTORE DEFAULT takes the
-    -- paint off (cwc_paint.lua sets cwc.cleared); then this snapshot rides with the UNDO SKIN step.
-    local cwc = swapEngine.signal and swapEngine.signal.cwc
-    local paintBefore = nil
-    if cwc then
-      pcall(function()
-        cwc.cleared = false
-        if cwc.apply_available() then paintBefore = cwc.snapshot(weapon.itemID) end
-      end)
+    local ok, previous = pcall(runtime.current, weapon.itemID)
+    if not ok then
+      set_status("error", tostring(previous))
+      return
     end
-
-    local result = swapEngine.perform_swap(weapon, targetVariantId, true, targetSeed)
-    if result.ok and not result.unchanged and cwc and cwc.cleared and paintBefore then
-      previous.paint = paintBefore
+    local applied, result = pcall(runtime.select, weapon, targetVariantId)
+    if not applied or not result or not result.ok then
+      set_status("warn", applied and result and result.message or tostring(result))
+      return
     end
-    if result.ok and not result.unchanged then
-      local h = InventoryUI.history_for(oldKey)
-      table.insert(h.undo, previous)
-      while #h.undo > InventoryUI.HISTORY_STEPS do
-        table.remove(h.undo, 1)
-      end
-      h.redo = {}        -- a new change ends the redo chain, as in UNDO MOD
-      InventoryUI.move_history(oldKey, result.newWeaponKey)
+    local current = runtime.current(weapon.itemID)
+    if previous ~= current then
+      local h = InventoryUI.history_for(weapon.key)
+      table.insert(h.undo, { kind = "weapon_runtime", baseId = weapon.baseId, variant = previous })
+      while #h.undo > InventoryUI.HISTORY_STEPS do table.remove(h.undo, 1) end
+      h.redo = {}
+      InventoryUI.move_history(weapon.key, weapon.key)
     end
-    apply_swap_result(result)
+    InventoryUI.refresh()
+    set_status("ok", result.message)
+    notify_swap_finished("weapon transmog")
   end
 
   -- ---- UNDO SKIN / REDO SKIN (1.5.0, Gary 2 Oct: UNDO LAST only remembered one change, so a second press
   -- closed the picker and did nothing). The last 6 looks per gun, record AND seed, until the game is quit.
-  -- A swap makes a new gun with a new key, so the history moves to the new key after each one. The counts go
+  -- Runtime history stays on the original instance key. The counts go
   -- to the reds side (SCPBridgeStateService.SetSkinHistory) so the picker can say when there is nothing left.
   InventoryUI.HISTORY_STEPS = 6
   InventoryUI.skinHistory = {}
@@ -263,9 +228,6 @@ return function(utils, weaponData, swapEngine)
     InventoryUI.refresh()
 
     local weapon = get_weapon_entry_by_key(weaponKey)
-    if not weapon and baseId and baseId ~= "" then
-      weapon = get_weapon_entry_by_base_id(baseId)
-    end
 
     local function failed(level, message)
       set_status(level, message)
@@ -309,34 +271,25 @@ return function(utils, weaponData, swapEngine)
       return
     end
 
-    local current = InventoryUI.look_of(weapon)
-    local oldKey = weapon.key
-    -- 1.7.9-test9: this step crosses one of our look changes that took CWC paint off - the paint of the look being
-    -- left goes with the opposite step, and the target's own paint goes back on after the swap
-    local cwc = swapEngine.signal and swapEngine.signal.cwc
-    if target.paint and cwc then
-      pcall(function() current.paint = cwc.snapshot(weapon.itemID) end)
+    if target.kind ~= "weapon_runtime" or not InventoryUI.weaponTransmog then
+      failed("warn", "Legacy record-swap history is unavailable in runtime transmog.")
+      return
     end
-    swapEngine.nextReason = direction     -- "undo" / "redo" for the public signal (1.7.8-cwc-test1)
-    local result = swapEngine.perform_swap(weapon, target.baseId, true, target.seed)
-    if result.ok then
-      table.remove(from)
-      table.insert(to, current)
-      InventoryUI.move_history(oldKey, result.newWeaponKey)
-      if target.paint and cwc then
-        InventoryUI.refresh()
-        local newGun = get_weapon_entry_by_key(result.newWeaponKey)
-        if newGun then
-          pcall(cwc.restore, newGun.itemID, target.paint, direction .. " (paint of that look)")
-        else
-          print("[SkinChangerPlus] CWC paint for " .. direction .. ": new gun not found, paint not put back")
-        end
-      end
-      result.message = direction == "redo" and "Skin change redone." or "Previous skin restored."
-    else
-      pcall(function() scp_bridge():SkinStepFailed(result.message or "") end)
+    local runtime = InventoryUI.weaponTransmog
+    local ok, current = pcall(runtime.current, weapon.itemID)
+    if not ok then failed("error", tostring(current)); return end
+    local variant = target.variant ~= "" and target.variant or weapon.baseId
+    local applied, result = pcall(runtime.select, weapon, variant)
+    if not applied or not result or not result.ok then
+      failed("warn", applied and result and result.message or tostring(result))
+      return
     end
-    apply_swap_result(result)
+    table.remove(from)
+    table.insert(to, { kind = "weapon_runtime", baseId = weapon.baseId, variant = current })
+    report_history(h, direction)
+    InventoryUI.refresh()
+    set_status("ok", result.message)
+    notify_swap_finished("weapon transmog history")
   end
 
   -- 1.7.9-test7 COLOURS tab APPLY: paint the gun with a Custom Weapon Colours preset. The gun is not replaced (same
