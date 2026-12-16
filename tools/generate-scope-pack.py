@@ -212,23 +212,40 @@ def find_look(chunk, name):
     return copy.deepcopy(hits[0])
 
 
-def tint_template(doc, spec, tag):
+TINT_FIELDS = ("colorScale", "roughLevelsOut", "metalLevelsOut")
+
+
+def existing_selection(template, layer):
+    chunk = root(template)
+    require(chunk["$type"] == "Multilayer_LayerTemplate", "Unexpected template type")
+    result = []
+    for field in TINT_FIELDS:
+        rows = chunk["overrides"].get(field)
+        require(isinstance(rows, list) and rows, f"Missing template presets: {field}")
+        name = value(layer[field])
+        if name in ("None", ""):
+            name = value(chunk["defaultOverrides"][field])
+        require(sum(value(row["n"]) == name for row in rows) == 1,
+                f"Template does not uniquely define {field}={name}")
+        result.append(name)
+    return tuple(result)
+
+
+def tint_template(doc, spec, selection):
     chunk = copy.deepcopy(root(doc))
     require(chunk["$type"] == "Multilayer_LayerTemplate", "Unexpected template type")
-    overrides = chunk["overrides"]
-    # Color is a normalized RGB material multiplier, not a rendered pixel color.
+    # Keep the original preset names: each modified template lives at its own
+    # private path. This avoids custom name lookup/ordering issues.
     color = [int(spec["color"][i:i+2], 16)/255 for i in (1, 3, 5)]
-    # The output-level pair acts as scale + bias: constant target roughness/metalness.
-    for field, values, typ in (
-        ("colorScale", color, "Multilayer_LayerTemplateOverridesColor"),
-        ("roughLevelsOut", [0.0, spec["roughness"]], "Multilayer_LayerTemplateOverridesLevels"),
-        ("metalLevelsOut", [0.0, spec["metalness"]], "Multilayer_LayerTemplateOverridesLevels"),
-    ):
-        require(isinstance(overrides.get(field), list), f"Unsupported template override layout: {field}")
-        require(not any(value(row["n"]) == tag for row in overrides[field]), f"Duplicate template preset: {tag}")
-        # WolvenKit's CArrayFixedSize converter expects an object containing
-        # Elements, not the ordinary JSON array used by CArray.
-        overrides[field].append({"$type": typ, "n": cname(tag), "v": {"Elements": values}})
+    values_by_field = (color, [0.0, spec["roughness"]], [0.0, spec["metalness"]])
+    for field, name, values in zip(TINT_FIELDS, selection, values_by_field):
+        rows = chunk["overrides"][field]
+        matches = [row for row in rows if value(row["n"]) == name]
+        require(len(matches) == 1, f"Cannot locate existing template preset: {field}={name}")
+        row = matches[0]
+        require(isinstance(row["v"], dict) and len(row["v"].get("Elements", [])) == len(values),
+                f"Unsupported WolvenKit fixed-size array: {field}={name}")
+        row["v"]["Elements"] = values
     return chunk
 
 
@@ -240,21 +257,27 @@ def recolor_setup(assets, source, original_path, stem, spec, tag):
     require(max(spec["layers"]) < len(layers), f"Layer index outside {original_path} ({len(layers)} layers)")
     outputs = []
     templates = {}
+    originals = {}
     for i in spec["layers"]:
         layer = layers[i]
         path = resource(layer["material"])
         require(path.name != "unused.mltemplate", f"Layer {i} of {original_path} is unused")
-        if path not in templates:
-            template = assets.get(path)
+        require(value(layer.get("overrides", cname("None"))) in ("None", ""),
+                f"Layer {i} uses a combined override; select explicit layers instead")
+        if path not in originals:
+            originals[path] = assets.get(path)
+        template = originals[path]
+        selection = existing_selection(template, layer)
+        # Reuse clones only for layers that use the same material AND selections.
+        # Untouched layers continue to reference their vanilla template.
+        key = (path, selection)
+        if key not in templates:
             new_path = stem / f"template_{len(templates)}.mltemplate"
-            outputs.append(write_doc(source, new_path, template, tint_template(template, spec, tag)))
-            templates[path] = new_path
-        layer["material"] = ref(templates[path])
-        for field in ("colorScale", "roughLevelsOut", "metalLevelsOut"):
-            layer[field] = cname(tag)
-        # Clear a combined preset only for the edited layer; explicit names above apply.
-        if "overrides" in layer:
-            layer["overrides"] = cname("None")
+            outputs.append(write_doc(source, new_path, template, tint_template(template, spec, selection)))
+            templates[key] = new_path
+        layer["material"] = ref(templates[key])
+        for field, name in zip(TINT_FIELDS, selection):
+            layer[field] = cname(name)
     new_setup = stem / "finish.mlsetup"
     outputs.append(write_doc(source, new_setup, doc, chunk))
     return new_setup, outputs
