@@ -466,3 +466,88 @@ public class SCPWeaponExtractionIdentityProbe extends ScriptableService {
     return 0u;
   }
 }
+
+
+// Experimental generic decal assembly bridge. Only an explicitly armed, exact
+// inventory ItemID with the matching runtime preference can get extra clones.
+// The source preview never survives in this service; clones are session only.
+public class SCPWeaponDecalAssembler extends ScriptableService {
+  private let m_handler: ref<CallbackSystemHandler>;
+  private let m_item: ItemID;
+  private let m_variant: TweakDBID;
+  private let m_templates: array<ref<entSkinnedMeshComponent>>;
+  private let m_entity: wref<WeaponObject>;
+  private let m_passes: Int32;
+
+  public func CapturePrototype(source: ref<WeaponObject>, componentName: CName) -> ref<entSkinnedMeshComponent> {
+    if !IsDefined(source) || !source.IsAttached() { return null; };
+    let component: ref<IComponent>;
+    for component in source.GetComponents() {
+      if IsDefined(component) && Equals(component.GetName(), componentName) {
+        let mesh = component as entSkinnedMeshComponent;
+        if IsDefined(mesh) { return mesh.Clone() as entSkinnedMeshComponent; };
+      };
+    };
+    return null;
+  }
+
+  public func Arm(item: ItemID, variant: TweakDBID) -> Bool {
+    this.Clear();
+    let system = SCPRuntimeWeaponSystem.Get();
+    if !IsDefined(system) || !ItemID.IsValid(item) || !TDBID.IsValid(variant) || system.Variant(item) != variant {
+      return false;
+    };
+    this.m_item = item;
+    this.m_variant = variant;
+    this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Reassemble", this, n"OnReassemble")
+      .AddTarget(EntityTarget.Type(n"WeaponObject"));
+    return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
+  }
+
+  public func AddPrototype(mesh: ref<entSkinnedMeshComponent>) -> Bool {
+    if !IsDefined(this.m_handler) || !IsDefined(mesh) || ArraySize(this.m_templates) >= 8 { return false; };
+    let existing: ref<entSkinnedMeshComponent>;
+    for existing in this.m_templates {
+      if Equals(existing.GetName(), mesh.GetName()) { return false; };
+    };
+    ArrayPush(this.m_templates, mesh);
+    return true;
+  }
+
+  protected cb func OnReassemble(evt: ref<EntityLifecycleEvent>) -> Void {
+    let weapon = evt.GetEntity() as WeaponObject;
+    if !IsDefined(weapon) || !(weapon.GetItemID() == this.m_item) { return; };
+    let system = SCPRuntimeWeaponSystem.Get();
+    if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant { return; };
+    if !IsDefined(this.m_entity) || this.m_entity.GetEntityID() != weapon.GetEntityID() {
+      this.m_entity = weapon;
+      this.m_passes = 0;
+    };
+    if this.m_passes >= 8 { return; };
+    this.m_passes += 1;
+    let components = weapon.GetComponents();
+    let prototype: ref<entSkinnedMeshComponent>;
+    let component: ref<IComponent>;
+    for prototype in this.m_templates {
+      let present = false;
+      for component in components {
+        if IsDefined(component) && Equals(component.GetName(), prototype.GetName()) {
+          present = true;
+          break;
+        };
+      };
+      if !present {
+        let mesh = prototype.Clone() as entSkinnedMeshComponent;
+        if IsDefined(mesh) { weapon.AddComponent(mesh); };
+      };
+    };
+  }
+
+  public func Clear() -> Void {
+    if IsDefined(this.m_handler) { this.m_handler.Unregister(); };
+    this.m_handler = null;
+    this.m_entity = null;
+    this.m_passes = 0;
+    ArrayClear(this.m_templates);
+  }
+}

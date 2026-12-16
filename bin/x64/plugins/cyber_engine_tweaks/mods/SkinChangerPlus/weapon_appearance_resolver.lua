@@ -92,7 +92,7 @@ local function menu_open()
 end
 
 function Resolver.new()
-  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {} }
+  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {}, decalCapture = false, decalCache = {} }
 
   local function report(message)
     print("[SkinChangerPlus] Weapon resolver: " .. message)
@@ -208,7 +208,8 @@ function Resolver.new()
   end
 
   function self.request(variant, retry)
-    if not variant or variant == "" or self.get(variant) or self.queued[variant] then return end
+    if not variant or variant == "" or self.queued[variant] then return end
+    if self.get(variant) and (not self.decalCapture or self.decalCache[variant]) then return end
     if retry then self.failed[variant] = nil end
     if self.failed[variant] or #self.queue >= MAX_QUEUE then return end
     self.queue[#self.queue + 1] = variant
@@ -283,10 +284,32 @@ function Resolver.new()
         local ok, descriptors = pcall(geometry_snapshot, latestEntity)
         if ok then
           if not self.geometryCache[job.variant] then
-            if #self.geometryOrder >= MAX_CACHE then self.geometryCache[table.remove(self.geometryOrder, 1)] = nil end
+            if #self.geometryOrder >= MAX_CACHE then
+              local old = table.remove(self.geometryOrder, 1)
+              self.geometryCache[old], self.decalCache[old] = nil, nil
+            end
             self.geometryOrder[#self.geometryOrder + 1] = job.variant
           end
           self.geometryCache[job.variant] = descriptors
+          if self.decalCapture then
+            local captured = {}
+            local captureOk, captureError = pcall(function()
+              local service = Game.GetScriptableServiceContainer():GetService(CName.new("SCPWeaponDecalAssembler"))
+              if not service then error("decal service unavailable") end
+              local names = {}
+              for name in pairs(descriptors) do
+                if name:lower():find("decal", 1, true) then names[#names+1] = name end
+              end
+              table.sort(names)
+              for i = 1, math.min(#names, 32) do
+                local name = names[i]
+                local prototype = service:CapturePrototype(latestEntity, CName.new(name))
+                if prototype then captured[name] = prototype end
+              end
+            end)
+            if captureOk then self.decalCache[job.variant] = captured
+            else report("decal capture failed: " .. tostring(captureError)) end
+          end
         end
         -- Do not retain the entity across finish()'s garbage collection.
         latestEntity = nil
@@ -306,6 +329,12 @@ function Resolver.new()
     self.queue, self.queued, self.failed = {}, {}, {}
   end
 
+  function self.enable_decal_capture(value)
+    self.decalCapture = value == true
+    if not self.decalCapture then self.decalCache = {} end
+    return self.decalCapture
+  end
+  self.decal_prototypes = function(variant) return self.decalCache[variant] end
   self.geometry = function(variant) return self.geometryCache[variant] end
   self.geometry_snapshot = geometry_snapshot
   self.mesh_key = mesh_key
@@ -316,3 +345,4 @@ Resolver.snapshot = snapshot
 Resolver.mesh_key = mesh_key
 Resolver.decode = decode
 return Resolver
+

@@ -35,12 +35,20 @@ local weaponResolver = dofile("weapon_appearance_resolver.lua").new()
 local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver)
 inventoryUI.weaponTransmog = weaponTransmog
 mod.weapon_transmog_debug = function() return weaponTransmog.debug_drawn() end
-local weaponGeometry = dofile("weapon_geometry.lua").new(weaponResolver, weaponTransmog, utils)
+local weaponGeometryModule = dofile("weapon_geometry.lua")
+local weaponGeometry = weaponGeometryModule.new(weaponResolver, weaponTransmog, utils)
 weaponTransmog.geometry = weaponGeometry
 mod.weapon_geometry_enable = function(value)
   if value ~= false and not weaponResolver.enable(true) then return false end
   return weaponGeometry.enable(value ~= false)
 end
+local weaponDecals = dofile("weapon_decals.lua").new(weaponResolver, weaponTransmog, utils, weaponGeometryModule)
+mod.weapon_decals_enable = function(value)
+  if value ~= false and not mod.weapon_geometry_enable(true) then return false end
+  return weaponDecals.enable(value ~= false)
+end
+mod.weapon_decals_test = function(apply) return weaponDecals.test(apply == true) end
+mod.weapon_decals_clear = function() weaponDecals.clear() end
 mod.weapon_geometry_test = function(apply) return weaponGeometry.test(apply == true) end
 mod.weapon_geometry_restore = function() return weaponGeometry.restore() end
 -- Temporary opt-in while the background notification closure is tested in game.
@@ -209,6 +217,11 @@ registerForEvent("onUpdate", function(deltaTime)
     weaponResolver.enable(false)
   end
   weaponTransmog.tick(deltaTime)
+  local decalOK, decalError = pcall(weaponDecals.tick, deltaTime)
+  if not decalOK then
+    print("[SkinChangerPlus] Decal test failed: " .. tostring(decalError))
+    pcall(weaponDecals.clear)
+  end
   local okCp, cpErr = pcall(colourPreview.tick, deltaTime)
   if not okCp then
     print("[SkinChangerPlus] colour preview step failed: " .. tostring(cpErr))
@@ -220,6 +233,7 @@ registerForEvent("onUpdate", function(deltaTime)
 end)
 
 registerForEvent("onShutdown", function()
+  pcall(weaponDecals.clear)
   weaponResolver.shutdown()
 end)
 
@@ -359,4 +373,5 @@ end
 mod.prepare_uninstall = function() uninstall.from_console() end
 
 return mod
+
 

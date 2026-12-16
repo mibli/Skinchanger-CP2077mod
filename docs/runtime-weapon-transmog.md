@@ -119,3 +119,36 @@ to the source record. SCPI target records are recognized by the same native
 catalogue check. `weapon_transmog_debug()` prints the actual drawn item key,
 selected variant, exact matching meshes and declared appearance support, plus
 unmatched source/target mesh keys.
+
+## Experimental generic additional decals
+
+The synthetic Liberty preview test confirmed an added skinned decal survives
+reassembly, but its clone has a zero mesh hash. Loading the original source
+hash into the attached clone via ChangeResource renders the missing DEX logo.
+No per-weapon resource override is needed.
+
+An explicit test mode learns clone prototypes from the native variant preview
+and keeps their original resource hashes/appearance names from the existing
+geometry snapshot. It uses the geometry planner's unmatched targets, limits
+addition to same-namespace decals with a loaded source prototype, and avoids
+adding an already present resource hash. The native bridge is scoped to one
+exact inventory ItemID and requires its saved preference to match the armed
+variant. Up to eight decals and eight reassembly passes per entity are allowed.
+Clones are session-only. The first automatic load is deferred until two
+stable polls after attachment, and only a unique empty-resource clone is loaded.
+
+- On a disposable save, enable with `GetMod("SkinChangerPlus").weapon_decals_enable(true)`.
+- Resolve a desired finish in the weapon modification screen after enabling
+  capture. Draw the intended gun.
+- `weapon_decals_test(false)` lists missing decal candidates;
+  `weapon_decals_test(true)` arms them for the next reassembly.
+- Holster/redraw or unequip/re-equip. Check for "Decals: loaded".
+- `weapon_decals_clear()` disarms and hides loaded decals on the current
+  matching weapon; re-equip to fully restore the assembly. Disabling decal
+  capture also disarms. The normal skin and geometry switches remain separate.
+
+This is an experimental gameplay test, not yet automatic for all selected
+items or inventory previews. Extra source decals are not hidden yet; overlap
+can occur. The first-person injected clone/animation and save/reload behavior
+remain unverified. Only the original runtime preference is persisted; there
+are no inventory transactions or persistent injected components.
