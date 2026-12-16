@@ -309,10 +309,12 @@ public class SCPWeaponGeometryProbe extends ScriptableService {
     this.Disarm();
     if !IsDefined(this.m_prototype) || !ItemID.IsValid(target) { return false; };
     this.m_target = ItemID.GetTDBID(target);
-    // Restrict the experiment to the specific synthetic default Grad preview.
-    if this.m_target != t"Items.SCP_Preset_Grad_Default__default" { return false; };
+    // Restrict the experiment to specific synthetic default weapon previews.
+    // Codeware copies components appended during Entity/Reassemble into the
+    // pending component request; Entity/Attach did not retain our clone.
+    if this.m_target != t"Items.SCP_Preset_Grad_Default__default" && this.m_target != t"Items.SCP_Preset_Liberty_Default__default" { return false; };
     this.m_attempted = false;
-    this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Attach", this, n"OnAttach")
+    this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Reassemble", this, n"OnAttach")
       .AddTarget(EntityTarget.Type(n"WeaponObject"));
     return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
   }
