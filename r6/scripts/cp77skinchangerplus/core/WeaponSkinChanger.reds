@@ -1048,7 +1048,7 @@ class SCPVariantCache extends ScriptableService {
     for entry in SCPRecordNames.ShippedLooks() {
       let name: String = NameToString(entry);
       let id: TweakDBID = TDBID.Create(name);
-      if !IsDefined(seen.Find(name)) && IsDefined(TweakDBInterface.GetRecord(id) as gamedataWeaponItem_Record) {
+      if !IsDefined(seen.Find(name)) && IsDefined(TweakDBInterface.GetRecord(id)) {
         if SCPInventoryVariants.BeginsWith(name, prefix) && !SCPInventoryVariants.IsOtherModsCopy(name) {
           ArrayPush(this.m_pinnedIds, id);
           ArrayPush(this.m_pinnedNames, name);

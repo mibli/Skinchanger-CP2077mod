@@ -127,7 +127,7 @@ public class SCPRecordNames extends ScriptableService {
     this.m_built = true;
     for entry in SCPRecordNames.ShippedLooks() {
       let name: String = NameToString(entry);
-      if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(name)) as gamedataWeaponItem_Record) {
+      if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(name))) {
         this.RememberLook(name);
         shipped += 1;
       }
