@@ -278,3 +278,70 @@ public class SCPWeaponLifecycleProbe extends ScriptableService {
     return result;
   }
 }
+
+
+// Opt-in, one-shot geometry experiment. Only synthetic SCP preview records
+// may receive the copied component. Never runs as part of normal transmog.
+public class SCPWeaponGeometryProbe extends ScriptableService {
+  private let m_handler: ref<CallbackSystemHandler>;
+  private let m_prototype: ref<entSkinnedMeshComponent>;
+  private let m_target: TweakDBID;
+  private let m_attempted: Bool;
+  private let m_entity: wref<WeaponObject>;
+
+  public func Capture(source: ref<WeaponObject>, componentName: CName) -> Bool {
+    this.Clear();
+    if !IsDefined(source) || !source.IsAttached() { return false; };
+    let component: ref<IComponent>;
+    for component in source.GetComponents() {
+      if IsDefined(component) && component.GetName() == componentName {
+        let mesh = component as entSkinnedMeshComponent;
+        if IsDefined(mesh) {
+          this.m_prototype = mesh.Clone() as entSkinnedMeshComponent;
+          return IsDefined(this.m_prototype);
+        };
+      };
+    };
+    return false;
+  }
+
+  public func Arm(target: ItemID) -> Bool {
+    this.Disarm();
+    if !IsDefined(this.m_prototype) || !ItemID.IsValid(target) { return false; };
+    this.m_target = ItemID.GetTDBID(target);
+    // Restrict the experiment to the specific synthetic default Grad preview.
+    if this.m_target != t"Items.SCP_Preset_Grad_Default__default" { return false; };
+    this.m_attempted = false;
+    this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Attach", this, n"OnAttach")
+      .AddTarget(EntityTarget.Type(n"WeaponObject"));
+    return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
+  }
+
+  protected cb func OnAttach(evt: ref<EntityLifecycleEvent>) -> Void {
+    if this.m_attempted || !IsDefined(this.m_prototype) { return; };
+    let weapon = evt.GetEntity() as WeaponObject;
+    if !IsDefined(weapon) || ItemID.GetTDBID(weapon.GetItemID()) != this.m_target { return; };
+    this.m_attempted = true;
+    this.m_entity = weapon;
+    let mesh = this.m_prototype;
+    this.m_prototype = null;
+    weapon.AddComponent(mesh);
+  }
+
+  public func Attempted() -> Bool { return this.m_attempted; }
+  public func Entity() -> ref<WeaponObject> { return this.m_entity; }
+
+  public func Disarm() -> Void {
+    if IsDefined(this.m_handler) {
+      this.m_handler.Unregister();
+      this.m_handler = null;
+    };
+  }
+
+  public func Clear() -> Void {
+    this.Disarm();
+    this.m_prototype = null;
+    this.m_entity = null;
+    this.m_attempted = false;
+  }
+}
