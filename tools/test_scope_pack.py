@@ -25,9 +25,9 @@ class ScopeTests(unittest.TestCase):
     def test_template(self):
         original = template()
         clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_graphite"], "scp_custom_graphite")
-        self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], [0,.75])
-        self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"],[0,.35])
-        self.assertEqual(clone["overrides"]["colorScale"][0]["v"],[72/255,74/255,77/255])
+        self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], {"Elements": [0,.75]})
+        self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"], {"Elements": [0,.35]})
+        self.assertEqual(clone["overrides"]["colorScale"][0]["v"], {"Elements": [72/255,74/255,77/255]})
         self.assertEqual(original, template())
     def test_setup_only_selected_layer(self):
         layer = {"material":pack.ref("base/material.mltemplate"),"colorScale":pack.cname("vanilla"),"overrides":pack.cname("None")}
