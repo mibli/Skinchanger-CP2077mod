@@ -1,6 +1,6 @@
 -- ============================================================
--- native_bridge.lua - bridge to the reds popup via RedFileSystem
--- shared storage. Knows nothing about weapons or swap logic -
+-- native_bridge.lua - bridge to the reds popup via Codeware's
+-- scriptable service. Knows nothing about weapons or swap logic -
 -- just polls for a "swap|key|baseId|targetVariantId|seed" command line
 -- and hands the parsed pieces to a caller-supplied callback.
 -- ============================================================
@@ -10,7 +10,6 @@ local NativeBridge = {}
 local MOD_NAME = "SkinChangerPlus"
 local NATIVE_COMMAND_POLL_INTERVAL = 0.20
 local nativeCommandPollElapsed = 0
-local nativeSharedStorage = nil
 
 local function get_bridge_state_service()
   local ok, container = pcall(function()
@@ -77,60 +76,22 @@ function NativeBridge.mark_cet_running()
   return ok == true
 end
 
-local function get_redfilesystem_shared_storage()
-  if nativeSharedStorage then
-    return nativeSharedStorage
-  end
-
-  local ok, storage = pcall(function()
-    return FileSystem.GetSharedStorage()
-  end)
-
-  if ok and storage then
-    nativeSharedStorage = storage
-    return nativeSharedStorage
-  end
-
-  return nil
-end
-
-local function read_shared_storage_command_file()
-  local storage = get_redfilesystem_shared_storage()
-  if not storage then
+local function take_native_command()
+  local service = get_bridge_state_service()
+  if not service then
     return nil
   end
 
-  local okFile, file = pcall(function()
-    return storage:GetFile("SkinChangerPlus.command.txt")
+  local ok, payload = pcall(function()
+    return service:TakeCommand()
   end)
-
-  if not okFile or not file then
-    return nil
-  end
-
-  local okText, payload = pcall(function()
-    return file:ReadAsText()
-  end)
-
-  if not okText or not payload or payload == "" then
+  if not ok or not payload or payload == "" then
     return nil
   end
 
   payload = string.gsub(payload, "^%s+", "")
   payload = string.gsub(payload, "%s+$", "")
-  if payload == "" then
-    return nil
-  end
-
-  local okDelete = pcall(function()
-    storage:DeleteFile("SkinChangerPlus.command.txt")
-  end)
-
-  if not okDelete then
-    return nil
-  end
-
-  return payload
+  return payload ~= "" and payload or nil
 end
 
 local function split_native_command(payload)
@@ -143,7 +104,7 @@ end
 
 -- poll(deltaTime, onCommand, onError)
 --   onCommand(action, weaponKey, baseId, targetVariantId, seed, fifth) is called
---   whenever a command line is consumed from shared storage.
+--   whenever a command line is consumed from the service.
 --   `fifth` is the raw fifth field. For "swap" it is the seed (already parsed
 --   into `seed`); for "scope" it is the look's display name, because a scope has
 --   no seed to pin - visualTags does that job - and lua has no catalogue to look
@@ -162,12 +123,12 @@ function NativeBridge.poll(deltaTime, onCommand, onError)
 
   nativeCommandPollElapsed = 0
 
-  local payload = read_shared_storage_command_file()
+  local payload = take_native_command()
   if not payload then
     return
   end
 
-  print("[" .. MOD_NAME .. "] consuming native inventory command from shared-storage")
+  print("[" .. MOD_NAME .. "] consuming native inventory command from the scriptable service")
 
   local parts = split_native_command(payload)
   local action = parts[1]

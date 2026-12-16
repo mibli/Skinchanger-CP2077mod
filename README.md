@@ -1,4 +1,6 @@
-# Weapon Skin Changer
+# Weapon and Scope Skin Changer Plus
+
+This branch contains the standalone [Skin Changer Plus by gramersssss](https://www.nexusmods.com/cyberpunk2077/mods/34227), based on s1spa's original Weapon Skin Changer. Do not install both. The Plus mod page is the reference for its additional features; the original usage and modding notes are retained below.
 
 A framework mod for Cyberpunk 2077 that lets you swap weapon skins directly from the inventory — no console commands, no game restarts.
 
@@ -14,13 +16,14 @@ Stats, upgrades, attachments and item level are preserved after the swap.
 - [ArchiveXL](https://www.nexusmods.com/cyberpunk2077/mods/4198)
 - [TweakXL](https://www.nexusmods.com/cyberpunk2077/mods/4197)
 - [Codeware](https://www.nexusmods.com/cyberpunk2077/mods/7780)
+- [RedFunctions](https://www.nexusmods.com/cyberpunk2077/mods/32312) (0.7.0 or newer, built for your game patch)
 
 ---
 
 ## Installation
 
 1. Install all requirements listed above
-2. Drop the mod files into your Cyberpunk 2077 directory
+2. Remove any existing base `SkinChanger` CET and `cp77skinchanger` REDscript folders, then drop the mod files into your Cyberpunk 2077 directory
 3. Launch the game
 
 ---

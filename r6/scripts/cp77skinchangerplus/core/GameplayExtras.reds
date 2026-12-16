@@ -21,7 +21,6 @@
 // An extra slot takes the same mods as the gun's own first mod slot (its class + family), so a pistol never gets
 // sniper mods; the game's mod list is filtered for that below.
 
-import RedFileSystem.*
 
 public abstract class SCPExtras {
   public static func MaxSlots() -> Int32 {
@@ -545,12 +544,12 @@ public abstract class SCPExtras {
   // 1.7.6-test2 (Gary's had grown to 2.4 MB): capped. Before a line is added, a file over 512 KB is rolled: its
   // text is copied to SkinChangerPlus.extras.old.txt (replacing the previous .old) and extras.txt starts again, so
   // the two together stay around 1 MB. Nothing in the mod reads either file back (diagnosis only; the swap's own
-  // message file is SkinChangerPlus.command.txt, never touched here). Exists() is asked first so GetSize() is only
+  // picker commands use the in-memory bridge, never these logs). Exists() is asked first so GetSize() is only
   // called on a file that is there.
   public static func Log(line: String) -> Void {
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
+    let service = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
     if !IsDefined(service) {
       return;
     }
@@ -560,22 +559,22 @@ public abstract class SCPExtras {
     }
     file = storage.GetFile("SkinChangerPlus.extras.txt");
     if IsDefined(file) {
-      if Equals(storage.Exists("SkinChangerPlus.extras.txt"), FileSystemStatus.True)
+      if storage.Exists("SkinChangerPlus.extras.txt")
           && file.GetSize() > Cast<Uint64>(524288) {
         SCPExtras.RollLog(storage, file);
       }
-      file.WriteText(line + "\n", FileSystemWriteMode.Append);
+      file.WriteText(line + "\n", SCPStorageWriteMode.Append);
     }
   }
 
-  private static func RollLog(storage: ref<FileSystemStorage>, file: ref<File>) -> Void {
-    let old: ref<File> = storage.GetFile("SkinChangerPlus.extras.old.txt");
+  private static func RollLog(storage: ref<SCPStorage>, file: ref<SCPStorageFile>) -> Void {
+    let old: ref<SCPStorageFile> = storage.GetFile("SkinChangerPlus.extras.old.txt");
     let kept: Bool = false;
     if IsDefined(old) {
-      kept = old.WriteText(file.ReadAsText(), FileSystemWriteMode.Truncate);
+      kept = old.WriteText(file.ReadAsText(), SCPStorageWriteMode.Truncate);
     }
     file.WriteText(kept ? "(older lines: SkinChangerPlus.extras.old.txt)\n" : "(older lines dropped - over 512 KB)\n",
-      FileSystemWriteMode.Truncate);
+      SCPStorageWriteMode.Truncate);
   }
 }
 

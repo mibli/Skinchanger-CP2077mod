@@ -7,7 +7,6 @@
 
 
 import Codeware.UI.*
-import RedFileSystem.*
 
 // * UI попап: сітка скінів + повідомлення. Логіка — у Core/WeaponSkinChanger.reds.
 
@@ -108,7 +107,7 @@ class SCPInventoryPopup extends InMenuPopup {
   private let m_bonusButton: ref<SimpleButton>;
   private let m_bonusPending: Bool;
   // 1.6.6 SKINS ONLY (Gary, 23 Oct; promised to n1truss): a footer button hides / shows the GUN UPGRADES and ATTACHMENTS
-  // strips, remembered in SCPFileSystemService.SkinsOnly(). While hidden their buttons and keys do nothing.
+  // strips, remembered in SCPStorageService.SkinsOnly(). While hidden their buttons and keys do nothing.
   private let m_upgradesBox: ref<inkCanvas>;
   private let m_attachmentsBox: ref<inkCanvas>;
   private let m_skinsOnlyButton: ref<SimpleButton>;
@@ -1738,7 +1737,7 @@ class SCPInventoryPopup extends InMenuPopup {
   // 24 margin (the left end holds the page arrows when a gun has more looks than one page). The 3-column text layout
   // is only 1,348 wide - no room - and the upgrades-only picker IS the upgrade rows: in both the rows always show.
   private func BuildSkinsOnlyButton(footerPanel: ref<inkCanvas>) -> Void {
-    let files = SCPFileSystemService.Get();
+    let files = SCPStorageService.Get();
     this.m_upgradesHidden = false;
     if !this.m_thumbMode || this.m_upgradesOnly {
       return;
@@ -1764,7 +1763,7 @@ class SCPInventoryPopup extends InMenuPopup {
   }
 
   private func ToggleSkinsOnly() -> Void {
-    let files = SCPFileSystemService.Get();
+    let files = SCPStorageService.Get();
     // one click arrives twice (the button's own click + the popup's "select"): the second is the same click
     let now: Float = EngineTime.ToFloat(GameInstance.GetEngineTime(GetGameInstance()));
     if !IsDefined(this.m_skinsOnlyButton) || now - this.m_lastToggleTime < 0.25 {
@@ -3238,9 +3237,9 @@ class SCPInventoryPopup extends InMenuPopup {
   // r6\storages\shared\SkinChangerPlus.bonus.txt, rewritten each time the picker opens: what the button
   // will do and why. Whether GetItemAppearance answers for a gun in the inventory is not proven yet.
   private func BonusLog(baseId: String) -> Void {
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
+    let service = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
     if !IsDefined(service) {
       return;
     }
@@ -3256,7 +3255,7 @@ class SCPInventoryPopup extends InMenuPopup {
       + "button shown: " + ToString(this.m_bonusAvailable) + "\n"
       + "has bonus now: " + ToString(this.m_hasBonus) + "\n"
       + "look the game reports: " + this.m_wornLook + "\n"
-      + "button target: " + this.m_krausserTwin + "\n", FileSystemWriteMode.Truncate);
+      + "button target: " + this.m_krausserTwin + "\n", SCPStorageWriteMode.Truncate);
   }
 
   // ADD / REMOVE KRAUSSER BONUS: the gun's CURRENT look with the bonus flipped - never a different look,

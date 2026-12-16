@@ -1,4 +1,3 @@
-import RedFileSystem.*
 
 // * Резолвер іконок скінів: кастомні поля TweakDB -> fallback HudIcon.
 // *
@@ -41,9 +40,9 @@ public abstract class SCPIconResolver {
   // in-game test records why a thumbnail is blank.
   private static func LogOnce(text: String) -> Void {
     let cache = SCPVariantCache.Get();
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
+    let service = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
 
     if !IsDefined(cache) || !cache.MarkIconProblemLogged() || !IsDefined(service) {
       return;
@@ -54,7 +53,7 @@ public abstract class SCPIconResolver {
     }
     file = storage.GetFile("SkinChangerPlus.diag.txt");
     if IsDefined(file) {
-      file.WriteText(text, FileSystemWriteMode.Truncate);
+      file.WriteText(text, SCPStorageWriteMode.Truncate);
     }
   }
 

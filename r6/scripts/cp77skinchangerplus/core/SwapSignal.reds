@@ -6,7 +6,6 @@
 // lost). The author agreed to compatibility work (Nexus PM, 16-17 Nov).
 
 import SkinChangerPlus.Api.*
-import RedFileSystem.*
 
 public class SCPSwapSignal extends ScriptableSystem {
   // What the picker asked for just before it sent a gun swap (look / krausser / restore). Lua only knows "swap".
@@ -113,10 +112,10 @@ public class SCPSwapSignal extends ScriptableSystem {
 // r6\storages\shared\SkinChangerPlus.api.txt - one line per signal (kept under 256 KB, older lines in .old.txt).
 public abstract class SCPApiLog {
   public static func Line(text: String) -> Void {
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
-    let old: ref<File>;
+    let service = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
+    let old: ref<SCPStorageFile>;
     let kept: Bool;
     if !IsDefined(service) {
       return;
@@ -129,16 +128,16 @@ public abstract class SCPApiLog {
     if !IsDefined(file) {
       return;
     }
-    if Equals(storage.Exists("SkinChangerPlus.api.txt"), FileSystemStatus.True) && file.GetSize() > Cast<Uint64>(262144) {
+    if storage.Exists("SkinChangerPlus.api.txt") && file.GetSize() > Cast<Uint64>(262144) {
       old = storage.GetFile("SkinChangerPlus.api.old.txt");
       kept = false;
       if IsDefined(old) {
-        kept = old.WriteText(file.ReadAsText(), FileSystemWriteMode.Truncate);
+        kept = old.WriteText(file.ReadAsText(), SCPStorageWriteMode.Truncate);
       }
       file.WriteText(kept ? "(older lines: SkinChangerPlus.api.old.txt)\n" : "(older lines dropped - over 256 KB)\n",
-        FileSystemWriteMode.Truncate);
+        SCPStorageWriteMode.Truncate);
     }
     file.WriteText(FloatToStringPrec(EngineTime.ToFloat(GameInstance.GetEngineTime(GetGameInstance())), 3)
-      + " " + text + "\n", FileSystemWriteMode.Append);
+      + " " + text + "\n", SCPStorageWriteMode.Append);
   }
 }

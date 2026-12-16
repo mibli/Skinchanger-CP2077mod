@@ -22,7 +22,6 @@
 // a switch, confirmed with the game's own Confirm/Cancel popup, switched off again only from the popup's close callback
 // (never from inside Mod Settings' Apply). Everything that names Mod Settings is compiled only when it is installed.
 
-import RedFileSystem.*
 
 public class SCPUninstallService extends ScriptableService {
   private let m_requested: Bool;
@@ -505,9 +504,9 @@ public class SCPUninstallService extends ScriptableService {
   // 1.7.9-test16: the file is emptied only by the FIRST ask / console start of a game session; later asks append a
   // separator, so a cancel no longer wipes the lines of the confirmed runs before it.
   private func Write(text: String, fresh: Bool) -> Void {
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
+    let service = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
     if !IsDefined(service) {
       return;
     }
@@ -522,11 +521,11 @@ public class SCPUninstallService extends ScriptableService {
     // CET's real clock (seconds since CET started) at the last poll - the game clock stops in menus
     let truncate: Bool = fresh && !this.m_fileStarted;
     if fresh && this.m_fileStarted {
-      file.WriteText("---- next ask ----\n", FileSystemWriteMode.Append);
+      file.WriteText("---- next ask ----\n", SCPStorageWriteMode.Append);
     }
     this.m_fileStarted = true;
     file.WriteText(FloatToStringPrec(this.m_clock, 2) + " " + text + "\n",
-      truncate ? FileSystemWriteMode.Truncate : FileSystemWriteMode.Append);
+      truncate ? SCPStorageWriteMode.Truncate : SCPStorageWriteMode.Append);
   }
 
   // The Mod Settings screen controller (looked up by class name, as in Glamdoc Skin Unlocker / More Weapon Loadouts).

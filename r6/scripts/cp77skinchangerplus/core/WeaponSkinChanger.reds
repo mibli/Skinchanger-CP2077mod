@@ -1,9 +1,8 @@
 import Codeware.UI.*
-import RedFileSystem.*
 
 
 // Core-логіка: сервіси, дані про варіанти, перевірка приєднань,
-// міст до RedFileSystem, хуки на інвентар. Сама побудова UI-попапу
+// міст до CET, хуки на інвентар. Сама побудова UI-попапу
 // (SCPInventoryPopup, SCPMessagePopup, SCPUILabels) винесена в
 // окремий файл UI/SkinSwapperMenu.reds — обидва файли компілюються
 // в одному глобальному просторі імен redscript, тож перехресні
@@ -1564,9 +1563,9 @@ class SCPSelectionService extends ScriptableService {
   private let m_selectionLogStarted: Bool;
 
   public func LogButtonSelection(text: String) -> Void {
-    let fs = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
+    let fs = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
     if !IsDefined(fs) {
       return;
     }
@@ -1578,7 +1577,7 @@ class SCPSelectionService extends ScriptableService {
     if !IsDefined(file) {
       return;
     }
-    file.WriteText(text + "\n", this.m_selectionLogStarted ? FileSystemWriteMode.Append : FileSystemWriteMode.Truncate);
+    file.WriteText(text + "\n", this.m_selectionLogStarted ? SCPStorageWriteMode.Append : SCPStorageWriteMode.Truncate);
     this.m_selectionLogStarted = true;
   }
 
@@ -1610,6 +1609,7 @@ class SCPSelectionService extends ScriptableService {
 
 class SCPBridgeStateService extends ScriptableService {
   private let m_bridgeActive: Bool;
+  private let m_pendingCommand: String;
 
   public static func Get() -> ref<SCPBridgeStateService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SCPBridgeStateService") as SCPBridgeStateService;
@@ -1617,6 +1617,25 @@ class SCPBridgeStateService extends ScriptableService {
 
   public func SetBridgeActive(active: Bool) -> Void {
     this.m_bridgeActive = active;
+    if !active {
+      this.m_pendingCommand = "";
+    }
+  }
+
+  // One outstanding picker request at a time; no stale command file on game restart.
+  public func QueueCommand(payload: String) -> Bool {
+    if StrLen(payload) == 0 || StrLen(this.m_pendingCommand) > 0 {
+      return false;
+    }
+    this.m_pendingCommand = payload;
+    this.m_bridgeActive = true;
+    return true;
+  }
+
+  public func TakeCommand() -> String {
+    let payload: String = this.m_pendingCommand;
+    this.m_pendingCommand = "";
+    return payload;
   }
 
   public func IsBridgeActive() -> Bool {
@@ -1763,34 +1782,34 @@ class SCPBridgeStateService extends ScriptableService {
   }
 }
 
-class SCPFileSystemService extends ScriptableService {
-  private let m_storage: ref<FileSystemStorage>;
+class SCPStorageService extends ScriptableService {
+  private let m_storage: ref<SCPStorage>;
   private let m_settingsRead: Bool;      // SkinsOnly(), below
   private let m_skinsOnly: Bool;
 
-  public static func Get() -> ref<SCPFileSystemService> {
-    return GameInstance.GetScriptableServiceContainer().GetService(n"SCPFileSystemService") as SCPFileSystemService;
+  public static func Get() -> ref<SCPStorageService> {
+    return GameInstance.GetScriptableServiceContainer().GetService(n"SCPStorageService") as SCPStorageService;
   }
 
   private func OnLoad() {
-    this.m_storage = FileSystem.GetSharedStorage();
+    this.m_storage = new SCPStorage();
   }
 
-  public func GetStorage() -> ref<FileSystemStorage> {
+  public func GetStorage() -> ref<SCPStorage> {
     if !IsDefined(this.m_storage) {
-      this.m_storage = FileSystem.GetSharedStorage();
+      this.m_storage = new SCPStorage();
     }
 
     return this.m_storage;
   }
 
   // 1.6.6 "SKINS ONLY" (the picker's button that hides the GUN UPGRADES and ATTACHMENTS rows). Remembered in
-  // r6\storages\shared\SkinChangerPlus.settings.txt - the RedFileSystem storage the mod already writes its
-  // diagnosis files to - so the choice holds for every save, across restarts, with no new requirement. Read once
+  // r6\storages\shared\SkinChangerPlus.settings.txt - the shared storage the mod already writes its
+  // diagnosis files to - so the choice holds for every save, across restarts. Read once
   // per session, kept here (a ScriptableService lives as long as the game) for every later picker.
   public func SkinsOnly() -> Bool {
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
     if !this.m_settingsRead {
       this.m_settingsRead = true;
       storage = this.GetStorage();
@@ -1805,14 +1824,14 @@ class SCPFileSystemService extends ScriptableService {
   }
 
   public func SetSkinsOnly(on: Bool) -> Void {
-    let storage: ref<FileSystemStorage> = this.GetStorage();
-    let file: ref<File>;
+    let storage: ref<SCPStorage> = this.GetStorage();
+    let file: ref<SCPStorageFile>;
     this.m_skinsOnly = on;
     this.m_settingsRead = true;
     if IsDefined(storage) {
       file = storage.GetFile("SkinChangerPlus.settings.txt");
       if IsDefined(file) {
-        file.WriteText("skins_only=" + (on ? "1" : "0") + "\n", FileSystemWriteMode.Truncate);
+        file.WriteText("skins_only=" + (on ? "1" : "0") + "\n", SCPStorageWriteMode.Truncate);
       }
     }
   }
@@ -1820,9 +1839,9 @@ class SCPFileSystemService extends ScriptableService {
 
 abstract class SCPPreviewLog {
   public static func Write(text: String) -> Void {
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
+    let service = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
     if !IsDefined(service) {
       return;
     }
@@ -1832,7 +1851,7 @@ abstract class SCPPreviewLog {
     }
     file = storage.GetFile("SkinChangerPlus.preview.txt");
     if IsDefined(file) {
-      file.WriteText(text, FileSystemWriteMode.Truncate);
+      file.WriteText(text, SCPStorageWriteMode.Truncate);
     }
   }
 }
@@ -1889,25 +1908,8 @@ abstract class SCPCommandBridge {
   }
 
   private static func Write(payload: String) -> Bool {
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
-
-    if !IsDefined(service) {
-      return false;
-    }
-
-    storage = service.GetStorage();
-    if !IsDefined(storage) {
-      return false;
-    }
-
-    file = storage.GetFile("SkinChangerPlus.command.txt");
-    if !IsDefined(file) {
-      return false;
-    }
-
-    return file.WriteText(payload, FileSystemWriteMode.Truncate);
+    let service = SCPBridgeStateService.Get();
+    return IsDefined(service) && service.QueueCommand(payload);
   }
 }
 
@@ -2095,9 +2097,9 @@ public final func SCPEnsureSkinButton() -> Void {
 @addMethod(gameuiInventoryGameController)
 private final func SCPLogButtonOnce(root: wref<inkCompoundWidget>, holder: ref<inkCanvas>, button: ref<SimpleButton>) -> Void {
   let cache = SCPVariantCache.Get();
-  let service = SCPFileSystemService.Get();
-  let storage: ref<FileSystemStorage>;
-  let file: ref<File>;
+  let service = SCPStorageService.Get();
+  let storage: ref<SCPStorage>;
+  let file: ref<SCPStorageFile>;
   let text: String;
 
   if !IsDefined(cache) || !cache.MarkButtonLogged() || !IsDefined(service) {
@@ -2125,7 +2127,7 @@ private final func SCPLogButtonOnce(root: wref<inkCompoundWidget>, holder: ref<i
   }
   file = storage.GetFile("SkinChangerPlus.button.txt");
   if IsDefined(file) {
-    file.WriteText(text, FileSystemWriteMode.Truncate);
+    file.WriteText(text, SCPStorageWriteMode.Truncate);
   }
 }
 
@@ -2238,9 +2240,9 @@ private final func SCPRefreshScopeButtonState() -> Void {
 @addMethod(gameuiInventoryGameController)
 private final func SCPLogScopeOnce(service: ref<SCPSelectionService>, show: Bool) -> Void {
   let cache = SCPVariantCache.Get();
-  let fileService = SCPFileSystemService.Get();
-  let storage: ref<FileSystemStorage>;
-  let file: ref<File>;
+  let fileService = SCPStorageService.Get();
+  let storage: ref<SCPStorage>;
+  let file: ref<SCPStorageFile>;
   let raw: String = service.GetRawScopeRecordId();
   let mapped: String = service.GetScopeRecordId();
   let text: String;
@@ -2279,7 +2281,7 @@ private final func SCPLogScopeOnce(service: ref<SCPSelectionService>, show: Bool
 
   file = storage.GetFile("SkinChangerPlus.scope.txt");
   if IsDefined(file) {
-    file.WriteText(text, FileSystemWriteMode.Truncate);
+    file.WriteText(text, SCPStorageWriteMode.Truncate);
   }
 }
 
@@ -2510,9 +2512,9 @@ private let scpSwapSignalsLeft: Int32;
 
 @addMethod(InventoryItemModeLogicController)
 private final func SCPFilterLog(step: String, truncate: Bool) -> Void {
-  let service = SCPFileSystemService.Get();
-  let storage: ref<FileSystemStorage>;
-  let file: ref<File>;
+  let service = SCPStorageService.Get();
+  let storage: ref<SCPStorage>;
+  let file: ref<SCPStorageFile>;
   let text: String;
   // test20: off. It wrote a file line on every click in the inventory (filter.txt was for the vanishing-gun hunt,
   // solved in test8) - file writes during clicks are a suspect for the slow-equip pause.
@@ -2539,7 +2541,7 @@ private final func SCPFilterLog(step: String, truncate: Bool) -> Void {
   if IsDefined(this.itemChooser) {
     text += ", main tile selected " + ToString(this.itemChooser.GetSelectedItem() == this.itemChooser.GetModifiedItem());
   }
-  file.WriteText(text + "\n", truncate ? FileSystemWriteMode.Truncate : FileSystemWriteMode.Append);
+  file.WriteText(text + "\n", truncate ? SCPStorageWriteMode.Truncate : SCPStorageWriteMode.Append);
 }
 
 @addMethod(InventoryItemModeLogicController)
@@ -2756,10 +2758,10 @@ public final func SCPTierLogStart(button: String, fresh: Bool) -> Void {
 
 @addMethod(InventoryItemModeLogicController)
 public final func SCPTierLog(step: String, truncate: Bool) -> Void {
-  let service = SCPFileSystemService.Get();
+  let service = SCPStorageService.Get();
   let selection = SCPSelectionService.Get();
-  let storage: ref<FileSystemStorage>;
-  let file: ref<File>;
+  let storage: ref<SCPStorage>;
+  let file: ref<SCPStorageFile>;
   let id: ItemID;
   let data: wref<gameItemData>;
   let tile: InventoryItemData;
@@ -2795,7 +2797,7 @@ public final func SCPTierLog(step: String, truncate: Bool) -> Void {
     + ", its data " + NameToString(InventoryItemData.GetQuality(tile))
     + " | list cache " + (IsDefined(this.m_InventoryManager) ? this.m_InventoryManager.SCPPeekCachedQuality(id) : "?")
     + " | UI item " + (IsDefined(ui) ? ui.SCPPeekQuality(id) : "?");
-  file.WriteText(text + "\n", truncate ? FileSystemWriteMode.Truncate : FileSystemWriteMode.Append);
+  file.WriteText(text + "\n", truncate ? SCPStorageWriteMode.Truncate : SCPStorageWriteMode.Append);
 }
 
 @addMethod(InventoryItemModeLogicController)

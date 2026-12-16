@@ -13,7 +13,6 @@
 // "!!!!! SAFETY NET FIRED" is the evidence that the normal chain broke, and says which step was missing.
 
 import Codeware.UI.*
-import RedFileSystem.*
 
 public class SCPPickerGuard extends ScriptableService {
   private let m_gen: Int32;
@@ -129,10 +128,10 @@ public abstract class SCPPickerLog {
   }
 
   public static func Line(gen: Int32, text: String) -> Void {
-    let service = SCPFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
-    let old: ref<File>;
+    let service = SCPStorageService.Get();
+    let storage: ref<SCPStorage>;
+    let file: ref<SCPStorageFile>;
+    let old: ref<SCPStorageFile>;
     let kept: Bool;
     if !IsDefined(service) {
       return;
@@ -145,16 +144,16 @@ public abstract class SCPPickerLog {
     if !IsDefined(file) {
       return;
     }
-    if Equals(storage.Exists("SkinChangerPlus.picker.txt"), FileSystemStatus.True) && file.GetSize() > Cast<Uint64>(262144) {
+    if storage.Exists("SkinChangerPlus.picker.txt") && file.GetSize() > Cast<Uint64>(262144) {
       old = storage.GetFile("SkinChangerPlus.picker.old.txt");
       kept = false;
       if IsDefined(old) {
-        kept = old.WriteText(file.ReadAsText(), FileSystemWriteMode.Truncate);
+        kept = old.WriteText(file.ReadAsText(), SCPStorageWriteMode.Truncate);
       }
       file.WriteText(kept ? "(older lines: SkinChangerPlus.picker.old.txt)\n" : "(older lines dropped - over 256 KB)\n",
-        FileSystemWriteMode.Truncate);
+        SCPStorageWriteMode.Truncate);
     }
     file.WriteText(FloatToStringPrec(EngineTime.ToFloat(GameInstance.GetEngineTime(GetGameInstance())), 3)
-      + " picker #" + ToString(gen) + ": " + text + "\n", FileSystemWriteMode.Append);
+      + " picker #" + ToString(gen) + ": " + text + "\n", SCPStorageWriteMode.Append);
   }
 }
