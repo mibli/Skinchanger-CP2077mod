@@ -1,15 +1,16 @@
 # Start with the GimletEye; choose models explicitly or set models: all.
-# Other models have not yet been tested in-game.
+# Other models use automatic opaque plastic/metal selection unless overridden.
+# Inspect a model before choosing more precise layers; make scope-inspect.
 models: [short_01]
 presets:
   graphite:
     label: Graphite
-    color: "#484A4D"
+    color: "#34363A"
     roughness: 0.65
     metalness: 0.35
   matte_black:
     label: Matte Black
-    color: "#303030"
+    color: "#202020"
     roughness: 0.85
     metalness: 0.15
 overrides:
