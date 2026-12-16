@@ -478,6 +478,9 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private let m_templates: array<ref<entSkinnedMeshComponent>>;
   private let m_entity: wref<WeaponObject>;
   private let m_passes: Int32;
+  private let m_trace: array<String>;
+  private let m_traceItems: array<ItemID>;
+  private let m_traceEntities: array<wref<WeaponObject>>;
 
   public func CapturePrototype(source: ref<WeaponObject>, componentName: CName) -> ref<entSkinnedMeshComponent> {
     if !IsDefined(source) || !source.IsAttached() { return null; };
@@ -493,6 +496,9 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
 
   public func Arm(item: ItemID, variant: TweakDBID) -> Bool {
     this.Clear();
+    ArrayClear(this.m_trace);
+    ArrayClear(this.m_traceItems);
+    ArrayClear(this.m_traceEntities);
     let system = SCPRuntimeWeaponSystem.Get();
     if !IsDefined(system) || !ItemID.IsValid(item) || !TDBID.IsValid(variant) || system.Variant(item) != variant {
       return false;
@@ -514,18 +520,34 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     return true;
   }
 
+  private func Trace(weapon: ref<WeaponObject>, line: String) -> Void {
+    if ArraySize(this.m_trace) >= 96 { return; };
+    ArrayPush(this.m_trace, line);
+    ArrayPush(this.m_traceItems, weapon.GetItemID());
+    ArrayPush(this.m_traceEntities, weapon);
+  }
+
   protected cb func OnReassemble(evt: ref<EntityLifecycleEvent>) -> Void {
     let weapon = evt.GetEntity() as WeaponObject;
-    if !IsDefined(weapon) || !(weapon.GetItemID() == this.m_item) { return; };
+    if !IsDefined(weapon) { return; };
+    if ItemID.GetTDBID(weapon.GetItemID()) != ItemID.GetTDBID(this.m_item) { return; };
+    if !(weapon.GetItemID() == this.m_item) {
+      this.Trace(weapon, "matching record, different full ItemID");
+      return;
+    };
     let system = SCPRuntimeWeaponSystem.Get();
-    if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant { return; };
+    if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant {
+      this.Trace(weapon, "matching ItemID, preference unavailable or different");
+      return;
+    };
     if !IsDefined(this.m_entity) || this.m_entity.GetEntityID() != weapon.GetEntityID() {
       this.m_entity = weapon;
       this.m_passes = 0;
     };
-    if this.m_passes >= 8 { return; };
+    if this.m_passes >= 8 { this.Trace(weapon, "pass limit"); return; };
     this.m_passes += 1;
     let components = weapon.GetComponents();
+    let line = "pass " + IntToString(this.m_passes) + " | before " + IntToString(ArraySize(components)) + " | prototypes " + IntToString(ArraySize(this.m_templates));
     let prototype: ref<entSkinnedMeshComponent>;
     let component: ref<IComponent>;
     for prototype in this.m_templates {
@@ -538,10 +560,24 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
       };
       if !present {
         let mesh = prototype.Clone() as entSkinnedMeshComponent;
-        if IsDefined(mesh) { weapon.AddComponent(mesh); };
+        if IsDefined(mesh) {
+          weapon.AddComponent(mesh);
+          line += " | added " + NameToString(mesh.GetName());
+        } else {
+          line += " | clone failed";
+        };
+      } else {
+        line += " | already present " + NameToString(prototype.GetName());
       };
     };
+    this.Trace(weapon, line + " | after " + IntToString(ArraySize(weapon.GetComponents())));
   }
+
+  public func Lines() -> array<String> { return this.m_trace; }
+  public func ItemAt(i: Int32) -> ItemID { return this.m_traceItems[i]; }
+  public func EntityAt(i: Int32) -> ref<WeaponObject> { return this.m_traceEntities[i]; }
+  public func IsArmed() -> Bool { return IsDefined(this.m_handler) && this.m_handler.IsRegistered(); }
+  public func TemplateCount() -> Int32 { return ArraySize(this.m_templates); }
 
   public func Clear() -> Void {
     if IsDefined(this.m_handler) { this.m_handler.Unregister(); };
