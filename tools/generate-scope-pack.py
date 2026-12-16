@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""Build a standalone, locally generated SkinChangerPlus scope colour add-on."""
+import argparse
+import copy
+import hashlib
+import json
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CAT = Path("r6/scripts/cp77skinchangerplus/core/SkinScopeCatalogue.reds")
+RECORDS = Path("r6/tweaks/skinchangerplus_scopes.yaml")
+MODELS = [f"{kind}_{i:02}" for kind, n in (("long", 6), ("short", 7), ("sniper", 3)) for i in range(1, n+1)]
+NAMESPACE = Path("scp_custom_scopes")
+PREFIX = "scp_custom_"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def depot(path):
+    return str(path).replace("/", "\\")
+
+
+def relative(path):
+    p = Path(path.replace("\\", "/"))
+    require(not p.is_absolute() and ".." not in p.parts and ":" not in str(p), f"Invalid depot path: {path}")
+    return p
+
+
+def cname(name):
+    return {"$type": "CName", "$storage": "string", "$value": name}
+
+
+def value(obj):
+    return obj["$value"]
+
+
+def ref(path):
+    return {"DepotPath": {"$type": "ResourcePath", "$storage": "string", "$value": depot(path)}, "Flags": "Default"}
+
+
+def resource(obj):
+    path = obj["DepotPath"]
+    require(path["$storage"] == "string", f"Unresolved depot hash: {path}")
+    return relative(value(path))
+
+
+def root(doc):
+    return doc["Data"]["RootChunk"]
+
+
+def fnv(path):
+    h = 14695981039346656037
+    for byte in depot(path).encode("utf-8"):
+        h = ((h ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def run(cli, *args):
+    cmd = [cli, *map(str, args)]
+    print("+", *cmd, flush=True)
+    subprocess.run(cmd, check=True)
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+class Assets:
+    """Extract only requested files; cache keyed by installed archive metadata."""
+    def __init__(self, game, cli, cache, exports=None, refresh=False):
+        self.game, self.cli, self.exports = game, cli, exports
+        self.archives = sorted(p for sub in ("content", "ep1") for p in (game / "archive/pc" / sub).glob("*.archive"))
+        if exports is None:
+            require(self.archives, f"No game archives found in {game / 'archive/pc'}")
+        fingerprint = [(str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in self.archives]
+        key = hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest()[:16]
+        self.cache = cache / key
+        if refresh and self.cache.exists():
+            shutil.rmtree(self.cache)
+        self.index = None
+
+    def build_index(self):
+        # RDAR index: 56-byte file entries. Read only the index, not compressed assets.
+        self.index = {}
+        for arc in self.archives:
+            with arc.open("rb") as f:
+                h = f.read(40)
+                require(h[:4] == b"RDAR", f"Not a game archive: {arc}")
+                offset, size = struct.unpack_from("<QI", h, 8)
+                f.seek(offset)
+                table = f.read(28)
+                require(len(table) == 28, f"Truncated RDAR index: {arc}")
+                count = struct.unpack_from("<I", table, 16)[0]
+                require(28 + count*56 <= size, f"Unsupported archive index: {arc}")
+                entries = f.read(count*56)
+                require(len(entries) == count*56, f"Truncated RDAR entries: {arc}")
+                for rid, _, _, _, _, _, _, digest in struct.iter_unpack("<QqIIIII20s", entries):
+                    self.index.setdefault(rid, []).append((arc, digest))
+
+    def has(self, path):
+        if self.exports:
+            try:
+                self.export_path(path)
+                return True
+            except FileNotFoundError:
+                return False
+        if self.index is None:
+            self.build_index()
+        return fnv(path) in self.index
+
+    def export_path(self, path):
+        found = self.exports / Path(str(path) + ".json")
+        if found.is_file():
+            return found
+        hits = list(self.exports.rglob(path.name + ".json"))
+        if not hits:
+            raise FileNotFoundError(path)
+        require(len(hits) == 1, f"Ambiguous export: {path}")
+        return hits[0]
+
+    def get(self, path):
+        if self.exports:
+            return read_json(self.export_path(path))
+        dest = self.cache / Path(str(path) + ".json")
+        if dest.is_file():
+            return read_json(dest)
+        if self.index is None:
+            self.build_index()
+        hits = self.index.get(fnv(path), [])
+        require(hits, f"Game resource not found: {path}")
+        require(len({digest for _, digest in hits}) == 1, f"Different archive versions of {path}; use --exports to select the correct one")
+        arc = hits[0][0]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="scp-extract-") as work:
+            folder = Path(work)
+            run(self.cli, "unbundle", arc, "--hash", fnv(path), "-o", folder)
+            files = [p for p in folder.rglob("*") if p.is_file() and p.read_bytes()[:4] == b"CR2W"]
+            require(len(files) == 1, f"Expected one CR2W for {path}, got {len(files)}")
+            raw = folder / "named" / path.name
+            raw.parent.mkdir()
+            shutil.copyfile(files[0], raw)
+            out = folder / "json"
+            out.mkdir()
+            run(self.cli, "convert", "serialize", raw, "-o", out)
+            exported = out / (path.name + ".json")
+            require(exported.is_file(), f"Missing JSON export {path}")
+            doc = read_json(exported)
+            dest.write_text(json.dumps(doc), encoding="utf-8")
+        return doc
+
+
+def load_config(path):
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ValueError("Install PyYAML for the optional scope generator (python3 -m pip install PyYAML or your distro package)") from exc
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    require(isinstance(data, dict) and set(data) <= {"models", "presets", "overrides"}, "Expected models, presets, overrides")
+    models = data.get("models", ["short_01"])
+    models = MODELS if models == "all" else models
+    require(isinstance(models, list) and models and len(set(models)) == len(models) and all(m in MODELS for m in models), "Unknown or duplicate scope model")
+    presets = data.get("presets", {})
+    require(isinstance(presets, dict) and presets, "At least one preset is required")
+    overrides = data.get("overrides", {})
+    require(isinstance(overrides, dict) and set(overrides) <= set(MODELS), "Invalid model overrides")
+    for model, entries in overrides.items():
+        require(isinstance(entries, dict) and set(entries) <= set(presets), f"Unknown preset override for {model}")
+        require(all(isinstance(v, dict) for v in entries.values()), f"Invalid override for {model}")
+    resolved = {}
+    for model in models:
+        resolved[model] = {}
+        for name, cfg in presets.items():
+            require(isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,30}", name), f"Invalid stable preset ID: {name}")
+            require(isinstance(cfg, dict), f"Invalid preset {name}")
+            extra = overrides.get(model, {}).get(name, {})
+            require("label" not in extra, "Labels must be shared across models")
+            spec = {"label": name.replace("_", " ").title(), "layers": [0], **cfg, **extra}
+            require(set(spec) == {"label", "layers", "color", "roughness", "metalness"}, f"Invalid settings in {model}/{name}")
+            require(isinstance(spec["label"], str) and re.fullmatch(r"[A-Za-z0-9 _-]{1,60}", spec["label"]), "Invalid label")
+            require(isinstance(spec["color"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", spec["color"]), "Color must be #RRGGBB")
+            for prop in ("roughness", "metalness"):
+                require(type(spec[prop]) in (int, float) and 0 <= spec[prop] <= 1, f"{prop} must be 0..1")
+            layers = spec["layers"]
+            require(isinstance(layers, list) and layers and all(type(i) is int and i >= 0 for i in layers) and len(set(layers)) == len(layers), "layers must be unique nonnegative indexes")
+            resolved[model][PREFIX + name] = spec
+    return resolved
+
+
+def write_doc(source, path, original, chunk, data=None):
+    doc = {"Header": copy.deepcopy(original["Header"]), "Data": copy.deepcopy(original["Data"] if data is None else data)}
+    doc["Header"]["ArchiveFileName"] = depot(path)
+    doc["Data"]["RootChunk"] = chunk
+    require(not doc["Data"].get("EmbeddedFiles"), f"Embedded resources not supported: {path}")
+    out = source / Path(str(path) + ".json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    return out
+
+
+def find_look(chunk, name):
+    hits = [a for a in chunk["appearances"] if value(a["Data"]["name"]) == name]
+    require(len(hits) == 1, f"Expected one appearance named {name}")
+    return copy.deepcopy(hits[0])
+
+
+def tint_template(doc, spec, tag):
+    chunk = copy.deepcopy(root(doc))
+    require(chunk["$type"] == "Multilayer_LayerTemplate", "Unexpected template type")
+    overrides = chunk["overrides"]
+    # Color is a normalized RGB material multiplier, not a rendered pixel color.
+    color = [int(spec["color"][i:i+2], 16)/255 for i in (1, 3, 5)]
+    # The output-level pair acts as scale + bias: constant target roughness/metalness.
+    for field, values, typ in (
+        ("colorScale", color, "Multilayer_LayerTemplateOverridesColor"),
+        ("roughLevelsOut", [0.0, spec["roughness"]], "Multilayer_LayerTemplateOverridesLevels"),
+        ("metalLevelsOut", [0.0, spec["metalness"]], "Multilayer_LayerTemplateOverridesLevels"),
+    ):
+        require(isinstance(overrides.get(field), list), f"Unsupported template override layout: {field}")
+        require(not any(value(row["n"]) == tag for row in overrides[field]), f"Duplicate template preset: {tag}")
+        overrides[field].append({"$type": typ, "n": cname(tag), "v": values})
+    return chunk
+
+
+def recolor_setup(assets, source, original_path, stem, spec, tag):
+    doc = assets.get(original_path)
+    chunk = copy.deepcopy(root(doc))
+    require("layers" in chunk, f"Missing layers: {original_path}")
+    layers = chunk["layers"]
+    require(max(spec["layers"]) < len(layers), f"Layer index outside {original_path} ({len(layers)} layers)")
+    outputs = []
+    templates = {}
+    for i in spec["layers"]:
+        layer = layers[i]
+        path = resource(layer["material"])
+        require(path.name != "unused.mltemplate", f"Layer {i} of {original_path} is unused")
+        if path not in templates:
+            template = assets.get(path)
+            new_path = stem / f"template_{len(templates)}.mltemplate"
+            outputs.append(write_doc(source, new_path, template, tint_template(template, spec, tag)))
+            templates[path] = new_path
+        layer["material"] = ref(templates[path])
+        for field in ("colorScale", "roughLevelsOut", "metalLevelsOut"):
+            layer[field] = cname(tag)
+        # Clear a combined preset only for the edited layer; explicit names above apply.
+        if "overrides" in layer:
+            layer["overrides"] = cname("None")
+    new_setup = stem / "finish.mlsetup"
+    outputs.append(write_doc(source, new_setup, doc, chunk))
+    return new_setup, outputs
+
+
+def build_look(assets, source, model, tag, spec):
+    app_candidates = [Path(base) / f"weapons/firearms/attachments/scope/w_att__scope_{model}/w_att__scope_{model}.app" for base in ("base", "ep1")]
+    hits = [p for p in app_candidates if assets.has(p)]
+    if assets.exports and len(hits) == 2:
+        # Flat exports lose the depot prefix; the DLC long_06 lives under ep1.
+        hits = [hits[1] if model == "long_06" else hits[0]]
+    require(len(hits) == 1, f"Cannot uniquely locate app for {model}: {hits}")
+    app_path = hits[0]
+    app = assets.get(app_path)
+    ar = root(app)
+    a = find_look(ar, "default")
+    components = a["Data"]["components"]
+    # Main housing only (not indicator, decal, shadow or reticle meshes).
+    valid_mesh = re.compile(rf"w_att__scope_{model}(?:_01)?\.mesh$")
+    meshes = [resource(c["mesh"]) for c in components if "meshAppearance" in c and "mesh" in c and c["mesh"]["DepotPath"].get("$storage") == "string" and valid_mesh.fullmatch(resource(c["mesh"]).name)]
+    require(len(meshes) == 1, f"Unsupported housing component layout for {model}: {meshes}")
+    mesh_path = meshes[0]
+    new = a["Data"]
+    new["name"] = cname(tag)
+    base_appearance = None
+    for group in (components, new["compiledData"]["Data"]["Chunks"]):
+        matches = [c for c in group if c.get("mesh", {}).get("DepotPath", {}).get("$value") == depot(mesh_path)]
+        require(len(matches) == 1, f"Unexpected housing component count: {model}")
+        old = value(matches[0]["meshAppearance"])
+        require(base_appearance in (None, old), f"Different compiled appearance: {model}")
+        base_appearance = old
+        matches[0]["meshAppearance"] = cname(tag)
+    app_chunk = copy.deepcopy(ar)
+    app_chunk["appearances"] = [a]
+    if "DismWoundConfig" in app_chunk:
+        app_chunk["DismWoundConfig"]["Configs"] = []
+    stem = NAMESPACE / model / tag
+    patch_app = stem / "scope.app"
+    outputs = [write_doc(source, patch_app, app, app_chunk)]
+    mesh = assets.get(mesh_path)
+    mr = root(mesh)
+    m = find_look(mr, base_appearance)
+    m["Data"]["name"] = cname(tag)
+    entries = {value(entry["name"]): entry for entry in mr["materialEntries"]}
+    names, new_entries, external, converted = [], [], [], {}
+    setups = {}
+    for old in map(value, m["Data"]["chunkMaterials"]):
+        if old in converted:
+            names.append(converted[old])
+            continue
+        entry = entries[old]
+        idx = len(new_entries)
+        new_name = cname(f"{tag}_{model}_mat_{idx}")
+        converted[old] = new_name
+        names.append(new_name)
+        if entry["isLocalInstance"]:
+            mat = copy.deepcopy(mr["localMaterialBuffer"]["rawData"]["Data"]["Files"][entry["index"]])
+            mat_doc = mesh
+        else:
+            mat_doc = assets.get(resource(mr["externalMaterials"][entry["index"]]))
+            mat = copy.deepcopy(mat_doc["Data"])
+        mat_root = mat["RootChunk"]
+        require(mat_root["$type"] == "CMaterialInstance", f"Unsupported material for {model}: {old}")
+        for v in mat_root["values"]:
+            if "MultilayerSetup" in v:
+                old_setup = resource(v["MultilayerSetup"])
+                if old_setup not in setups:
+                    new_setup, files = recolor_setup(assets, source, old_setup, stem / f"setup_{len(setups)}", spec, tag)
+                    setups[old_setup] = new_setup
+                    outputs.extend(files)
+                v["MultilayerSetup"] = ref(setups[old_setup])
+        mat_path = stem / f"mat_{idx}.mi"
+        outputs.append(write_doc(source, mat_path, mat_doc, mat_root, mat))
+        external.append(ref(mat_path))
+        new_entries.append({"$type": "CMeshMaterialEntry", "index": idx, "isLocalInstance": 0, "name": new_name})
+    require(setups, f"No layered housing materials found for {model}")
+    m["Data"]["chunkMaterials"] = names
+    mesh_chunk = {"$type": "CMesh", "appearances": [m], "materialEntries": new_entries,
+                  "externalMaterials": external, **{k: mr[k] for k in ("resourceVersion", "cookingPlatform", "objectType")}}
+    patch_mesh = stem / "scope.mesh"
+    outputs.append(write_doc(source, patch_mesh, mesh, mesh_chunk))
+    return outputs, [(patch_app, app_path), (patch_mesh, mesh_path)]
+
+
+def patch_catalogue(text, specs):
+    def edit_function(s, name, fn):
+        start = s.index("public static func " + name + "(")
+        end = s.find("public static func ", start + 1)
+        if end == -1:
+            end = len(s)
+        return s[:start] + fn(s[start:end]) + s[end:]
+    require(PREFIX not in text, "Use an unmodified repository catalogue, not a generated add-on")
+    def count(s):
+        for model, presets in specs.items():
+            pattern = rf'(if StrContains\(lower, "scope_{model}"\) \{{\s*return )(\d+)(;)'
+            s, n = re.subn(pattern, lambda m: m[1]+str(int(m[2])+len(presets))+m[3], s)
+            require(n == 1, f"Unknown catalogue count: {model}")
+        return s
+    def looks(s):
+        for model, presets in specs.items():
+            pattern = rf'(if StrContains\(lower, "scope_{model}"\) \{{.*?)(      return "";\s*\}})'
+            def replace(m):
+                ids = [int(i) for i in re.findall(r"if index == (\d+)", m[1])]
+                require(ids == list(range(len(ids))), f"Unexpected catalogue look indexes: {model}")
+                extra = "".join(f'      if index == {len(ids)+i} {{\n        return "{tag}";\n      }}\n' for i, tag in enumerate(presets))
+                return m[1]+extra+m[2]
+            s, n = re.subn(pattern, replace, s, flags=re.S)
+            require(n == 1, f"Unknown catalogue looks: {model}")
+        return s
+    def labels(s):
+        tags = {tag: spec["label"] for presets in specs.values() for tag, spec in presets.items()}
+        anchor = 'public static func LookLabel(tag: String) -> String {'
+        addition = ''.join(f'\n    if StrCmp(tag, "{tag}") == 0 {{\n      return "{label}";\n    }}' for tag, label in tags.items())
+        return s.replace(anchor, anchor+addition, 1)
+    return edit_function(edit_function(edit_function(text, "LookCountFor", count), "LookAt", looks), "LookLabel", labels)
+
+
+def tweak_records(original, specs):
+    result = []
+    for model, presets in specs.items():
+        pattern = rf'^Items\.SCP_(w_att_scope_{model}(?:_legendary)?)__default:\n((?:  [^\n]+\n)+)'
+        matches = [m.groups() for m in re.finditer(pattern, original, re.M)]
+        if not matches and model == "long_06":
+            # DLC model is in the catalogue, but its default item record is not
+            # in the base scope YAML. Its icon is declared there.
+            require("UIIcon.scp_scope_long_06_default:" in original, "Missing DLC scope icon")
+            matches = [("w_att_scope_long_06", "  $base: Items.w_att_scope_long_06\n  visualTags: [ default ]\n  iconPath: scp_scope_long_06_default\n")]
+        require(matches, f"No vanilla base records for {model}")
+        for base, body in matches:
+            for tag in presets:
+                require("  visualTags: [ default ]" in body, f"Unexpected default visual tags: {base}")
+                result.append(f"Items.SCP_{base}__{tag}:\n"+body.replace("  visualTags: [ default ]", f"  visualTags: [ {tag} ]"))
+    return "\n".join(result)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--game", type=Path, required=True)
+    parser.add_argument("--cli", default="wolvenkit-cli")
+    parser.add_argument("--config", type=Path, default=ROOT / "tools/scope-presets.yaml")
+    parser.add_argument("--cache", type=Path, default=ROOT / ".scope-cache")
+    parser.add_argument("--output", type=Path, default=ROOT / "dist/SkinChangerPlus-CustomScopes.zip")
+    parser.add_argument("--exports", type=Path, help="Use existing matching WolvenKit JSON exports instead of extracting")
+    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--generate-only", type=Path, help="Generate JSON/config without compiling; useful for debugging")
+    args = parser.parse_args()
+    specs = load_config(args.config)
+    assets = Assets(args.game.resolve(), args.cli, args.cache.resolve(), args.exports, args.refresh)
+    def generate(work):
+        source, staging, install = work / "source", work / "SCP_CustomScopes", work / "install"
+        sources, patches = [], []
+        for model, presets in specs.items():
+            for tag, spec in presets.items():
+                print(f"Generating {model}: {tag}", flush=True)
+                files, links = build_look(assets, source, model, tag, spec)
+                sources.extend(files)
+                patches.extend(links)
+        mod = install / "archive/pc/mod"
+        mod.mkdir(parents=True)
+        (mod / "SCP_CustomScopes.archive.xl").write_text("resource:\n  patch:\n"+"".join(f"    {depot(src)}:\n      - {depot(dst)}\n" for src,dst in patches))
+        catalogue = install / CAT
+        catalogue.parent.mkdir(parents=True)
+        catalogue.write_text(patch_catalogue((ROOT / CAT).read_text(encoding="utf-8-sig"), specs))
+        tweaks = install / "r6/tweaks"
+        tweaks.mkdir(parents=True)
+        (tweaks / "scp_custom_scopes.yaml").write_text(tweak_records((ROOT / RECORDS).read_text(encoding="utf-8-sig"), specs))
+        if args.generate_only:
+            print(f"Generated JSON and install config: {work}")
+            return
+        for f in sources:
+            dst = staging / f.relative_to(source).with_suffix("")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            run(args.cli, "convert", "deserialize", f, "-o", dst.parent)
+            require(dst.is_file() and dst.read_bytes()[:4] == b"CR2W", f"Missing compiled resource: {dst}")
+        run(args.cli, "pack", staging, "-o", mod)
+        arc = mod / "SCP_CustomScopes.archive"
+        require(arc.is_file() and arc.read_bytes()[:4] == b"RDAR", "Missing packed archive")
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(args.output, "w", zipfile.ZIP_DEFLATED) as z:
+            for path in sorted(install.rglob("*")):
+                if path.is_file():
+                    z.write(path, path.relative_to(install).as_posix())
+        print(f"Ready to install: {args.output}")
+    if args.generate_only:
+        args.generate_only.mkdir(parents=True, exist_ok=False)
+        generate(args.generate_only)
+    else:
+        with tempfile.TemporaryDirectory(prefix="scp-scope-build-") as work:
+            generate(Path(work))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"Scope pack build failed: {exc}") from exc
