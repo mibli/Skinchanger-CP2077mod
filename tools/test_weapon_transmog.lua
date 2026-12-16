@@ -64,8 +64,8 @@ local ts = {
 }
 local function app(name) return { name = CName.new(name) } end
 local meshLooks = {
-  ["14768798123914893417ULL"] = { app("default"), app("neon2"), app("soviet") },
-  ["4108776956731999944ULL"] = { app("old"), app("shigure_default") },
+  ["14768798123914893417ULL"] = { app("default"), app("panam"), app("buck"), app("military1"), app("military2"), app("neon1"), app("neon2"), app("pimp1"), app("pimp2"), app("scav"), app("soviet") },
+  ["4108776956731999944ULL"] = { app("default"), app("old") },
 }
 Game = {
   GetPlayer = function() return player end,
@@ -118,10 +118,11 @@ assert(runtime.select(selected, default).ok and not state:HasPreferences())
 -- come directly from the in-game dumps. Match the shared family, not class.
 local originalParts, originalPreview = data.internalParts, preview
 preview = nil
-local function test_family(base, partName, componentName, hash, target, expected)
+local function test_family(base, partName, componentName, hash, target, expected, initial, extra)
   data.internalParts = { { baseId = partName } }
   local body = component(componentName, hash)
-  weapon = entity("gun", { body, scope, silencer })
+  if initial then body.meshAppearance = CName.new(initial) end
+  weapon = entity("gun", { body, scope, silencer, extra })
   local choice = { baseId = base, itemID = "gun" }
   assert(runtime.select(choice, target).ok)
   runtime.tick(0.25)
@@ -135,10 +136,20 @@ assert(runtime.select(gradChoice, gradSoviet).ok)
 runtime.tick(0.25)
 assert(gradBody.meshAppearance.value == "soviet")
 assert(runtime.forget("gun"))
+local shigureDecal = component("w_smg__militech_saratoga__base1_01_decal_n01_default5021", "13ULL")
 local shigureChoice, shigureBody = test_family(shigure, "Items.w_submachinegun__militech_saratoga__rcv1",
-  "w_smg__militech_saratoga__base1_012530", "4108776956731999944ULL", shigureDefault, "shigure_default")
-assert(not runtime.select(shigureChoice, shigure2077).ok)
+  "w_smg__militech_saratoga__base1_012530", "4108776956731999944ULL", shigureDefault, "default", "old", shigureDecal)
+assert(shigureBody.calls == 1 and shigureDecal.calls == 0)
 assert(memory.gun.look == "shigure_default")
+assert(runtime.select(shigureChoice, shigure2077).ok)
+runtime.tick(0.25)
+assert(shigureBody.meshAppearance.value == "old" and shigureBody.calls == 2)
+assert(shigureDecal.calls == 0 and memory.gun.look == "shigure_2077")
+assert(runtime.current("gun") == shigure2077)
+assert(runtime.select(shigureChoice, shigureDefault).ok)
+runtime.tick(0.25)
+assert(shigureBody.meshAppearance.value == "default" and shigureBody.calls == 3)
+assert(shigureDecal.calls == 0 and scope.calls == 0 and silencer.calls == 0)
 assert(runtime.forget("gun"))
 data.internalParts, weapon, preview = originalParts, originalWeapon, originalPreview
 

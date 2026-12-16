@@ -8,6 +8,28 @@ local STANDARD_LOOKS = {
   neon1 = true, neon2 = true, neon3 = true, pimp1 = true, pimp2 = true,
 }
 
+-- Catalogue names describe an entity look, not always its mesh appearance.
+-- Shigure's clean 2020 look and worn 2077 look share these two mesh tags.
+-- Require both tags on the mesh so a generic "default" decal or light is
+-- never treated as a Shigure finish.
+local MESH_LOOK_ALIASES = {
+  militech_saratoga = {
+    shigure_default = { target = "default", requires = { "default", "old" } },
+    shigure_2077 = { target = "old", requires = { "default", "old" } },
+  },
+}
+
+local function mesh_look(family, look, names)
+  if names[look] then return look end
+  local aliases = MESH_LOOK_ALIASES[family]
+  local alias = aliases and aliases[look]
+  if not alias then return nil end
+  for _, required in ipairs(alias.requires) do
+    if not names[required] then return nil end
+  end
+  return alias.target
+end
+
 local function name_string(name)
   if not name then return "" end
   if type(name) == "string" then return name end
@@ -39,9 +61,9 @@ local function internal_families(parts)
   return families
 end
 
-local function belongs_to_weapon(component, families)
+local function owned_family(component, families)
   local family = family_token(name_string(component:GetName()))
-  return family ~= nil and families[family] == true
+  if family and families[family] then return family end
 end
 
 -- The native picker already resolves iconic/unbreakable record families.
@@ -133,17 +155,21 @@ return function(utils, weaponData)
     end
     local compatible, pending = 0, false
     for _, component in ipairs(entity:GetComponents()) do
-      if belongs_to_weapon(component, families) then
+      local family = owned_family(component, families)
+      if family then
         local ok, hash = pcall(function() return component.mesh.hash end)
         if ok and hash then
           local names = appearances(hash)
           if not names then
             pending = true
-          elseif names[look] then
-            compatible = compatible + 1
-            if change and name_string(component.meshAppearance) ~= look then
-              if not component:ChangeAppearance(CName.new(look), true) then
-                report_once("mesh refused " .. look .. " on " .. tostring(hash))
+          else
+            local target = mesh_look(family, look, names)
+            if target then
+              compatible = compatible + 1
+              if change and name_string(component.meshAppearance) ~= target then
+                if not component:ChangeAppearance(CName.new(target), true) then
+                  report_once("mesh refused " .. target .. " on " .. tostring(hash))
+                end
               end
             end
           end

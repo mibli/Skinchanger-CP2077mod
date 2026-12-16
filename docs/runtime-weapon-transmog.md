@@ -18,7 +18,13 @@ and unsupported mesh appearances are rejected rather than swapped.
 - The native picker catalogue authorizes variants. A nonstandard appearance
   must be found on a drawn or matching preview assembly before it is saved;
   retry after resource loading if prompted. Catalogue names may differ from
-  actual mesh names, which require separately verified mappings.
+  actual mesh names. Family-scoped aliases map catalogue looks to mesh tags
+  while retaining the catalogue choice for saves, icons and history.
+  Shigure's clean `shigure_default` maps to `default`, and worn
+  `shigure_2077` maps to `old`, on Saratoga meshes declaring both tags.
+  This mapping is based on the in-game mesh dump and the existing catalogue
+  comments; visual parity with the legacy entity appearance still needs
+  in-game confirmation. Grad's `soviet` is a native mesh tag.
 - Codeware loads each candidate mesh resource asynchronously using its existing
   hash. Only appearances actually declared by that mesh can be applied.
 - The bounded cache retains the names, not the native resources or components.
