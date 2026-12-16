@@ -2,6 +2,7 @@ import copy
 import importlib.util
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("scope_pack", Path(__file__).with_name("generate-scope-pack.py"))
@@ -23,6 +24,7 @@ class ScopeTests(unittest.TestCase):
         self.specs = pack.load_config(pack.ROOT / "tools/scope-presets.yaml")
     def test_config(self):
         graphite = self.specs["short_01"]["scp_custom_graphite"]
+        self.assertEqual(len(self.specs), 16)
         self.assertEqual(graphite["roughness"], .75)
         self.assertEqual(graphite["metalness"], .35)
         self.assertEqual(graphite["layers"], [0,1,2,3,4,5,6,10,11,12,17,18])
@@ -82,7 +84,54 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(pack.layer_info(layers[2], 2)["family"], "glass")
         self.assertFalse(pack.layer_info(layers[3], 3)["suggested"])
         specs = pack.load_config(pack.ROOT / "tools/scope-presets.yaml", ["long_01"])
-        self.assertEqual(specs["long_01"]["scp_custom_graphite"]["layers"], "auto")
+        self.assertIn(4, specs["long_01"]["scp_custom_graphite"]["layers"])
+    def test_material_library_and_legacy_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            config = Path(d) / "config.yaml"
+            config.write_text("""models: [short_01]
+materials:
+  body: {color: '#123456', roughness: 0.6, metalness: 0.2}
+  trim: {color: '#303030', roughness: 0.9, metalness: 0.0}
+presets:
+  two_tone:
+    material: body
+    layers: [0]
+    layer_materials: {1: trim}
+  legacy: {color: '#111111', roughness: 0.3, metalness: 0.4}
+""")
+            result = pack.load_config(config)["short_01"]
+            two = result["scp_custom_two_tone"]
+            self.assertEqual(two["color"], "#123456")
+            self.assertEqual(two["layer_materials"][1]["color"], "#303030")
+            self.assertEqual(result["scp_custom_legacy"]["layers"], "auto")
+            base = {"material":pack.ref("base/material.mltemplate"), **{field:pack.cname("vanilla") for field in pack.TINT_FIELDS},"overrides":pack.cname("None")}
+            setup = doc({"layers":[copy.deepcopy(base), copy.deepcopy(base)]})
+            class Assets:
+                def get(self, p):
+                    return copy.deepcopy(setup if p.suffix == ".mlsetup" else template())
+            src = Path(d)
+            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), two, "scp_custom_two_tone")
+            layers = pack.root(pack.read_json(src / (str(out)+".json")))["layers"]
+            self.assertNotEqual(layers[0]["material"], layers[1]["material"])
+            self.assertEqual(len(files), 3)
+    def test_batch_compiles_by_output_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            source, staging = base / "source", base / "staging"
+            sources = [source / p for p in ("a/one.mi.json", "a/two.mi.json", "b/three.mesh.json")]
+            for f in sources:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.touch()
+            calls = []
+            def fake_run(cli, *args):
+                calls.append(args)
+                folder = args[-1]
+                for f in args[2:-2]:
+                    (folder / f.with_suffix("").name).write_bytes(b"CR2W")
+            with patch.object(pack, "run", fake_run):
+                pack.compile_sources("wolvenkit-cli", sources, source, staging)
+            self.assertEqual(len(calls), 2)
+            self.assertTrue((staging / "a/two.mi").is_file())
     def test_catalogue_and_tweaks(self):
         # Exercise all supported model branches and legendary records.
         specs = {m:self.specs["short_01"] for m in pack.MODELS}
