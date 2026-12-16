@@ -287,6 +287,8 @@ public class SCPWeaponGeometryProbe extends ScriptableService {
   private let m_prototype: ref<entSkinnedMeshComponent>;
   private let m_target: TweakDBID;
   private let m_attempted: Bool;
+  private let m_passes: Int32;
+  private let m_lines: array<String>;
   private let m_entity: wref<WeaponObject>;
 
   public func Capture(source: ref<WeaponObject>, componentName: CName) -> Bool {
@@ -314,21 +316,45 @@ public class SCPWeaponGeometryProbe extends ScriptableService {
     // pending component request; Entity/Attach did not retain our clone.
     if this.m_target != t"Items.SCP_Preset_Grad_Default__default" && this.m_target != t"Items.SCP_Preset_Liberty_Default__default" { return false; };
     this.m_attempted = false;
+    this.m_passes = 0;
+    ArrayClear(this.m_lines);
+    this.m_entity = null;
     this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Reassemble", this, n"OnAttach")
       .AddTarget(EntityTarget.Type(n"WeaponObject"));
     return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
   }
 
   protected cb func OnAttach(evt: ref<EntityLifecycleEvent>) -> Void {
-    if this.m_attempted || !IsDefined(this.m_prototype) { return; };
+    // Limit this explicitly armed experiment to one entity and eight passes.
+    if this.m_passes >= 8 || !IsDefined(this.m_prototype) { return; };
     let weapon = evt.GetEntity() as WeaponObject;
     if !IsDefined(weapon) || ItemID.GetTDBID(weapon.GetItemID()) != this.m_target { return; };
-    this.m_attempted = true;
-    this.m_entity = weapon;
-    let mesh = this.m_prototype;
-    this.m_prototype = null;
+    if this.m_attempted {
+      if !IsDefined(this.m_entity) || this.m_entity.GetEntityID() != weapon.GetEntityID() { return; };
+    } else {
+      this.m_attempted = true;
+      this.m_entity = weapon;
+    };
+    this.m_passes += 1;
+    let components = weapon.GetComponents();
+    let line = "Pass " + IntToString(this.m_passes) + " | before: " + IntToString(ArraySize(components));
+    let component: ref<IComponent>;
+    for component in components {
+      if IsDefined(component) && Equals(component.GetName(), this.m_prototype.GetName()) {
+        ArrayPush(this.m_lines, line + " | clone already present");
+        return;
+      };
+    };
+    let mesh = this.m_prototype.Clone() as entSkinnedMeshComponent;
+    if !IsDefined(mesh) {
+      ArrayPush(this.m_lines, line + " | clone failed");
+      return;
+    };
     weapon.AddComponent(mesh);
+    ArrayPush(this.m_lines, line + " | after: " + IntToString(ArraySize(weapon.GetComponents())) + " | " + NameToString(mesh.GetName()));
   }
+
+  public func Lines() -> array<String> { return this.m_lines; }
 
   public func Attempted() -> Bool { return this.m_attempted; }
   public func Entity() -> ref<WeaponObject> { return this.m_entity; }
@@ -345,6 +371,8 @@ public class SCPWeaponGeometryProbe extends ScriptableService {
     this.m_prototype = null;
     this.m_entity = null;
     this.m_attempted = false;
+    this.m_passes = 0;
+    ArrayClear(this.m_lines);
   }
 }
 
