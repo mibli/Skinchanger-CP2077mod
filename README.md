@@ -23,8 +23,10 @@ Stats, upgrades, attachments and item level are preserved after the swap.
 ## Installation
 
 1. Install all requirements listed above
-2. Remove any existing base `SkinChanger` CET and `cp77skinchanger` REDscript folders, then drop the mod files into your Cyberpunk 2077 directory
+2. Remove any existing base `SkinChanger` CET and `cp77skinchanger` REDscript folders, then extract the built ZIP into your Cyberpunk 2077 directory
 3. Launch the game
+
+From a source checkout, run `make` (requires Python 3 and Make) to generate the record-name catalogue and create `dist/SkinChangerPlus.zip`. The raw GitHub source ZIP is not an install package.
 
 ---
 
