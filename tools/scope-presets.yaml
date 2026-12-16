@@ -1,0 +1,21 @@
+# Start with the GimletEye; choose models explicitly or set models: all.
+# Other models have not yet been tested in-game.
+models: [short_01]
+presets:
+  graphite:
+    label: Graphite
+    color: "#484A4D"
+    roughness: 0.65
+    metalness: 0.35
+  matte_black:
+    label: Matte Black
+    color: "#303030"
+    roughness: 0.85
+    metalness: 0.15
+overrides:
+  short_01:
+    graphite:
+      roughness: 0.75
+      # Optional: choose which zero-based material layers to edit.
+      # Default: [0]. Keep logo/reticle layers unchanged.
+      layers: [0]
