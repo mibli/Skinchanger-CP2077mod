@@ -194,6 +194,11 @@ registerForEvent("onUpdate", function(deltaTime)
   localization.tick(deltaTime)
   inventoryUI.tick(deltaTime)
   scopeTransmog.tick(deltaTime)
+  local hideOk, hideErr = pcall(weaponResolver.hide_worker)
+  if not hideOk then
+    print("[SkinChangerPlus] Weapon resolver visibility failed: " .. tostring(hideErr))
+    weaponResolver.enable(false)
+  end
   weaponTransmog.tick(deltaTime)
   local okCp, cpErr = pcall(colourPreview.tick, deltaTime)
   if not okCp then

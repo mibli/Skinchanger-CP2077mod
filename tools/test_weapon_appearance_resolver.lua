@@ -28,7 +28,7 @@ local state = {
 local host = { ShowGameNotification = function(_, data)
   opened = opened + 1
   assert(armed and not data.useCursor and not data.isBlocking)
-  controller = { data = data, GetRootWidget = function(self) return { SetVisible = function(_, value) self.visible = value end } end,
+  controller = { data = data, GetRootWidget = function(self) return { SetVisible = function(_, value) self.visible = value end, SetOpacity = function(_, value) self.opacity = value end } end,
     DisableCamera = function(self) self.camera = false end,
     ClearPreview = function() cleared = cleared + 1 end }
   hooks.init(controller)
@@ -55,13 +55,27 @@ NewObject = function() return {} end
 ObserveAfter = function(_, _, cb) hooks.init = cb end
 ObserveBefore = function(_, _, cb) hooks.uninit = cb end
 local r = Resolver.new()
+local realCollect = collectgarbage
+local closeOnCollect = false
+collectgarbage = function(mode)
+  assert(mode == "collect")
+  assert(not r.active)
+  if r.closing then
+    assert(not r.closing.token and not r.closing.controller and not r.closing.data and not r.closing.probe)
+    if closeOnCollect then hooks.uninit(controller) end
+  end
+  return realCollect(mode)
+end
 r.install_hooks()
 r.request("variant1")
 r.tick(0.25)
 assert(opened == 0)
 assert(r.enable(true))
 r.tick(0.25)
-assert(opened == 1 and controller.visible == false and controller.camera == false)
+assert(opened == 1 and controller.visible == false and controller.opacity == 0 and controller.camera == false)
+controller.visible, controller.opacity = true, 1
+r.hide_worker()
+assert(controller.visible == false and controller.opacity == 0)
 r.tick(0.25); assert(not saved.variant1)
 r.tick(0.25)
 assert(saved.variant1 and not armed and cleared == 1 and closed == 1 and disarmed == 1)
@@ -73,13 +87,20 @@ hooks.init({data = {itemName = "normal player preview"}})
 attached = false
 r.request("variant2"); r.tick(0.25); menu = false; r.tick(0.25)
 assert(not saved.variant2 and not armed and closed == 2)
+-- Native closure may depend on dropping all Lua references and collecting.
+menu, attached, immediateClose, closeOnCollect = true, true, false, true
+r.request("variantGC")
+r.tick(0.25); r.tick(0.25); r.tick(0.25)
+assert(saved.variantGC and r.closing.closed and not armed)
+r.tick(0.25); assert(not r.closing)
+closeOnCollect = false
 -- A notification that never signals closure must prevent later jobs.
 menu, attached, immediateClose = true, true, false
 r.request("variant3"); r.request("variant4")
 r.tick(0.25); r.tick(0.25); r.tick(0.25)
-assert(saved.variant3 and opened == 3 and not armed)
+assert(saved.variant3 and opened == 4 and not armed)
 r.tick(3.1); r.tick(0.25)
-assert(opened == 3 and not saved.variant4)
+assert(opened == 4 and not saved.variant4)
 assert(not r.enable(true))
 r.shutdown()
 print("Weapon appearance resolver tests passed")

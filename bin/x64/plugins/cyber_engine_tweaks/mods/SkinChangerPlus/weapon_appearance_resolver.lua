@@ -76,6 +76,24 @@ function Resolver.new()
     print("[SkinChangerPlus] Weapon resolver: " .. message)
   end
 
+  local function hide(controller)
+    local root = controller:GetRootWidget()
+    if root then
+      root:SetVisible(false)
+      root:SetOpacity(0)
+    end
+  end
+
+  -- Called per frame while the preview is assembling. The notification intro
+  -- can reset visibility after OnInitialize, so reinforce it without touching
+  -- a parent widget or the normal inventory.
+  function self.hide_worker()
+    local job = self.active
+    if job and job.controller and not job.closed then
+      hide(job.controller)
+    end
+  end
+
   local function finish(job)
     if self.active ~= job then return end
     job.closing = true
@@ -86,24 +104,26 @@ function Resolver.new()
         report(label .. " failed; background worker disabled: " .. tostring(err))
       end
     end
+    local hadToken = job.token ~= nil
     if job.controller and not job.closed then
       cleanup("clear preview", function() job.controller:ClearPreview() end)
     end
-    if job.token and not job.closed then
+    if hadToken and not job.closed then
       cleanup("close notification", function()
-        -- Match ItemPreviewGameController's normal cancel path. Passing the
-        -- original data instead of null can leave the notification alive.
         local token = job.controller and job.controller.data and job.controller.data.token
         token = token or job.token
         token:TriggerCallback(nil)
       end)
     end
     if job.probe then cleanup("disarm probe", function() job.probe:Disarm() end) end
+    -- The notification's life is tied to native references. Keep only the
+    -- string marker and timeout metadata while waiting for OnUninitialize.
+    -- Explicit collection reproduces the successful in-game CET experiment.
     self.active = nil
     self.queued[job.variant] = nil
-    -- Do not start a second worker while the first is still closing.
-    if job.token and not job.closed then self.closing = job end
-    job.probe = nil
+    job.controller, job.data, job.token, job.probe = nil, nil, nil, nil
+    if hadToken and not job.closed then self.closing = job end
+    cleanup("release notification references", function() collectgarbage("collect") end)
   end
 
   function self.install_hooks()
@@ -112,14 +132,16 @@ function Resolver.new()
       local marker = controller.data.itemName
       if type(marker) ~= "string" or marker:sub(1, #MARKER) ~= MARKER then return end
       local job = self.active or self.closing
-      controller:GetRootWidget():SetVisible(false)
+      hide(controller)
       controller:DisableCamera()
       if job and marker == job.marker then
-        job.controller = controller
         if job.closing then
           controller:ClearPreview()
-          local token = controller.data.token or job.token
+          local token = controller.data.token
           if token then token:TriggerCallback(nil) end
+          job.collectAgain = true
+        else
+          job.controller = controller
         end
       end
     end)
@@ -202,6 +224,10 @@ function Resolver.new()
   function self.tick(dt)
     if self.closing then
       local closing = self.closing
+      if closing.collectAgain then
+        closing.collectAgain = nil
+        collectgarbage("collect")
+      end
       if closing.closed then self.closing = nil
       else
         closing.closeElapsed = (closing.closeElapsed or 0) + (dt or 0)

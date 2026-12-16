@@ -8,7 +8,7 @@ Crafted and legacy replacement records are not supported by this backend.
 ## Dynamic appearance resolver
 
 - The engine assembles a synthetic variant ID in a private, nonblocking item
-  preview, with the root hidden and its camera disabled. No inventory
+  preview, with the root hidden and its camera disabled. Opacity and visibility are reinforced during assembly. No inventory
   transaction is needed and the user's gun need not be equipped or drawn.
 - Component names, mesh resource hashes and actual appearance tags are read
   from the assembled variant. Two consecutive matching snapshots are required.
@@ -20,7 +20,7 @@ Crafted and legacy replacement records are not supported by this backend.
   resources are loaded asynchronously; only appearance names are cached.
   A saved preference with no cached map needs one inventory visit to resolve.
 - The worker serializes jobs, times out after three seconds, disarms the
-  entity probe and follows the preview's normal cancel callback (null payload).
+  entity probe, follows the preview's normal cancel callback (null payload), then releases all native handles and collects Lua garbage before waiting for notification closure.
   If notification uninitialization is not observed, further jobs are blocked
   for the current session.
 - The preview closure is not yet verified in-game. This test build deliberately
