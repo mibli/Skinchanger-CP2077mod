@@ -15,6 +15,7 @@ local catalogue = {
   [grad] = { { id = gradNeon }, { id = gradSoviet } },
   [shigure] = { { id = shigureDefault }, { id = shigure2077 } },
 }
+catalogue["Items.Preset_Nue_Pimp"] = catalogue[default]
 SCPInventoryVariants = {
   GetVariants = function(id) return catalogue[id] or {} end,
   GetIconicVariants = function() return {} end,
@@ -132,7 +133,11 @@ runtime.tick(0.25)
 assert(body.meshAppearance.value == "neon2" and loads == 3)
 assert(not runtime.select(selected, "Items.SCP_Preset_Nue_Default__jackie").ok)
 assert(not runtime.select(selected, "Items.SCP_Preset_Omaha_Pimp__pimp1").ok)
-assert(not runtime.select({ baseId = gold, itemID = "gun" }, gold).ok)
+local legacy = { baseId = gold, itemID = "gun" }
+-- Accept an existing legacy look as the source, preserving the original ID.
+assert(runtime.select(legacy, neon).ok)
+assert(memory.gun.variant == neon)
+assert(not runtime.select(legacy, "Items.SCP_Preset_Omaha_Pimp__pimp1").ok)
 runtime.install_icon_hook()
 local tile = { itemData = { ID = "gun", IconPath = "vanilla" } }
 iconHook(tile)
@@ -140,6 +145,7 @@ assert(tile.itemData.IconPath == "gold_icon")
 local otherTile = { itemData = { ID = "other", IconPath = "vanilla" } }
 iconHook(otherTile)
 assert(otherTile.itemData.IconPath == "vanilla")
+assert(runtime.select(legacy, gold).ok and not state:HasPreferences())
 assert(runtime.select(selected, default).ok and not state:HasPreferences())
 -- Grad's compound weapon class and Shigure's different item/render class
 -- come directly from the in-game dumps. Match the shared family, not class.

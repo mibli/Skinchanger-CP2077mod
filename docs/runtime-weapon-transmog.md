@@ -3,7 +3,7 @@
 The picker never silently falls back to inventory replacement. A cosmetic
 catalogue variant is saved against the original full weapon ItemID, separate
 from scope preferences. The native picker still determines allowed variants.
-Crafted and legacy replacement records are not supported by this backend.
+Unrecognized crafted records are not supported by this backend; recognized legacy records can be repainted without migration.
 
 ## Dynamic appearance resolver
 
@@ -108,3 +108,14 @@ modded components or produce mismatched geometry; use a test save.
 Planner and automatic lifecycle mocked tests pass. The original two Grad
 resource replacements and manual restoration were verified in game; automatic
 switching, reload/uninstall and inventory-puppet rendering need verification.
+
+## Legacy source compatibility and diagnostics
+
+Existing recognized SCP/SCPI weapon records may now receive runtime finish
+preferences, using the original catalogue family for authorization. This does
+not migrate or replace old inventory records: legacy weapons still have their
+pre-existing uninstall dependency. Reset clears the runtime preference back
+to the source record. SCPI target records are recognized by the same native
+catalogue check. `weapon_transmog_debug()` prints the actual drawn item key,
+selected variant, exact matching meshes and declared appearance support, plus
+unmatched source/target mesh keys.

@@ -34,6 +34,7 @@ inventoryUI.scopeTransmog = scopeTransmog
 local weaponResolver = dofile("weapon_appearance_resolver.lua").new()
 local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver)
 inventoryUI.weaponTransmog = weaponTransmog
+mod.weapon_transmog_debug = function() return weaponTransmog.debug_drawn() end
 local weaponGeometry = dofile("weapon_geometry.lua").new(weaponResolver, weaponTransmog, utils)
 weaponTransmog.geometry = weaponGeometry
 mod.weapon_geometry_enable = function(value)

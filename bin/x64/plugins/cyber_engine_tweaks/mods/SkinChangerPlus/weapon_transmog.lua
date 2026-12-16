@@ -10,8 +10,16 @@ end
 
 local function variant_parts(record)
   if type(record) ~= "string" then return nil end
-  local base, look = record:match("^Items%.SCP_(Preset_[%w_]+)__([%w_]+)$")
+  local base, look = record:match("^Items%.SCPI?_(Preset_[%w_]+)__([%w_]+)$")
   if base then return "Items." .. base, look end
+end
+
+local function source_base(record)
+  if type(record) ~= "string" then return nil end
+  if record:match("^Items%.Preset_") then return record end
+  -- Existing legacy SCP/SCPI records can receive runtime visuals without
+  -- replacing them or claiming to migrate them into uninstall-safe items.
+  return variant_parts(record)
 end
 
 -- The native picker already resolves iconic/unbreakable record families.
@@ -201,7 +209,8 @@ return function(utils, weaponData, resolver)
   end
 
   function Runtime.select(weapon, target)
-    if type(weapon.baseId) == "string" and weapon.baseId:match("^Items%.Preset_") and target == weapon.baseId then
+    local catalogueBase = source_base(weapon.baseId)
+    if catalogueBase and target == weapon.baseId then
       if not Runtime.forget(weapon.itemID) then
         return { ok = false, message = "Weapon transmog storage unavailable." }
       end
@@ -211,10 +220,10 @@ return function(utils, weaponData, resolver)
     if not base then
       return { ok = false, message = "Unsupported weapon finish record." }
     end
-    if not weapon.baseId:match("^Items%.Preset_") then
-      return { ok = false, message = "Fit an original weapon first; legacy and crafted records are not supported yet." }
+    if not catalogueBase or not TweakDB:GetRecord(catalogueBase) or not TweakDB:GetRecord(weapon.baseId) then
+      return { ok = false, message = "Unrecognized original or legacy weapon record." }
     end
-    if not catalogue_contains(weapon.baseId, target) then
+    if not catalogue_contains(weapon.baseId, target) and not catalogue_contains(catalogueBase, target) then
       return { ok = false, message = "Weapon finish is not in this original weapon's catalogue." }
     end
     if not TweakDB:GetRecord(target) then
@@ -250,6 +259,40 @@ return function(utils, weaponData, resolver)
     local system = state()
     if not system then return false end
     system:Forget(weaponID)
+    return true
+  end
+
+  function Runtime.debug_drawn()
+    local player = Game.GetPlayer()
+    local weapon = player and player:GetWeaponRight()
+    if not weapon or not weapon:IsAttached() then print("[SkinChangerPlus] Draw the weapon first."); return false end
+    local id = weapon:GetItemID()
+    local variant = Runtime.current(id)
+    print("[SkinChangerPlus] Drawn record: " .. utils.base_id_from_item_id(id) .. " | key: " .. utils.item_instance_key(id) .. " | selected: " .. tostring(variant))
+    local map = resolver.get(variant)
+    if not map then print("[SkinChangerPlus] No resolved map for drawn instance."); return false end
+    local matched, visited = {}, {}
+    local exact, different, missing = 0, 0, 0
+    for _, component in ipairs(weapon:GetComponents()) do
+      local key = resolver.mesh_key(component)
+      if key and not visited[key] then
+        visited[key] = true
+        local desired = map[key]
+        local actual = name_string(component.meshAppearance)
+        if desired then
+          matched[key] = true; exact = exact + 1
+          if desired ~= actual then different = different + 1 end
+          local names = appearances(component.mesh.hash)
+          print("[SCP] " .. key .. " | current=" .. actual .. " target=" .. desired .. " supported=" .. tostring(names and names[desired]))
+        else
+          print("[SCP] source-only " .. key .. " | current=" .. actual)
+        end
+      end
+    end
+    for key, desired in pairs(map) do
+      if not matched[key] then missing = missing+1; print("[SCP] target-only " .. key .. " | target=" .. desired) end
+    end
+    print("[SkinChangerPlus] Exact: " .. exact .. " | wrong material: " .. different .. " | target-only: " .. missing)
     return true
   end
 

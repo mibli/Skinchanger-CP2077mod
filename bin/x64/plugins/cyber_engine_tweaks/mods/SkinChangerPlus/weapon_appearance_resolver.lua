@@ -225,7 +225,7 @@ function Resolver.new()
     local job = { variant = variant, elapsed = 0, marker = MARKER .. "_" .. self.nextJob }
     self.active = job
     local ok, err = pcall(function()
-      if not TweakDB:GetRecord(variant) then error("variant record missing") end
+      if not TweakDB:GetRecord(variant) then error("variant record missing: " .. variant) end
       job.probe = probe()
       local id = ItemID.FromTDBID(TweakDBID.new(variant))
       if not job.probe or not job.probe:Arm(id) then error("preview probe unavailable") end
