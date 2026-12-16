@@ -1,0 +1,311 @@
+local MOD_NAME = "Weapon Skin Changer"
+local mod = {
+  name = MOD_NAME,
+  ready = false,
+  version = "1.7.10",
+}
+
+print("[" .. MOD_NAME .. "] loading...")
+
+-- ============================================================
+-- Module wiring. Each file is dofile()'d exactly once, here.
+-- utils/localization/native_bridge are stateless-ish and just
+-- return a table; weapon_data/swap_engine/inventory_ui return a
+-- constructor function that takes their dependencies explicitly,
+-- so nothing is duplicated and the dependency graph is explicit:
+--
+--   utils            (no deps)
+--   localization      (no deps)
+--   native_bridge     (no deps)
+--   weapon_data       (utils)
+--   swap_engine       (utils, weapon_data)
+--   inventory_ui      (utils, weapon_data, swap_engine)
+--   uninstall         (utils, weapon_data, swap_engine, inventory_ui)
+-- ============================================================
+
+local utils = dofile("utils.lua")
+local localization = dofile("localization.lua")
+local nativeBridge = dofile("native_bridge.lua")
+local weaponData = dofile("weapon_data.lua")(utils)
+local swapEngine = dofile("swap_engine.lua")(utils, weaponData)
+local inventoryUI = dofile("inventory_ui.lua")(utils, weaponData, swapEngine)
+local uninstall = dofile("uninstall.lua")(utils, weaponData, swapEngine, inventoryUI)   -- 1.7.5 PREPARE TO UNINSTALL
+local slotLists = dofile("slot_lists.lua")
+local slotListsDone = false
+local cetCheckedIn = false
+local lookTagFallback = dofile("look_tag_fallback.lua")
+local axlNotice = dofile("axl_notice.lua")   -- 1.7.10-test6: one in-game notice when ArchiveXL is not running
+local diag = dofile("diag.lua")   -- 1.7.8.1-test2: GetMod("SkinChangerPlus").diag("label") prints what the game built for the gun in hand
+local onDemand = dofile("on_demand.lua")      -- 1.7.8-test3 looks on demand (mass-made weapon sets)
+local onDemandDone = false
+swapEngine.onGive = onDemand.remember
+-- 1.7.8-cwc-test1 PUBLIC SIGNAL (docs\PUBLIC-API.md): SCP tells other mods when it replaces a gun / part with a new item.
+-- CET mods: GetMod("SkinChangerPlus").api.on_weapon_replaced(fn); redscript mods: SkinChangerPlus.Api.SCPSwapEvents.
+local swapSignal = dofile("swap_signal.lua")
+swapEngine.signal = swapSignal
+mod.api = swapSignal.public_table()
+-- 1.7.10-test2 MEASURE build: 3D preview of Custom Weapon Colours presets + console probes M1-M4
+-- (docs\RESEARCH-1.7.10-preview-icons.md A; console lines: docs\1.7.10-test2-console-lines.txt)
+local colourPreview = dofile("colour_preview.lua")(utils, swapEngine, inventoryUI, swapSignal.cwc)
+inventoryUI.colourPreview = colourPreview
+mod.pp = colourPreview.console
+
+-- ============================================================
+-- Native bridge wiring: a swap command from the reds popup just
+-- calls into inventoryUI.swap_native(); any error is reported
+-- through the same status line the ImGui overlay uses.
+-- ============================================================
+
+local function on_native_command(action, weaponKey, baseId, targetVariantId, targetSeed, fifth)
+  -- UNDO SKIN / REDO SKIN in the picker
+  if action == "back" or action == "forward" then
+    inventoryUI.step_skin(action == "forward" and "redo" or "undo", weaponKey, baseId)
+    return
+  end
+
+  -- The scope is a part of the weapon, not a weapon, so it goes down its own path: nothing about
+  -- the gun changes, only the item sitting in its scope slot is replaced.
+  if action == "scope" then
+    inventoryUI.swap_scope_native(weaponKey, baseId, targetVariantId, fifth)
+    return
+  end
+
+  -- SCOPE / MUZZLE TIER 5 (target "up") and RESTORE SCOPE / RESTORE MUZZLE (target "down"), 1.6.0; fifth = the part
+  if action == "parts" then
+    inventoryUI.attachment_tier_native(weaponKey, baseId, targetVariantId, fifth)
+    return
+  end
+
+  -- 1.7.9-test7 COLOURS tab APPLY: paint the gun with a Custom Weapon Colours preset (cwc_paint.lua)
+  if action == "colourpreset" then
+    inventoryUI.apply_colour_preset(weaponKey, baseId, targetVariantId)
+    return
+  end
+
+  -- 1.7.10-test2 COLOURS tab PREVIEW (a temporary copy of the gun painted with the preset, colour_preview.lua) does not
+  -- ship in 1.7.10 (test13): the picker shows the old note instead and never sends this; a stale command is ignored.
+  if action == "previewcolour" then
+    print("[SkinChangerPlus] previewcolour ignored (COLOURS 3D preview is off in this version)")
+    return
+  end
+
+  -- PREVIEW in the scope picker: a temporary gun wearing the chosen scope look is made, shown, and
+  -- deleted when the preview closes. The real gun is not touched.
+  if action == "previewscope" then
+    inventoryUI.preview_scope_native(weaponKey, baseId, targetVariantId, fifth)
+    return
+  end
+
+  inventoryUI.swap_native(weaponKey, baseId, targetVariantId, targetSeed)
+end
+
+local function on_native_error(message)
+  inventoryUI.set_status("error", message)
+end
+
+-- 1.7.8-test1 PICKER SAFETY NET: the second trigger (PickerSafetyNet.reds). A few times a second, ask the reds
+-- side whether a picker close has been stuck for a second; it finishes the close itself if so.
+local pickerGuardElapsed = 0
+local function picker_guard_service()
+  local ok, service = pcall(function()
+    return Game.GetScriptableServiceContainer():GetService(CName.new("SCPPickerGuard"))
+  end)
+  if ok then
+    return service
+  end
+  return nil
+end
+
+local function picker_guard_tick(deltaTime)
+  pickerGuardElapsed = pickerGuardElapsed + (deltaTime or 0)
+  if pickerGuardElapsed < 0.25 then
+    return
+  end
+  pickerGuardElapsed = 0
+  local service = picker_guard_service()
+  if service then
+    pcall(function() service:Tick() end)
+  end
+end
+
+-- Hidden test switches for 1.7.8-test1 (CET console; docs\1.7.8-test1-console-lines.txt). Not saved: a game
+-- restart turns them off.
+--   GetMod("SkinChangerPlus").skip_reequip(true)      -- no re-equip after scope / attachment changes (is it needed?)
+--   GetMod("SkinChangerPlus").test_picker_lock(1)     -- next picker close loses its fade-out finish (net must rescue)
+--   GetMod("SkinChangerPlus").test_picker_lock(2)     -- next picker close loses its close request (net must rescue)
+function mod.skip_reequip(on)
+  swapEngine.skipReequip = (on == true)
+  print("[SkinChangerPlus] re-equip after scope / attachment changes: " .. (swapEngine.skipReequip and "OFF (test switch)" or "on"))
+end
+
+function mod.test_picker_lock(n)
+  local service = picker_guard_service()
+  if not service then
+    print("[SkinChangerPlus] test_picker_lock: picker guard not found")
+    return
+  end
+  pcall(function() service:SetTestLock(tonumber(n) or 0) end)
+  print("[SkinChangerPlus] test_picker_lock(" .. tostring(n) .. "): the NEXT picker close loses one step on purpose")
+end
+
+registerForEvent("onUpdate", function(deltaTime)
+  -- 1.7.8-test3: remembered on-demand looks made again before any save can load (tried until the reds service answers)
+  if mod.ready and not onDemandDone then
+    local okOd, doneOd = pcall(onDemand.startup)
+    onDemandDone = (not okOd) or doneOd == true
+    if not okOd then
+      print("[SkinChangerPlus] looks on demand: start-up step failed: " .. tostring(doneOd))
+    end
+  end
+  -- once, after EVERY CET mod's onInit (Unlocked Attachments sets its lists there - see slot_lists.lua)
+  if mod.ready and not slotListsDone then
+    slotListsDone = true
+    slotLists.mirror(utils)
+  end
+  -- 1.7.5-test4: tell the reds side this Lua half is running (the greyed-button note names CET when it is not);
+  -- tried every frame until the service answers, then never again
+  if not cetCheckedIn then
+    cetCheckedIn = nativeBridge.mark_cet_running()
+  end
+  picker_guard_tick(deltaTime)
+  local okAxl, axlErr = pcall(axlNotice.tick, deltaTime)
+  if not okAxl then
+    print("[SkinChangerPlus] ArchiveXL notice step failed: " .. tostring(axlErr))
+  end
+  nativeBridge.poll(deltaTime, on_native_command, on_native_error)
+  localization.tick(deltaTime)
+  inventoryUI.tick(deltaTime)
+  local okCp, cpErr = pcall(colourPreview.tick, deltaTime)
+  if not okCp then
+    print("[SkinChangerPlus] colour preview step failed: " .. tostring(cpErr))
+  end
+  local okUninstall, uninstallErr = pcall(uninstall.tick, deltaTime)
+  if not okUninstall then
+    print("[SkinChangerPlus] uninstall step failed: " .. tostring(uninstallErr))
+  end
+end)
+
+registerForEvent("onInit", function()
+  localization.reset_sync_state()
+  localization.sync()
+  nativeBridge.set_active(false)
+  -- 1.7.2: katana looks stay visible without ArchiveXL; 1.7.10-test6: and the player is told once, in game
+  local okFb, axlFine = pcall(lookTagFallback.apply)
+  if okFb and axlFine == false then
+    axlNotice.arm()
+  end
+  -- 1.7.9-test9: CWC's own model name for the COLOURS tab (cwc_paint.lua, SCPCwcBridge in ColourPresets.reds)
+  if swapSignal.register_cwc_overrides then pcall(swapSignal.register_cwc_overrides) end
+  mod.ready = true
+  inventoryUI.set_status("info", "Weapon Skin Changer ready.")
+end)
+
+mod.diag = function(label) diag.run(label) end
+
+-- 1.7.10-test6: show the "ArchiveXL isn't running" notice once, even with a working ArchiveXL (CET console test;
+-- docs.7.10-test6-console-lines.txt):  GetMod("SkinChangerPlus").test_axl_notice()
+mod.test_axl_notice = function() axlNotice.force() end
+
+-- 1.7.10-test7 TIER GUARD console lines (Nexus bug 1184944; docs/1.7.10-test7-tier-guard-tests.txt). The gun in V's hands:
+--   GetMod("SkinChangerPlus").tier_show()       its tier values and whether the guard knows it
+--   GetMod("SkinChangerPlus").tier_drop()       knocks its tier down 2 steps the way the game's stash fixer does (test only)
+--   GetMod("SkinChangerPlus").tier_guard()      checks all of V's guns now (the same check that runs after a load)
+--   GetMod("SkinChangerPlus").tier_nocount()    (test8, test only) upgrade count 0, tier kept - the state the game re-tiers on pick-up
+local function scp_tier_gun()
+  local player = Game.GetPlayer()
+  if not player then return nil end
+  local ok, item = pcall(function()
+    return Game.GetTransactionSystem():GetItemInSlot(player, TweakDBID.new("AttachmentSlots.WeaponRight"))
+  end)
+  if not ok or not item then
+    print("[SkinChangerPlus] tier: draw the gun first")
+    return nil
+  end
+  return item:GetItemID(), Game.GetTransactionSystem():GetItemData(player, item:GetItemID())
+end
+local function scp_tier_line(id, data)
+  local ss = Game.GetStatsSystem()
+  local sid = data:GetStatsObjectID()
+  local guard = Game.GetScriptableSystemsContainer():Get("SCPExtrasSystem")
+  return tostring(utils.base_id_from_item_id(id)) .. ": Quality " .. tostring(ss:GetStatValue(sid, "Quality"))
+    .. ", plus " .. tostring(ss:GetStatValue(sid, "IsItemPlus"))
+    .. ", upgrades " .. tostring(ss:GetStatValue(sid, "WasItemUpgraded"))
+    .. ", ScalingBlocked " .. tostring(ss:GetStatValue(sid, "ScalingBlocked"))
+    .. ", guarded " .. tostring(guard and guard:IsTierTracked(id))
+end
+mod.tier_show = function()
+  local id, data = scp_tier_gun()
+  if id and data then print("[SkinChangerPlus] tier " .. scp_tier_line(id, data)) end
+end
+mod.tier_drop = function()
+  local id, data = scp_tier_gun()
+  if not (id and data) then return end
+  local ss = Game.GetStatsSystem()
+  local mod2 = Game["gameRPGManager::CreateStatModifier;gamedataStatTypegameStatModifierTypeFloat"]("Quality", "Additive", -1.0)
+  ss:AddSavedModifier(data:GetStatsObjectID(), mod2)
+  print("[SkinChangerPlus] tier TEST DROP (Quality -1 = 2 tier steps) -> " .. scp_tier_line(id, data))
+end
+-- 1.7.10-test8 TEST ONLY: upgrade count to 0 while the tier stays as it is (Quality / plus pinned again) - an iconic in
+-- the state the game's pick-up fixer re-tiers. The next look applied must keep the tier.
+mod.tier_nocount = function()
+  local id, data = scp_tier_gun()
+  if not (id and data) then return end
+  local ss = Game.GetStatsSystem()
+  local sid = data:GetStatsObjectID()
+  local q = ss:GetStatValue(sid, "Quality")
+  local p = ss:GetStatValue(sid, "IsItemPlus")
+  local function pin(stat, value)
+    ss:RemoveAllModifiers(sid, stat, true)
+    ss:AddSavedModifier(sid, Game["gameRPGManager::CreateStatModifier;gamedataStatTypegameStatModifierTypeFloat"](stat, "Additive", value))
+    local now = ss:GetStatValue(sid, stat)
+    if math.abs(now - value) > 0.001 then
+      ss:AddSavedModifier(sid, Game["gameRPGManager::CreateStatModifier;gamedataStatTypegameStatModifierTypeFloat"](stat, "Additive", value - now))
+    end
+  end
+  pin("WasItemUpgraded", 0.0)
+  pin("Quality", q)
+  pin("IsItemPlus", p)
+  print("[SkinChangerPlus] tier TEST: upgrade count 0, tier kept -> " .. scp_tier_line(id, data))
+end
+mod.tier_guard = function()
+  local guard = Game.GetScriptableSystemsContainer():Get("SCPExtrasSystem")
+  if not guard then print("[SkinChangerPlus] tier guard: system not found") return end
+  print("[SkinChangerPlus] tier guard: " .. tostring(guard:GuardNow()) .. " gun(s) put back (details: r6/storages/shared/SkinChangerPlus.extras.txt)")
+end
+
+-- 1.7.10-test9 (Alfabarh, 9 Dec - PreemWeaponsmith copies our look records as <record>_PreemTech etc.). TEST ONLY:
+--   GetMod("SkinChangerPlus").copies_count()   how many other-mod copies of our look records the picker leaves out
+--   GetMod("SkinChangerPlus").copies_test()    makes two such copies the way Preem does (this session only), then counts again
+local function scp_copies_count(label)
+  local ok, n = pcall(function()
+    local cache = Game.GetScriptableServiceContainer():GetService("SCPVariantCache")
+    if label == "test" then cache:ForgetLooks() end
+    return cache:CopiesSkipped()
+  end)
+  if ok then
+    print("[SkinChangerPlus] copies left out of the picker: " .. tostring(n))
+  else
+    print("[SkinChangerPlus] copies: could not read (" .. tostring(n) .. ")")
+  end
+end
+mod.copies_count = function() scp_copies_count("count") end
+mod.copies_test = function()
+  local made = 0
+  local pairs_ = {
+    { "Items.SCP_Preset_Nue_Pimp__pimp2_PreemTech", "Items.SCP_Preset_Nue_Pimp__pimp2" },
+    { "Items.SCPI_Preset_Overture_Kerry__military1_PreemSmart", "Items.SCPI_Preset_Overture_Kerry__military1" },
+  }
+  for _, p in ipairs(pairs_) do
+    if TweakDB:GetRecord(p[1]) == nil and TweakDB:GetRecord(p[2]) ~= nil then
+      if TweakDB:CloneRecord(p[1], p[2]) then made = made + 1 end
+    end
+  end
+  print("[SkinChangerPlus] copies TEST: made " .. made .. " copy record(s) like PreemWeaponsmith's")
+  scp_copies_count("test")
+end
+
+-- 1.7.9-test12 PREPARE TO UNINSTALL from the CET console (no Mod Settings needed; typing it is the confirmation):
+--   GetMod("SkinChangerPlus").prepare_uninstall()
+mod.prepare_uninstall = function() uninstall.from_console() end
+
+return mod

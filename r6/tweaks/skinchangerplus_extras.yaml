@@ -1,0 +1,138 @@
+# Skin Changer Plus - gameplay extras (1.5.0): the six EXTRA mod slots.
+#
+# unlockedBy is not part of the slot record's schema (weapon_attachment_slots.tweak declares it by hand), so it
+# is set as its own flat in case $base does not carry it across.
+#
+# Each slot is a copy of a vanilla collectible mod slot (unlockedBy Common = open at every tier), and each
+# element is a copy of Items.ScopeElement (a plain blueprint element with no tier rule), pointed at the slot.
+# core/GameplayExtras.reds (SCPExtrasTweak) then adds the six elements to every ranged gun blueprint and the
+# six slots to every ranged weapon mod's placementSlots.
+#
+# A gun only SHOWS the extra slots its owner added with the picker's "MOD SLOTS +" button; every other gun has
+# them hidden (SCPExtrasSystem, same file). Proven in game 2 Oct 2026 (SCPTest): a slot element appended to a
+# blueprint's root reaches existing guns live, and a mod in it applies its stats.
+
+AttachmentSlots.SCP_ExtraMod1:
+  $base: AttachmentSlots.Power_AR_SMG_LMG_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraMod1
+
+AttachmentSlots.SCP_ExtraMod1.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraMod2:
+  $base: AttachmentSlots.Power_AR_SMG_LMG_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraMod2
+
+AttachmentSlots.SCP_ExtraMod2.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraMod3:
+  $base: AttachmentSlots.Power_AR_SMG_LMG_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraMod3
+
+AttachmentSlots.SCP_ExtraMod3.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraMod4:
+  $base: AttachmentSlots.Power_AR_SMG_LMG_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraMod4
+
+AttachmentSlots.SCP_ExtraMod4.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraMod5:
+  $base: AttachmentSlots.Power_AR_SMG_LMG_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraMod5
+
+AttachmentSlots.SCP_ExtraMod5.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraMod6:
+  $base: AttachmentSlots.Power_AR_SMG_LMG_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraMod6
+
+AttachmentSlots.SCP_ExtraMod6.unlockedBy: "Common"
+
+Items.SCP_ExtraMod1Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraMod1
+
+Items.SCP_ExtraMod2Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraMod2
+
+Items.SCP_ExtraMod3Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraMod3
+
+Items.SCP_ExtraMod4Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraMod4
+
+Items.SCP_ExtraMod5Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraMod5
+
+Items.SCP_ExtraMod6Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraMod6
+
+# 1.7.4 - the same six slots for MELEE weapons (SirLordSilver). Own records so the game names them like a melee mod
+# slot and only melee mods list them: copies of the vanilla collectible melee slot (unlockedBy Common), elements as
+# above. SCPExtrasTweak.ApplyMelee adds the elements to every melee blueprint (blades, blunts, knives/axes, the
+# collectible and iconic melee blueprints - not knuckles, not cyberware) and the slots to every melee mod.
+
+AttachmentSlots.SCP_ExtraModMelee1:
+  $base: AttachmentSlots.Blade_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraModMelee1
+
+AttachmentSlots.SCP_ExtraModMelee1.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraModMelee2:
+  $base: AttachmentSlots.Blade_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraModMelee2
+
+AttachmentSlots.SCP_ExtraModMelee2.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraModMelee3:
+  $base: AttachmentSlots.Blade_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraModMelee3
+
+AttachmentSlots.SCP_ExtraModMelee3.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraModMelee4:
+  $base: AttachmentSlots.Blade_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraModMelee4
+
+AttachmentSlots.SCP_ExtraModMelee4.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraModMelee5:
+  $base: AttachmentSlots.Blade_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraModMelee5
+
+AttachmentSlots.SCP_ExtraModMelee5.unlockedBy: "Common"
+
+AttachmentSlots.SCP_ExtraModMelee6:
+  $base: AttachmentSlots.Blade_WeaponMod1_Collectible
+  entitySlotName: SCP_ExtraModMelee6
+
+AttachmentSlots.SCP_ExtraModMelee6.unlockedBy: "Common"
+
+Items.SCP_ExtraModMelee1Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraModMelee1
+
+Items.SCP_ExtraModMelee2Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraModMelee2
+
+Items.SCP_ExtraModMelee3Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraModMelee3
+
+Items.SCP_ExtraModMelee4Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraModMelee4
+
+Items.SCP_ExtraModMelee5Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraModMelee5
+
+Items.SCP_ExtraModMelee6Element:
+  $base: Items.ScopeElement
+  slot: AttachmentSlots.SCP_ExtraModMelee6

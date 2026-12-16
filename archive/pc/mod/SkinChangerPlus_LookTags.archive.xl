@@ -1,0 +1,4 @@
+resource:
+  patch:
+    skinchangerplus\looktags\w_katana_appearances.app:
+      - base\weapons\melee\katana\w_katana_appearances.app
