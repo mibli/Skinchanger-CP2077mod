@@ -16,6 +16,8 @@ overrides:
   short_01:
     graphite:
       roughness: 0.75
-      # Optional: choose which zero-based material layers to edit.
-      # Default: [0]. Keep logo/reticle layers unchanged.
-      layers: [0]
+      # Main opaque plastic/metal layers plus matching translucent overlays.
+      # Excludes glass (7), inactive layers, dirt and other detail layers.
+      layers: [0, 1, 2, 3, 4, 5, 6, 12, 18]
+    matte_black:
+      layers: [0, 1, 2, 3, 4, 5, 6, 12, 18]
