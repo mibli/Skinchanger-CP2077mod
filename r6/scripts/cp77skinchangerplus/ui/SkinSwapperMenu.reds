@@ -1091,16 +1091,22 @@ class SCPInventoryPopup extends InMenuPopup {
     let image: ref<inkImage>;
     if slot < ArraySize(this.m_cellIcons) && StrLen(cell.pictureId) > 0 {
       image = this.m_cellIcons[slot];
-      if SCPIconResolver.ApplyCustomIcon(TDBID.Create(cell.pictureId), image) {
-        image.SetFitToContent(false);
-        image.SetSize(Vector2(this.GetButtonWidth() - 12.0, (this.GetButtonWidth() - 12.0) * this.GetIconAspect()));
-        image.SetScale(Vector2(1.0, 1.0));
+      if !this.m_scopeMode && this.ApplyNativeGameIcon(cell.pictureId, image) {
+        image.SetFitToContent(true);
+        image.SetScale(Vector2(0.9, 0.9));
         picture = true;
       } else {
-        if this.ApplyGameIcon(cell.pictureId, image) {
-          image.SetFitToContent(true);
-          image.SetScale(Vector2(0.9, 0.9));
+        if SCPIconResolver.ApplyCustomIcon(TDBID.Create(cell.pictureId), image) {
+          image.SetFitToContent(false);
+          image.SetSize(Vector2(this.GetButtonWidth() - 12.0, (this.GetButtonWidth() - 12.0) * this.GetIconAspect()));
+          image.SetScale(Vector2(1.0, 1.0));
           picture = true;
+        } else {
+          if this.ApplyGameIcon(cell.pictureId, image) {
+            image.SetFitToContent(true);
+            image.SetScale(Vector2(0.9, 0.9));
+            picture = true;
+          }
         }
       }
       image.SetVisible(picture);
@@ -1421,18 +1427,24 @@ class SCPInventoryPopup extends InMenuPopup {
         // silhouette, which is identical for every skin and told the player nothing.
         if slot < ArraySize(this.m_cellIcons) {
           let variantTDBID = TDBID.Create(this.m_allVariants[variantIndex].id);
-          let iconLoaded = SCPIconResolver.ApplyCustomIcon(variantTDBID, this.m_cellIcons[slot]);
+          let iconLoaded = this.CanUseGameIcon(variantIndex) && this.ApplyNativeGameIcon(this.m_allVariants[variantIndex].id, this.m_cellIcons[slot]);
           if iconLoaded {
-            this.m_cellIcons[slot].SetFitToContent(false);
-            this.m_cellIcons[slot].SetSize(Vector2(this.GetButtonWidth() - 12.0, (this.GetButtonWidth() - 12.0) * this.GetIconAspect()));
-            this.m_cellIcons[slot].SetScale(Vector2(1.0, 1.0));
+            this.m_cellIcons[slot].SetFitToContent(true);
+            this.m_cellIcons[slot].SetScale(Vector2(0.9, 0.9));
           } else {
-            if this.CanUseGameIcon(variantIndex) && this.ApplyGameIcon(this.m_allVariants[variantIndex].id, this.m_cellIcons[slot]) {
-              // the game's icons differ in size per gun (280x160 pistols, 320x78..124 rifles): drawn at their own
-              // size, a little smaller so the tallest stays clear of the cell's edges - never stretched
-              this.m_cellIcons[slot].SetFitToContent(true);
-              this.m_cellIcons[slot].SetScale(Vector2(0.9, 0.9));
-              iconLoaded = true;
+            iconLoaded = SCPIconResolver.ApplyCustomIcon(variantTDBID, this.m_cellIcons[slot]);
+            if iconLoaded {
+              this.m_cellIcons[slot].SetFitToContent(false);
+              this.m_cellIcons[slot].SetSize(Vector2(this.GetButtonWidth() - 12.0, (this.GetButtonWidth() - 12.0) * this.GetIconAspect()));
+              this.m_cellIcons[slot].SetScale(Vector2(1.0, 1.0));
+            } else {
+              if this.CanUseGameIcon(variantIndex) && this.ApplyGameIcon(this.m_allVariants[variantIndex].id, this.m_cellIcons[slot]) {
+                // the game's icons differ in size per gun (280x160 pistols, 320x78..124 rifles): drawn at their own
+                // size, a little smaller so the tallest stays clear of the cell's edges - never stretched
+                this.m_cellIcons[slot].SetFitToContent(true);
+                this.m_cellIcons[slot].SetScale(Vector2(0.9, 0.9));
+                iconLoaded = true;
+              }
             }
           }
           this.m_cellIcons[slot].SetVisible(iconLoaded);
@@ -3136,6 +3148,57 @@ class SCPInventoryPopup extends InMenuPopup {
       return false;
     }
     return this.m_upgradesOnly || !StrContains(this.m_allVariants[variantIndex].label, "(random)");
+  }
+
+  // A look's pinned inventory icon already chooses a native picture where one exists.
+  // Never prefer a generic weapon silhouette over a look-specific render of ours.
+  private func ApplyNativeGameIcon(variantId: String, image: ref<inkImage>) -> Bool {
+    let id: TweakDBID = TDBID.Create(variantId);
+    let rec: wref<Item_Record> = TweakDBInterface.GetItemRecord(id);
+    if !IsDefined(rec) || !IsDefined(image) {
+      return false;
+    }
+    let iconName: String = TweakDBInterface.GetString(id + t".scpInvIcon", "");
+    if StrLen(iconName) == 0 {
+      iconName = TweakDBInterface.GetString(id + t".iconPath", "");
+    }
+    // Real original items may use the native computed icon name instead of a flat.
+    if StrLen(iconName) == 0 && !StrBeginsWith(variantId, "Items.SCP") {
+      iconName = UIInventoryItemsManager.ResolveItemIconName(id, rec, GetPlayer(GetGameInstance()));
+    }
+    if StrLen(iconName) == 0 {
+      return false;
+    }
+    let icon: wref<UIIcon_Record> = TweakDBInterface.GetUIIconRecord(TDBID.Create(iconName));
+    if !IsDefined(icon) && !StrBeginsWith(iconName, "UIIcon.") {
+      icon = TweakDBInterface.GetUIIconRecord(TDBID.Create("UIIcon." + iconName));
+    }
+    if !IsDefined(icon) || !ResRef.IsValid(icon.AtlasResourcePath()) || Equals(icon.AtlasPartName(), n"") {
+      return false;
+    }
+    // Resource identity, not a weapon/appearance mapping. Keep our higher-resolution
+    // picker renders for pictures outside the base game's known item atlases.
+    let hash: Uint64 = ResRef.GetHash(icon.AtlasResourcePath());
+    if !(hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons0.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons1.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons2.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons3.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons4.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons5.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons6.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons7.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons8.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons9.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons10.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons11.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons12.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons13.inkatlas") ||
+          hash == ResRef.GetHash(r"base\\gameplay\\gui\\common\\icons\\items\\item_icons14.inkatlas")) {
+      return false;
+    }
+    image.SetAtlasResource(icon.AtlasResourcePath());
+    image.SetTexturePart(icon.AtlasPartName());
+    return true;
   }
 
   private func ApplyGameIcon(variantId: String, image: ref<inkImage>) -> Bool {
