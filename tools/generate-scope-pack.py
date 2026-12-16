@@ -158,18 +158,37 @@ class Assets:
         return doc
 
 
+MATERIAL_FIELDS = ("color", "roughness", "metalness")
+
+
+def validate_material(spec):
+    require(isinstance(spec, dict) and set(spec) == set(MATERIAL_FIELDS), "Material requires color, roughness, metalness")
+    require(isinstance(spec["color"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", spec["color"]), "Color must be #RRGGBB")
+    for prop in ("roughness", "metalness"):
+        require(type(spec[prop]) in (int, float) and 0 <= spec[prop] <= 1, f"{prop} must be 0..1")
+    return spec
+
+
 def load_config(path, model_override=None):
     try:
         import yaml
     except ImportError as exc:
         raise ValueError("Install PyYAML for the optional scope generator (python3 -m pip install PyYAML or your distro package)") from exc
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    require(isinstance(data, dict) and set(data) <= {"models", "presets", "overrides"}, "Expected models, presets, overrides")
+    require(isinstance(data, dict) and set(data) <= {"models", "materials", "presets", "scope_layers", "overrides"},
+            "Expected models, materials, presets, scope_layers, overrides")
     models = model_override if model_override is not None else data.get("models", ["short_01"])
     models = MODELS if models == "all" else models
     require(isinstance(models, list) and models and len(set(models)) == len(models) and all(m in MODELS for m in models), "Unknown or duplicate scope model")
     presets = data.get("presets", {})
     require(isinstance(presets, dict) and presets, "At least one preset is required")
+    materials = data.get("materials", {})
+    require(isinstance(materials, dict), "materials must be a mapping")
+    for name, material in materials.items():
+        require(isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,30}", name), f"Invalid material name: {name}")
+        validate_material(material)
+    scope_layers = data.get("scope_layers", {})
+    require(isinstance(scope_layers, dict) and set(scope_layers) <= set(MODELS), "Invalid scope_layers")
     overrides = data.get("overrides", {})
     require(isinstance(overrides, dict) and set(overrides) <= set(MODELS), "Invalid model overrides")
     for model, entries in overrides.items():
@@ -183,14 +202,27 @@ def load_config(path, model_override=None):
             require(isinstance(cfg, dict), f"Invalid preset {name}")
             extra = overrides.get(model, {}).get(name, {})
             require("label" not in extra, "Labels must be shared across models")
-            spec = {"label": name.replace("_", " ").title(), "layers": "auto", **cfg, **extra}
-            require(set(spec) == {"label", "layers", "color", "roughness", "metalness"}, f"Invalid settings in {model}/{name}")
+            spec = {"label": name.replace("_", " ").title(), "layers": scope_layers.get(model, "auto"), **cfg, **extra}
+            # Backward compatible: legacy inline material values still work, and
+            # inline overrides can refine a referenced material's parameters.
+            material_name = spec.pop("material", None)
+            if material_name is not None:
+                require(isinstance(material_name, str) and material_name in materials, f"Unknown material: {material_name}")
+                spec = {**materials[material_name], **spec}
+            assignments = {}
+            for part in (cfg.get("layer_materials", {}), extra.get("layer_materials", {})):
+                require(isinstance(part, dict), "layer_materials must map layer indexes to material names")
+                assignments.update(part)
+            spec.pop("layer_materials", None)
+            require(set(spec) == {"label", "layers", *MATERIAL_FIELDS}, f"Invalid settings in {model}/{name}")
             require(isinstance(spec["label"], str) and re.fullmatch(r"[A-Za-z0-9 _-]{1,60}", spec["label"]), "Invalid label")
-            require(isinstance(spec["color"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", spec["color"]), "Color must be #RRGGBB")
-            for prop in ("roughness", "metalness"):
-                require(type(spec[prop]) in (int, float) and 0 <= spec[prop] <= 1, f"{prop} must be 0..1")
+            validate_material({prop: spec[prop] for prop in MATERIAL_FIELDS})
+            for index, material in assignments.items():
+                require(type(index) is int and index >= 0 and isinstance(material, str) and material in materials,
+                        f"Invalid layer material assignment: {index}={material}")
             layers = spec["layers"]
-            require(layers == "auto" or (isinstance(layers, list) and layers and all(type(i) is int and i >= 0 for i in layers) and len(set(layers)) == len(layers)), "layers must be auto or unique nonnegative indexes")
+            require(layers == "auto" or (isinstance(layers, list) and (layers or assignments) and all(type(i) is int and i >= 0 for i in layers) and len(set(layers)) == len(layers)), "layers must be auto or unique nonnegative indexes")
+            spec["layer_materials"] = {index: dict(materials[material]) for index, material in assignments.items()}
             resolved[model][PREFIX + name] = spec
     return resolved
 
@@ -276,6 +308,8 @@ def recolor_setup(assets, source, original_path, stem, spec, tag):
     require("layers" in chunk, f"Missing layers: {original_path}")
     layers = chunk["layers"]
     selected = suggest_layers(layers) if spec["layers"] == "auto" else spec["layers"]
+    layer_materials = spec.get("layer_materials", {})
+    selected = sorted(set(selected) | set(layer_materials))
     require(selected, f"No safe automatic plastic/metal layers in {original_path}; inspect and choose layers explicitly")
     require(max(selected) < len(layers), f"Layer index outside {original_path} ({len(layers)} layers)")
     print(f"  {original_path.name}: layers {selected}", flush=True)
@@ -294,10 +328,11 @@ def recolor_setup(assets, source, original_path, stem, spec, tag):
         selection = existing_selection(template, layer)
         # Reuse clones only for layers that use the same material AND selections.
         # Untouched layers continue to reference their vanilla template.
-        key = (path, selection)
+        finish = layer_materials.get(i, spec)
+        key = (path, selection, *(finish[prop] for prop in MATERIAL_FIELDS))
         if key not in templates:
             new_path = stem / f"template_{len(templates)}.mltemplate"
-            outputs.append(write_doc(source, new_path, template, tint_template(template, spec, selection)))
+            outputs.append(write_doc(source, new_path, template, tint_template(template, finish, selection)))
             templates[key] = new_path
         layer["material"] = ref(templates[key])
         for field, name in zip(TINT_FIELDS, selection):
@@ -494,6 +529,32 @@ def tweak_records(original, specs):
     return "\n".join(result)
 
 
+def compile_sources(cli, sources, source, staging):
+    # WolvenKit accepts an array of input files. Group by output directory so
+    # every CR2W preserves its depot path without one .NET startup per file.
+    groups = {}
+    for f in sources:
+        dst = staging / f.relative_to(source).with_suffix("")
+        groups.setdefault(dst.parent, []).append((f, dst))
+    def valid(path):
+        if not path.is_file():
+            return False
+        with path.open("rb") as fp:
+            return fp.read(4) == b"CR2W"
+    for folder, pairs in groups.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            run(cli, "convert", "deserialize", *(f for f, _ in pairs), "-o", folder)
+        except subprocess.CalledProcessError:
+            if len(pairs) == 1:
+                raise
+            print(f"Batch conversion failed for {folder}; retrying missing files individually", flush=True)
+        for f, dst in pairs:
+            if not valid(dst) and len(pairs) > 1:
+                run(cli, "convert", "deserialize", f, "-o", folder)
+            require(valid(dst), f"Missing compiled resource: {dst}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", type=Path, required=True)
@@ -569,11 +630,7 @@ def main():
         if args.generate_only:
             print(f"Generated JSON and install config: {work}")
             return
-        for f in sources:
-            dst = staging / f.relative_to(source).with_suffix("")
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            run(args.cli, "convert", "deserialize", f, "-o", dst.parent)
-            require(dst.is_file() and dst.read_bytes()[:4] == b"CR2W", f"Missing compiled resource: {dst}")
+        compile_sources(args.cli, sources, source, staging)
         run(args.cli, "pack", staging, "-o", mod)
         arc = mod / "SCP_CustomScopes.archive"
         require(arc.is_file() and arc.read_bytes()[:4] == b"RDAR", "Missing packed archive")
