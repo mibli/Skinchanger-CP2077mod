@@ -205,3 +205,76 @@ public class SCPWeaponAssemblyProbe extends ScriptableService {
 
   public func Lines() -> array<String> { return this.m_lines; }
 }
+
+
+// Read-only lifecycle tracer: do not filter on item record, since it may be
+// assigned only after the early callbacks. Correlate with a weak entity handle.
+public class SCPWeaponLifecycleProbe extends ScriptableService {
+  private let m_handlers: array<ref<CallbackSystemHandler>>;
+  private let m_entities: array<wref<WeaponObject>>;
+  private let m_phases: array<CName>;
+  private let m_records: array<TweakDBID>;
+  private let m_counts: array<Int32>;
+
+  private func Register(eventName: CName, callbackName: CName) -> Bool {
+    let handler = GameInstance.GetCallbackSystem().RegisterCallback(eventName, this, callbackName);
+    if !IsDefined(handler) || !handler.IsRegistered() { return false; };
+    ArrayPush(this.m_handlers, handler);
+    return true;
+  }
+
+  public func Arm() -> Bool {
+    this.Disarm();
+    ArrayClear(this.m_entities);
+    ArrayClear(this.m_phases);
+    ArrayClear(this.m_records);
+    ArrayClear(this.m_counts);
+    if !this.Register(n"Entity/Assemble", n"OnAssemble") ||
+       !this.Register(n"Entity/Initialize", n"OnInitializeEntity") ||
+       !this.Register(n"Entity/Attach", n"OnAttachEntity") ||
+       !this.Register(n"Entity/AfterAttach", n"OnAfterAttachEntity") ||
+       !this.Register(n"Entity/Reassemble", n"OnReassemble") {
+      this.Disarm();
+      return false;
+    };
+    return true;
+  }
+
+  public func Disarm() -> Void {
+    let handler: ref<CallbackSystemHandler>;
+    for handler in this.m_handlers {
+      if IsDefined(handler) { handler.Unregister(); };
+    };
+    ArrayClear(this.m_handlers);
+  }
+
+  private func Capture(evt: ref<EntityLifecycleEvent>, phase: CName) -> Void {
+    if ArraySize(this.m_phases) >= 64 { return; };
+    let weapon = evt.GetEntity() as WeaponObject;
+    if !IsDefined(weapon) { return; };
+    ArrayPush(this.m_entities, weapon);
+    ArrayPush(this.m_phases, phase);
+    ArrayPush(this.m_records, ItemID.GetTDBID(weapon.GetItemID()));
+    ArrayPush(this.m_counts, ArraySize(weapon.GetComponents()));
+  }
+
+  protected cb func OnAssemble(evt: ref<EntityLifecycleEvent>) -> Void { this.Capture(evt, n"Assemble"); }
+  protected cb func OnInitializeEntity(evt: ref<EntityLifecycleEvent>) -> Void { this.Capture(evt, n"Initialize"); }
+  protected cb func OnAttachEntity(evt: ref<EntityLifecycleEvent>) -> Void { this.Capture(evt, n"Attach"); }
+  protected cb func OnAfterAttachEntity(evt: ref<EntityLifecycleEvent>) -> Void { this.Capture(evt, n"AfterAttach"); }
+  protected cb func OnReassemble(evt: ref<EntityLifecycleEvent>) -> Void { this.Capture(evt, n"Reassemble"); }
+
+  public func Lines() -> array<String> {
+    let result: array<String>;
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_phases) {
+      let line = NameToString(this.m_phases[i]) + " | record then: " + TDBID.ToStringDEBUG(this.m_records[i]) + " | components: " + IntToString(this.m_counts[i]);
+      if IsDefined(this.m_entities[i]) {
+        line = line + " | record now: " + TDBID.ToStringDEBUG(ItemID.GetTDBID(this.m_entities[i].GetItemID()));
+      };
+      ArrayPush(result, line);
+      i += 1;
+    };
+    return result;
+  }
+}
