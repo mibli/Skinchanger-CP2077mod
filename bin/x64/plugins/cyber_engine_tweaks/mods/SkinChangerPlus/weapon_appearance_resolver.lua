@@ -53,7 +53,9 @@ local function geometry_snapshot(entity)
   local entries, conflicts = {}, {}
   for _, component in ipairs(entity:GetComponents()) do
     local key = mesh_key(component)
-    if key and name_string(component:GetClassName()) == "entSkinnedMeshComponent" then
+    local okBinding, binding = pcall(function() return name_string(component.skinning and component.skinning.bindName) end)
+    local attachedSlot = okBinding and (binding == "Scope" or binding == "PowerModule" or binding == "Muzzle")
+    if key and not attachedSlot and name_string(component:GetClassName()) == "entSkinnedMeshComponent" then
       local name, hashKey = key:match("^(.-)\t(.+)$")
       local look = name_string(component.meshAppearance)
       if look ~= "" and look ~= "None" then

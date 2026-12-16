@@ -12,3 +12,54 @@ local ambiguous=map({entry(prefix.."othera","7"),entry(prefix.."otherb","8")})
 assert(#G.plan(map({entry(prefix.."muzzle_brake78","3")}),ambiguous)==0)
 assert(#G.plan(map({entry("misc","3")}),map({entry("other","5")}))==0)
 print("Geometry planning tests passed")
+
+-- Automatic application is opt-in and waits for stable assemblies. Changes
+-- are isolated by full entity/item identity, restored on another finish or
+-- disable, and reapplied after a native assembly rebuild.
+local maps={special=t,original=s}
+local function weapon(id)
+  local w={id=id,components={}}
+  for _,e in pairs(s) do
+    local c={name=e.name,hash=e.hashKey,look=e.look}
+    function c:ChangeResource(h) self.hash=h;return true end
+    function c:ChangeAppearance(l) self.look=l;return true end
+    w.components[#w.components+1]=c
+  end
+  function w:IsAttached() return true end
+  function w:GetEntityID() return {hash=self.id} end
+  function w:GetItemID() return self.id end
+  function w:GetComponents() return self.components end
+  return w
+end
+local live=weapon("live")
+local preview=weapon("preview")
+local resolver={
+  geometry=function(v) return maps[v] end,
+  mesh_key=function(c) return c.name.."\t"..c.hash end,
+  geometry_snapshot=function(w)
+    local out={}
+    for _,c in ipairs(w.components) do out[c.name]={name=c.name,hash=c.hash,hashKey=c.hash,look=c.look} end
+    return out
+  end
+}
+Game={GetPlayer=function() return {GetWeaponRight=function() return live end} end}
+CName={new=function(v) return v end}
+local g=G.new(resolver,{current=function()return "special"end},{item_instance_key=function(x)return x end})
+local function hash(w, name)
+  for _,c in ipairs(w.components) do if c.name==prefix..name then return c.hash end end
+end
+local function twice(w,v) g.reconcile(w,v);g.reconcile(w,v) end
+twice(live,"special");assert(hash(live,"muzzle_brake78")=="3")
+assert(g.enable(true))
+g.reconcile(live,"special");assert(hash(live,"muzzle_brake78")=="3")
+g.reconcile(live,"special");assert(hash(live,"muzzle_brake78")=="5")
+twice(preview,"special");assert(hash(preview,"muzzle_brake78")=="5")
+g.reconcile(live,"original");assert(hash(live,"muzzle_brake78")=="3" and hash(preview,"muzzle_brake78")=="5")
+twice(live,"special");assert(hash(live,"muzzle_brake78")=="5")
+-- Native rebuild returns the original components on the same identity.
+live=weapon("live")
+twice(live,"special");assert(hash(live,"muzzle_brake78")=="5")
+assert(g.enable(false)==false)
+g.reconcile(live,"special");g.reconcile(preview,"special")
+assert(hash(live,"muzzle_brake78")=="3" and hash(preview,"muzzle_brake78")=="3")
+print("Geometry reconciliation tests passed")

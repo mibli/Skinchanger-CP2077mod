@@ -123,6 +123,7 @@ return function(utils, weaponData, resolver)
   end
 
   local function apply(entity, data, variant)
+    if Runtime.geometry then Runtime.geometry.reconcile(entity, variant) end
     if not variant or variant == "" then return end
     local count, pending = inspect_assembly(entity, data, variant, true)
     if count == 0 and not pending then
@@ -151,7 +152,7 @@ return function(utils, weaponData, resolver)
     local player = Game.GetPlayer()
     if not player then return end
     local system = state()
-    if not system or not system:HasPreferences() then return end
+    if not system or (not system:HasPreferences() and not (Runtime.geometry and Runtime.geometry.hasWork())) then return end
     local ts = Game.GetTransactionSystem()
     local slot = TweakDBID.new("AttachmentSlots.WeaponRight")
     local weapon = player:GetWeaponRight()
@@ -227,7 +228,7 @@ return function(utils, weaponData, resolver)
     end
     local assembly = selected_assembly(player, ts, weapon.itemID)
     local deferred = not assembly or not resolver.get(target)
-    if assembly and not deferred then
+    if assembly and not deferred and not (Runtime.geometry and Runtime.geometry.isEnabled()) then
       local compatible, pending = inspect_assembly(assembly, data, target, false)
       if compatible == 0 and not pending then
         return { ok = false, message = "No assembled weapon mesh supports " .. look .. " yet." }

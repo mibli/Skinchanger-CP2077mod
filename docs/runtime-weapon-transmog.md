@@ -82,3 +82,29 @@ drawing another weapon or selecting another skin. It may show geometry in an
 incorrect binding or omit extra decals. The native resource-change API is
 proven on a single Grad muzzle mesh; the automated planner is not yet verified
 in game.
+
+## Automatic geometry opt-in
+
+`GetMod("SkinChangerPlus").weapon_geometry_enable(true)` enables the native
+preview resolver and automatic geometry reconciliation for this game session.
+The normal appearance-only path remains the default. Changes are tracked by
+full item key and entity ID (no retained component handles). The reconciler
+waits for two stable component snapshots, restores previous resource changes
+before applying a new finish, and re-applies after a native assembly rebuild.
+It supports the held weapon and the existing exact-item inventory-puppet
+matching path. No new preview mapping is introduced.
+
+`GetMod("SkinChangerPlus").weapon_geometry_enable(false)` disables automatic
+geometry and restores tracked assemblies as they become available. Explicit
+`weapon_geometry_restore()` also disables automatic geometry. Restore may
+require re-equipping if the native entity is no longer available.
+Known scope/muzzle attachment mesh names and binding names are excluded.
+Integrated cosmetic silencers do not change functional attachment slots,
+ballistics or audio; an attached actual silencer can visibly overlap. This
+is intentionally not a gameplay change. Additional target-only components
+remain unsupported. Generic name/role matching is heuristic and may skip
+modded components or produce mismatched geometry; use a test save.
+
+Planner and automatic lifecycle mocked tests pass. The original two Grad
+resource replacements and manual restoration were verified in game; automatic
+switching, reload/uninstall and inventory-puppet rendering need verification.

@@ -1,4 +1,4 @@
--- Explicit, experimental runtime geometry test. Never called by the picker.
+-- Experimental geometry planner and opt-in per-assembly reconciliation.
 -- No item records, inventory data, or global resources are modified.
 local Geometry = {}
 local function prefix(name)
@@ -59,21 +59,26 @@ function Geometry.plan(source, target)
   return pairs_, a, b
 end
 
-local function log(s) print("[SkinChangerPlus] Geometry test: "..s) end
+local function log(s) print("[SkinChangerPlus] Geometry: "..s) end
 function Geometry.new(resolver, runtime, utils)
-  local changes, identity = {}, nil
+  -- Session-only, scalar descriptions; never retain an entity or component.
+  local states, count, enabled, sequence = {}, 0, false, 0
+  local LIMIT = 64
+  local function identity(w)
+    if not w or not w:IsAttached() then return nil end
+    local item = utils.item_instance_key(w:GetItemID())
+    local entity = tostring(w:GetEntityID().hash):gsub("[Uu][Ll][Ll]$", "")
+    if item == "" or entity == "0" then return nil end
+    return entity..":"..item
+  end
   local function current()
     local player = Game.GetPlayer()
-    local w = player and player:GetWeaponRight()
-    if not w or not w:IsAttached() then return nil end
-    return w, tostring(w:GetEntityID().hash) .. ":" .. utils.item_instance_key(w:GetItemID())
+    return player and player:GetWeaponRight()
   end
   local function find(w,name,hash)
     local result
     for _, c in ipairs(w:GetComponents()) do
       if resolver.mesh_key(c) == name.."\t"..hash then
-        -- A live entity can contain duplicate meshes. Do not select one
-        -- arbitrarily; all geometry edits require an unambiguous component.
         if result then return nil end
         result=c
       end
@@ -83,50 +88,134 @@ function Geometry.new(resolver, runtime, utils)
   local function change(c,entry)
     return c:ChangeResource(entry.hash,true) and c:ChangeAppearance(CName.new(entry.look),true)
   end
-  local self={}
-  function self.restore()
-    local w,id=current()
-    if not w or id~=identity then changes={}; identity=nil; log("original assembly no longer drawn; re-equip to restore"); return false end
+  local function drop(id) if states[id] then states[id]=nil; count=count-1 end end
+  local function get(id)
+    sequence=sequence+1
+    local state=states[id]
+    if not state then
+      if count>=LIMIT then
+        local oldest, age
+        for key, entry in pairs(states) do
+          if #entry.changes==0 and (not age or entry.used<age) then oldest,age=key,entry.used end
+        end
+        if oldest then drop(oldest) end
+      end
+      if count>=LIMIT then return nil end
+      state={changes={}}
+      states[id]=state; count=count+1
+    end
+    state.used=sequence
+    return state
+  end
+  local function restore(w,state)
     local remaining={}
-    for _, pair in ipairs(changes) do
+    for _, pair in ipairs(state.changes) do
       local c=find(w,pair.source.name,pair.target.hashKey)
       local ok,result=false,false
-      if c then ok,result=pcall(change,c,pair.source) end
-      if not ok or not result then remaining[#remaining+1]=pair; log("restore incomplete: "..pair.source.name) end
+      if c then ok,result=pcall(change,c,pair.source)
+      elseif find(w,pair.source.name,pair.source.hashKey) then ok,result=true,true end
+      if not ok or not result then
+        remaining[#remaining+1]=pair
+        if not pair.reported then log("restore pending: "..pair.source.name); pair.reported=true end
+      end
     end
-    changes=remaining
-    if #changes==0 then identity=nil end
-    return #changes==0
+    state.changes=remaining
+    return #remaining==0
   end
-  function self.test(apply)
-    local w,id=current()
-    if not w then log("draw the intended weapon"); return false end
-    if #changes>0 then log("restore previous test first"); return false end
-    local variant=runtime.current(w:GetItemID())
-    local target=resolver.geometry(variant)
-    if not target then log("select and resolve the target finish first"); return false end
-    local source=resolver.geometry_snapshot(w)
-    local plan,unusedSource,unusedTarget=Geometry.plan(source,target)
-    for _, pair in ipairs(plan) do log(pair.source.name.." -> "..pair.target.name) end
-    for name in pairs(unusedSource) do log("unmatched source: "..name) end
-    for name in pairs(unusedTarget) do log("unmatched target: "..name) end
-    if not apply then log("dry run; "..#plan.." candidate replacements"); return #plan end
-    identity=id
+  local function execute(w,state,plan)
+    local n=0
     for _, pair in ipairs(plan) do
       local c=find(w,pair.source.name,pair.source.hashKey)
       if c then
         local ok,result=pcall(change,c,pair.target)
         if ok and result then
-          changes[#changes+1]=pair
-          log("changed "..pair.source.name)
+          state.changes[#state.changes+1]=pair
+          n=n+1
+          log("changed "..pair.source.name.." -> "..pair.target.name)
         else
           local restored,success=pcall(change,c,pair.source)
-          if not restored or not success then log("rollback incomplete; re-equip the weapon"); changes[#changes+1]=pair end
+          if not restored or not success then log("rollback incomplete; re-equip the weapon"); state.changes[#state.changes+1]=pair end
           log("resource or appearance refused: "..pair.source.name)
         end
       else log("skipped ambiguous or missing source: "..pair.source.name) end
     end
-    return #changes
+    return n
+  end
+  local function signature(source)
+    local names={}
+    for name,value in pairs(source) do names[#names+1]=name.."\t"..value.hashKey end
+    table.sort(names)
+    return table.concat(names,"\n")
+  end
+  local self={}
+  function self.enable(value) enabled=value==true; return enabled end
+  function self.hasWork() return enabled or count>0 end
+  function self.isEnabled() return enabled end
+  function self.restore()
+    -- Explicit restore also opts out so the poller cannot reapply the test.
+    enabled=false
+    local w=current()
+    local id=identity(w)
+    if not id then return false end
+    local state=states[id]
+    if not state then return true end
+    if restore(w,state) then drop(id); return true end
+    return false
+  end
+  function self.reconcile(w,variant)
+    local id=identity(w)
+    if not id then return end
+    local state=states[id]
+    local target=enabled and variant and variant~="" and resolver.geometry(variant) or nil
+    if state and state.manual and not enabled then return end
+    if not target then
+      if state and restore(w,state) then drop(id) end
+      return
+    end
+    state=get(id)
+    if not state then return end
+    if state.variant~=variant or state.manual then
+      if not restore(w,state) then return end
+      state.variant, state.manual, state.signature, state.previous, state.done = variant,false,nil,nil,false
+    end
+    local source=resolver.geometry_snapshot(w)
+    local sig=signature(source)
+    if sig=="" then return end
+    -- Wait for two matching assemblies; native weapon parts arrive in stages.
+    if state.previous~=sig then state.previous=sig; return end
+    if state.done and state.signature==sig then return end
+    -- An assembly can be rebuilt in-place. If its known changed slots are
+    -- already back to original, restore treats those as complete.
+    if #state.changes>0 then
+      if not restore(w,state) then return end
+      source=resolver.geometry_snapshot(w)
+    end
+    local plan,_,unmatched=Geometry.plan(source,target)
+    execute(w,state,plan)
+    for name in pairs(unmatched) do log("unmatched target (not added): "..name) end
+    -- Save the post-change signature to avoid repeatedly swapping geometry.
+    state.signature=signature(resolver.geometry_snapshot(w))
+    state.previous=state.signature
+    state.done=true
+  end
+  function self.test(apply)
+    local w=current()
+    local id=identity(w)
+    if not id then log("draw the intended weapon"); return false end
+    local existing=states[id]
+    if existing and #existing.changes>0 then log("restore previous test first"); return false end
+    local variant=runtime.current(w:GetItemID())
+    local target=resolver.geometry(variant)
+    if not target then log("select and resolve the target finish first"); return false end
+    local plan,unusedSource,unusedTarget=Geometry.plan(resolver.geometry_snapshot(w),target)
+    for _, pair in ipairs(plan) do log(pair.source.name.." -> "..pair.target.name) end
+    for name in pairs(unusedSource) do log("unmatched source: "..name) end
+    for name in pairs(unusedTarget) do log("unmatched target: "..name) end
+    if not apply then log("dry run; "..#plan.." candidate replacements"); return #plan end
+    local state=get(id)
+    if not state then return false end
+    state.manual=true
+    return execute(w,state,plan)
   end
   return self
 end
