@@ -1,13 +1,6 @@
 -- Runtime weapon finishes. No inventory transactions or resource replacement.
 local POLL_INTERVAL = 0.25
 local CACHE_LIMIT = 256
--- Ordinary looks can be selected before their entity has been assembled.
--- Other catalogue looks need positive mesh evidence before being stored.
-local STANDARD_LOOKS = {
-  default = true, military1 = true, military2 = true,
-  neon1 = true, neon2 = true, neon3 = true, pimp1 = true, pimp2 = true,
-}
-
 -- Catalogue names describe an entity look, not always its mesh appearance.
 -- Shigure's clean 2020 look and worn 2077 look share these two mesh tags.
 -- Require both tags on the mesh so a generic "default" decal or light is
@@ -187,12 +180,12 @@ return function(utils, weaponData)
     end
   end
 
-  -- Special looks can only be committed after checking a concrete assembly.
   -- A copied preview must correspond to this exact inventory item.
+  -- Absence of a rendered assembly is normal for an inventory item.
   local function selected_assembly(player, ts, id)
     local key = utils.item_instance_key(id)
     local weapon = player:GetWeaponRight()
-    if weapon and key ~= "" and key == utils.item_instance_key(weapon:GetItemID()) then
+    if weapon and weapon:IsAttached() and key ~= "" and key == utils.item_instance_key(weapon:GetItemID()) then
       return weapon
     end
     local puppet = Game.GetPlayerSystem():GetInventoryPuppet()
@@ -277,23 +270,22 @@ return function(utils, weaponData)
       return { ok = false, message = "No recognized weapon mesh families; this assembly is not supported yet." }
     end
     local assembly = selected_assembly(player, ts, weapon.itemID)
+    local deferred = not assembly
     if assembly then
       local compatible, pending = inspect_assembly(assembly, data, look, false)
       if compatible == 0 and not pending then
         return { ok = false, message = "No assembled weapon mesh supports " .. look .. " yet." }
       end
-      if compatible == 0 and not STANDARD_LOOKS[look] then
-        return { ok = false, message = "Mesh appearance information is loading; try this finish again." }
-      end
-    elseif not STANDARD_LOOKS[look] then
-      return { ok = false, message = "Draw or preview this weapon first to verify the special finish." }
+      deferred = compatible == 0
     end
     local system = state()
     if not system or not system:Remember(weapon.itemID, CName.new(look), TweakDBID.new(target)) then
       return { ok = false, message = "Could not store weapon finish." }
     end
     elapsed = POLL_INTERVAL
-    return { ok = true, message = "Runtime weapon finish: " .. look }
+    local message = deferred and ("Weapon finish saved; applies to compatible meshes when available: " .. look)
+      or ("Runtime weapon finish: " .. look)
+    return { ok = true, message = message }
   end
 
   function Runtime.forget(weaponID)
@@ -315,6 +307,8 @@ return function(utils, weaponData)
         if type(icon) == "string" and icon ~= "" then
           data.IconPath = icon
           controller.itemData = data
+        else
+          report_once("missing iconPath for " .. variant)
         end
       end)
       if not ok then report_once(tostring(err)) end

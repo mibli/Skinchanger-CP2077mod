@@ -3,9 +3,10 @@
 The weapon picker on this branch never silently falls back to inventory
 replacement. Conventional default, military, neon and pimp finishes are supported on
 recognized original firearm families. Other cosmetic catalogue looks are
-accepted only if an assembled mesh declares the requested appearance.
-Crafted and legacy replacement records, geometry-changing iconic looks,
-and unsupported mesh appearances are rejected rather than swapped.
+can be selected even if the weapon has not been drawn. Only meshes declaring
+a compatible appearance are ever modified. Crafted and legacy replacement
+records, geometry-changing iconic looks, and known unsupported mesh
+appearances are rejected rather than swapped.
 
 ## Design
 
@@ -15,10 +16,12 @@ and unsupported mesh appearances are rejected rather than swapped.
   The shared manufacturer/model token is used even if an item record and its
   rendered mesh use different weapon class prefixes (e.g. submachinegun/smg).
   Scope and muzzle components are not part of this selection.
-- The native picker catalogue authorizes variants. A nonstandard appearance
-  must be found on a drawn or matching preview assembly before it is saved;
-  retry after resource loading if prompted. Catalogue names may differ from
-  actual mesh names. Family-scoped aliases map catalogue looks to mesh tags
+- The native picker catalogue authorizes variants. An undrawn weapon's
+  preference is saved immediately; actual mesh verification and rendering
+  are deferred until its assembly is available. If inspection subsequently
+  finds an unsupported tag, the model stays unchanged and a diagnostic is
+  logged. A fully inspected incompatible assembly is rejected at selection.
+  Catalogue names may differ from actual mesh names. Family-scoped aliases map catalogue looks to mesh tags
   while retaining the catalogue choice for saves, icons and history.
   Shigure's clean `shigure_default` maps to `default`, and worn
   `shigure_2077` maps to `old`, on Saratoga meshes declaring both tags.
@@ -43,7 +46,8 @@ and unsupported mesh appearances are rejected rather than swapped.
 3. Re-equip and save/reload; check the weapon and scope appearances separately.
 4. Test switching and inventory preview. Check Undo / Redo.
    Repeat on Grad (standard looks and Soviet) and Shigure (special looks).
-   Rejection of an unsupported tag must not change the stored preference.
+   Select both Shigure looks while undrawn, check icons, then draw it.
+   Rejection of an already inspected unsupported tag must not change the stored preference.
 5. On a disposable copy, remove the mod and reload. The original gun and
    attachment items should remain; native appearances should return.
 

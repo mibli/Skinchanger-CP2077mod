@@ -28,7 +28,11 @@ function state:Remember(id, look, variant) memory[id] = { look = look.value, var
 function state:Forget(id) memory[id] = nil end
 CName = { new = function(value) return { value = value } end }
 TweakDBID = { new = function(value) return value end }
-TweakDB = { GetRecord = function() return {} end, GetFlat = function() return "gold_icon" end }
+TweakDB = { GetRecord = function() return {} end, GetFlat = function(_, path)
+  if path == shigureDefault .. ".iconPath" then return "shigure_clean_icon" end
+  if path == shigure2077 .. ".iconPath" then return "shigure_worn_icon" end
+  return "gold_icon"
+end }
 ObserveBefore = function(_, _, cb) iconHook = cb end
 local function component(name, hash)
   return {
@@ -150,6 +154,25 @@ assert(runtime.select(shigureChoice, shigureDefault).ok)
 runtime.tick(0.25)
 assert(shigureBody.meshAppearance.value == "default" and shigureBody.calls == 3)
 assert(shigureDecal.calls == 0 and scope.calls == 0 and silencer.calls == 0)
+-- A finish can be selected on an undrawn gun with no inventory puppet.
+-- The selection is persistent and the icon can be drawn before the model.
+local shigureEntity = weapon
+weapon = nil
+assert(runtime.select(shigureChoice, shigure2077).ok)
+assert(memory.gun.look == "shigure_2077")
+runtime.tick(0.25)
+assert(shigureBody.meshAppearance.value == "default")
+local shigureTile = { itemData = { ID = "gun", IconPath = "vanilla" } }
+iconHook(shigureTile)
+assert(shigureTile.itemData.IconPath == "shigure_worn_icon")
+assert(runtime.select(shigureChoice, shigureDefault).ok)
+iconHook(shigureTile)
+assert(shigureTile.itemData.IconPath == "shigure_clean_icon")
+assert(runtime.select(shigureChoice, shigure2077).ok)
+weapon = shigureEntity
+runtime.tick(0.25)
+assert(shigureBody.meshAppearance.value == "old" and shigureDecal.calls == 0)
+
 assert(runtime.forget("gun"))
 data.internalParts, weapon, preview = originalParts, originalWeapon, originalPreview
 
