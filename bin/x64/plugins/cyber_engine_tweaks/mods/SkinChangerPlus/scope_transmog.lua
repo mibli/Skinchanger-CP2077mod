@@ -1,12 +1,16 @@
 -- Runtime-only scope finishes. All stock item and gameplay data stays intact.
--- The old swap engine remains responsible for legacy looks and gameplay extras.
+-- The scope picker never replaces inventory items. Gameplay extras remain separate.
 local POLL_INTERVAL = 0.25
 local ARCHIVE = "SCP_CustomScopes.archive"
 
 local function parse_variant(record)
   if type(record) ~= "string" then return nil end
-  local model, suffix, tag = record:match("^Items%.SCP_w_att_scope_([a-z]+_%d%d)(.-)__(scp_custom_[%w_]+)$")
+  local model, suffix, tag = record:match("^Items%.SCP_w_att_scope_([a-z]+_%d%d)(.-)__([%w_]+)$")
   if suffix == "" or suffix == "_legendary" then return model, tag end
+end
+
+local function is_custom(tag)
+  return tag:match("^scp_custom_") ~= nil
 end
 
 local function scope_model(record)
@@ -51,6 +55,7 @@ return function(utils, weaponData, swapEngine)
     if look == "" then return nil end
     local model, tag = parse_variant(system:VariantName(scope.itemID))
     if model ~= scope_model(scope.baseId) or tag ~= look then return nil end
+    if is_custom(tag) and not has_pack() then return nil end
     return model, tag
   end
 
@@ -86,7 +91,7 @@ return function(utils, weaponData, swapEngine)
     if liveWeapon and liveScope and scope and scope_model(scope.baseId) == scope_model(liveScope.baseId) then
       local expected = ts:CreatePreviewItemID(liveWeapon:GetItemID())
       local expectedKey = utils.item_instance_key(expected)
-      if expectedKey and expectedKey == utils.item_instance_key(entity:GetItemID()) then
+      if expectedKey and expectedKey ~= "" and expectedKey == utils.item_instance_key(entity:GetItemID()) then
         return liveScope
       end
     end
@@ -97,7 +102,7 @@ return function(utils, weaponData, swapEngine)
     local player = Game.GetPlayer()
     if not player then return end
     local system = state()
-    if not system or not system:HasPreferences() or not has_pack() then return end
+    if not system or not system:HasPreferences() then return end
     local ts = Game.GetTransactionSystem()
     local right = TweakDBID.new("AttachmentSlots.WeaponRight")
     local weapon = ts:GetItemInSlot(player, right)
@@ -139,25 +144,13 @@ return function(utils, weaponData, swapEngine)
   function Runtime.select(weapon, target, label)
     local model, tag = parse_variant(target)
     if not model then
-      if type(target) ~= "string" then return nil end
-      if target:find("__scp_custom_", 1, true) then
-        return { ok = false, message = "Unsupported custom scope record." }
-      end
-      local defaultModel = target:match("^Items%.SCP_w_att_scope_([a-z]+_%d%d)__default$")
-        or target:match("^Items%.SCP_w_att_scope_([a-z]+_%d%d)_legendary__default$")
-      if not defaultModel then return nil end
-      local system = state()
-      local player = Game.GetPlayer()
-      local scope = player and fitted_scope(Game.GetTransactionSystem():GetItemData(player, weapon.itemID))
-      if system and scope and scope_model(scope.baseId) == defaultModel
-        and system:LookName(scope.itemID) ~= "" then
-        system:Forget(scope.itemID)
-        return { ok = true, message = "Original scope restored on re-equip." }
-      end
-      return nil
+      return { ok = false, message = "Unsupported scope finish." }
     end
-    if not has_pack() or not TweakDB:GetRecord(target) then
+    if is_custom(tag) and not has_pack() then
       return { ok = false, message = "Custom scope pack is unavailable." }
+    end
+    if not TweakDB:GetRecord(target) then
+      return { ok = false, message = "Scope finish record is unavailable." }
     end
     local system = state()
     if not system then return { ok = false, message = "Scope transmog storage unavailable." } end
@@ -176,13 +169,14 @@ return function(utils, weaponData, swapEngine)
   -- Called before drawing the inventory tile, proven in CET. Update display
   -- data only, not the item record; leave the vanilla icon when no asset exists.
   local function update_icon(controller)
-    if not Game.GetPlayer() or not has_pack() then return end
+    if not Game.GetPlayer() then return end
     local system = state()
     if not system or not system:HasPreferences() then return end
     local data = controller.itemData
     if not data or system:LookName(data.ID) == "" then return end
     local record = system:VariantName(data.ID)
-    if not parse_variant(record) then return end
+    local model, tag = parse_variant(record)
+    if not model or (is_custom(tag) and not has_pack()) then return end
     local icon = TweakDB:GetFlat(record .. ".iconPath")
     if type(icon) == "string" and icon ~= "" then
       data.IconPath = icon

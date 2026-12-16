@@ -1,6 +1,6 @@
 # Experimental runtime scope finishes
 
-This branch applies generated custom scope colours to the original scope's
+This branch applies vanilla and generated custom scope colours to the original scope's
 mesh component rather than replacing the scope item. The save-backed
 `SCPRuntimeScopeSystem` stores the finish against the scope's full ItemID.
 Moving that same scope should carry the finish to another weapon. No custom
@@ -8,27 +8,30 @@ item is given to the player by this path.
 
 ## Install and test
 
-Build/install the core mod as usual and install the matching optional
-CustomScopes pack. Fit an original vanilla scope, then choose Graphite or
-Matte Black in the scope picker. Previously swapped SCP scopes should be
+Build/install the core mod as usual. The optional CustomScopes pack is only
+required for generated custom colours. Fit an original vanilla scope, then
+choose Military, Neon, Default, Graphite or Matte Black in the scope picker. Previously swapped SCP scopes should be
 restored by the legacy workflow before testing.
 
-1. Check the original scope's item ID and stats before/after selecting a
-   finish; they should not change.
+1. Cycle between stock and custom finishes. Check the original scope's item ID
+   and stats: they should never change, and Apply should not trigger loot messages.
 2. Check held weapon, holstering, re-equipping, and inventory player preview.
 3. Save/reload, including after moving the attachment to another weapon.
 4. With a disposable test save, remove the custom pack and reload.
    The scope should still exist and render its original appearance.
 5. On another disposable copy, remove the whole mod and reload.
-6. Select Default to clear the finish; re-equip the weapon for the original
-   model to be rebuilt. Alternatively, with the gun drawn, run
+6. Select Default to apply the model's default finish without a swap. To discard
+   the preference entirely and restore the original item's native appearance
+   (which may differ from Default), draw the gun and run
    `GetMod("SkinChangerPlus").scope_transmog_clear()` in CET and re-equip.
 
 ## Implementation and limits
 
-- Only generated `scp_custom_*` scope looks use the new path. Other looks,
-  weapon skins, attachment upgrades, and temporary picker previews retain
-  their existing behavior. Legacy save data is not migrated.
+- All scope Apply commands use runtime transmog exclusively. Unsupported
+  requests fail closed; an old SCP scope needs restoration using the legacy
+  branch before applying runtime finishes. Weapon skins, attachment upgrades,
+  and explicit temporary picker previews retain their legacy behavior.
+  Legacy save data is not migrated.
 - The module reconciles existing entity assemblies at most four times per
   second while preferences exist. It never keeps native component references
   between passes.

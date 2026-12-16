@@ -71,8 +71,7 @@ local function on_native_command(action, weaponKey, baseId, targetVariantId, tar
     return
   end
 
-  -- The scope is a part of the weapon, not a weapon, so it goes down its own path: nothing about
-  -- the gun changes, only the item sitting in its scope slot is replaced.
+  -- Scope Apply goes through the runtime-only finish backend, without replacing any items.
   if action == "scope" then
     inventoryUI.swap_scope_native(weaponKey, baseId, targetVariantId, fifth)
     return

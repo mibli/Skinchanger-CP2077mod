@@ -379,54 +379,35 @@ return function(utils, weaponData, swapEngine)
     InventoryUI.step_skin("undo", weaponKey, baseId)
   end
 
-  -- Called by native_bridge's onCommand callback when the SCOPE picker applied a look.
-  -- Deliberately not routed through apply_swap_result: nothing about the gun changes, so the
-  -- selected weapon key and the selected weapon variant must both be left exactly as they were.
+  -- Applying a scope finish is strictly cosmetic on the transmog branch.
+  -- Never fall back to a record-based swap or to another instance of the same gun.
   function InventoryUI.swap_scope_native(weaponKey, baseId, scopeVariantId, lookLabel)
     InventoryUI.refresh()
 
     local weapon = get_weapon_entry_by_key(weaponKey)
-    -- A runtime preference must never be written to a different copy of a gun.
-    local customRequest = type(scopeVariantId) == "string" and scopeVariantId:find("__scp_custom_", 1, true)
-    if not weapon and not customRequest and baseId and baseId ~= "" then
-      weapon = get_weapon_entry_by_base_id(baseId)
-    end
-
     if not weapon then
-      set_status("error", "Native inventory request could not find the selected weapon.")
+      set_status("error", "Native inventory request could not find the selected weapon instance.")
       return
     end
-    -- 1.7.8-test8: which gun got it (two copies of one gun: compare with r6\storages\shared\SkinChangerPlus.selection.txt)
-    print("[SkinChangerPlus] scope change for " .. tostring(weapon.baseId) .. " key " .. tostring(weapon.key)
-      .. " (weapon slot " .. tostring(weapon.equippedSlot) .. ", asked for key " .. tostring(weaponKey) .. ")")
-
-    local result
-    if InventoryUI.scopeTransmog then
-      local ok, runtimeResult = pcall(InventoryUI.scopeTransmog.select, weapon, scopeVariantId, lookLabel)
-      if not ok then
-        set_status("error", "Scope transmog failed: " .. tostring(runtimeResult))
-        return
-      end
-      result = runtimeResult
-    end
-    if not result then
-      result = swapEngine.perform_scope_swap(weapon, scopeVariantId, lookLabel)
-    end
-    if not result.ok then
-      set_status("warn", result.message)
+    if not InventoryUI.scopeTransmog then
+      set_status("error", "Scope transmog backend unavailable.")
       return
     end
 
-    if result.reequip then
-      InventoryUI.pendingReequip = result.reequip   -- only the last gun matters; tick() runs it
+    local ok, result = pcall(InventoryUI.scopeTransmog.select, weapon, scopeVariantId, lookLabel)
+    if not ok then
+      set_status("error", "Scope transmog failed: " .. tostring(result))
+      return
     end
+    if not result or not result.ok then
+      set_status("warn", result and result.message or "Scope finish is unsupported.")
+      return
+    end
+
     InventoryUI.refresh()
     set_status("ok", result.message)
-
-    -- The inventory screen looked at the gun mid-swap (old scope off, new one not on yet) and is
-    -- still showing that: no Scope Skin button, old scope in the attachment tile (build 12). Tell
-    -- the reds side the swap is finished so it re-reads the gun now.
-    notify_swap_finished("scope swap")
+    -- Refresh the inventory UI, not the weapon assembly or its item data.
+    notify_swap_finished("scope transmog")
   end
 
   -- ATTACHMENT TIER 5 / RESTORE DEFAULT's attachment half (1.6.0). The gun itself is not replaced, only the
