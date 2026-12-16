@@ -47,6 +47,26 @@ local function snapshot(entity)
   return table.concat(lines, "\n")
 end
 
+-- Session-only geometry descriptors, including native uint64 values. The
+-- numeric hash must not be round-tripped through a Lua double.
+local function geometry_snapshot(entity)
+  local entries, conflicts = {}, {}
+  for _, component in ipairs(entity:GetComponents()) do
+    local key = mesh_key(component)
+    if key and name_string(component:GetClassName()) == "entSkinnedMeshComponent" then
+      local name, hashKey = key:match("^(.-)\t(.+)$")
+      local look = name_string(component.meshAppearance)
+      if look ~= "" and look ~= "None" then
+        local previous = entries[name]
+        if previous and (previous.hashKey ~= hashKey or previous.look ~= look) then conflicts[name] = true end
+        entries[name] = { name = name, hashKey = hashKey, hash = component.mesh.hash, look = look }
+      end
+    end
+  end
+  for name in pairs(conflicts) do entries[name] = nil end
+  return entries
+end
+
 local function decode(blob)
   local map = {}
   for line in (blob or ""):gmatch("[^\n]+") do
@@ -70,7 +90,7 @@ local function menu_open()
 end
 
 function Resolver.new()
-  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0 }
+  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {} }
 
   local function report(message)
     print("[SkinChangerPlus] Weapon resolver: " .. message)
@@ -248,15 +268,26 @@ function Resolver.new()
       return
     end
     if not job.controller then return end
-    local latest
+    local latest, latestEntity
     for i = 0, job.probe:Count() - 1 do
-      local blob = snapshot(job.probe:At(i))
-      if blob then latest = blob end
+      local entity = job.probe:At(i)
+      local blob = snapshot(entity)
+      if blob then latest, latestEntity = blob, entity end
     end
     -- Two identical polls after attach prevent caching the partly assembled model.
     if latest and latest == job.previous then
       local sys = state()
       if sys and sys:StoreResolvedMap(TweakDBID.new(job.variant), latest) then
+        local ok, descriptors = pcall(geometry_snapshot, latestEntity)
+        if ok then
+          if not self.geometryCache[job.variant] then
+            if #self.geometryOrder >= MAX_CACHE then self.geometryCache[table.remove(self.geometryOrder, 1)] = nil end
+            self.geometryOrder[#self.geometryOrder + 1] = job.variant
+          end
+          self.geometryCache[job.variant] = descriptors
+        end
+        -- Do not retain the entity across finish()'s garbage collection.
+        latestEntity = nil
         report("resolved " .. job.variant)
       else
         self.failed[job.variant] = true
@@ -273,6 +304,8 @@ function Resolver.new()
     self.queue, self.queued, self.failed = {}, {}, {}
   end
 
+  self.geometry = function(variant) return self.geometryCache[variant] end
+  self.geometry_snapshot = geometry_snapshot
   self.mesh_key = mesh_key
   return self
 end

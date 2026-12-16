@@ -34,6 +34,9 @@ inventoryUI.scopeTransmog = scopeTransmog
 local weaponResolver = dofile("weapon_appearance_resolver.lua").new()
 local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver)
 inventoryUI.weaponTransmog = weaponTransmog
+local weaponGeometry = dofile("weapon_geometry.lua").new(weaponResolver, weaponTransmog, utils)
+mod.weapon_geometry_test = function(apply) return weaponGeometry.test(apply == true) end
+mod.weapon_geometry_restore = function() return weaponGeometry.restore() end
 -- Temporary opt-in while the background notification closure is tested in game.
 mod.weapon_resolver_enable = function(value) return weaponResolver.enable(value ~= false) end
 mod.weapon_transmog_clear = function()

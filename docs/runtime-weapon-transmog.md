@@ -60,3 +60,25 @@ testing.
 Game-free tests: `lua tools/test_weapon_transmog.lua`,
 `lua tools/test_weapon_appearance_resolver.lua` and
 `lua tools/test_scope_transmog.lua`.
+
+## Experimental geometry dry run
+
+The extraction callback exposes individual appearance data but not a usable
+weapon-instance ID. The normal transmog path therefore remains appearance-only.
+An explicit geometry test uses session-only target descriptors and proposes
+mesh resource changes based on common component names, mutually unique name
+stems and unambiguous same-namespace decal/mesh roles. This uses a generic
+naming convention, not a weapon-specific table; ambiguous matches and
+unmatched components are skipped. It does not change bindings or add components.
+
+After resolving a finish and drawing the original weapon:
+- `GetMod("SkinChangerPlus").weapon_geometry_test(false)` lists candidates.
+- `GetMod("SkinChangerPlus").weapon_geometry_test(true)` applies candidates.
+- `GetMod("SkinChangerPlus").weapon_geometry_restore()` restores the currently
+  drawn assembly's changed resources; re-equipping also rebuilds the original.
+
+Use a disposable save. This experiment is not automatically reapplied after
+drawing another weapon or selecting another skin. It may show geometry in an
+incorrect binding or omit extra decals. The native resource-change API is
+proven on a single Grad muzzle mesh; the automated planner is not yet verified
+in game.
