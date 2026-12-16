@@ -1,70 +1,65 @@
 # Experimental runtime weapon finishes
 
-The weapon picker on this branch never silently falls back to inventory
-replacement. Conventional default, military, neon and pimp finishes are supported on
-recognized original firearm families. Other cosmetic catalogue looks are
-can be selected even if the weapon has not been drawn. Only meshes declaring
-a compatible appearance are ever modified. Crafted and legacy replacement
-records, geometry-changing iconic looks, and known unsupported mesh
-appearances are rejected rather than swapped.
+The picker never silently falls back to inventory replacement. A cosmetic
+catalogue variant is saved against the original full weapon ItemID, separate
+from scope preferences. The native picker still determines allowed variants.
+Crafted and legacy replacement records are not supported by this backend.
 
-## Design
+## Dynamic appearance resolver
 
-- Save-backed preferences keyed by the original full weapon ItemID, separate
-  from scope preferences.
-- Ownership is derived from the weapon's actual internal part record families.
-  The shared manufacturer/model token is used even if an item record and its
-  rendered mesh use different weapon class prefixes (e.g. submachinegun/smg).
-  Scope and muzzle components are not part of this selection.
-- The native picker catalogue authorizes variants. An undrawn weapon's
-  preference is saved immediately; actual mesh verification and rendering
-  are deferred until its assembly is available. If inspection subsequently
-  finds an unsupported tag, the model stays unchanged and a diagnostic is
-  logged. A fully inspected incompatible assembly is rejected at selection.
-  Catalogue names may differ from actual mesh names. Family-scoped aliases map catalogue looks to mesh tags
-  while retaining the catalogue choice for saves, icons and history.
-  Shigure's clean `shigure_default` maps to `default`, and worn
-  `shigure_2077` maps to `old`, on Saratoga meshes declaring both tags.
-  This mapping is based on the in-game mesh dump and the existing catalogue
-  comments; visual parity with the legacy entity appearance still needs
-  in-game confirmation. Grad's `soviet` is a native mesh tag.
-- Codeware loads each candidate mesh resource asynchronously using its existing
-  hash. Only appearances actually declared by that mesh can be applied.
-- The bounded cache retains the names, not the native resources or components.
-  Pending resource tokens are released after completion.
+- The engine assembles a synthetic variant ID in a private, nonblocking item
+  preview, with the root hidden and its camera disabled. No inventory
+  transaction is needed and the user's gun need not be equipped or drawn.
+- Component names, mesh resource hashes and actual appearance tags are read
+  from the assembled variant. Two consecutive matching snapshots are required.
+  Duplicate components with conflicting appearances are excluded.
+- There are no per-weapon family or skin-tag aliases. Scope/muzzle attachments
+  and the preview proxy mesh are excluded. Application requires an exact name
+  and resource hash match, and the target appearance must exist in the mesh.
+- A bounded, save-backed cache retains up to 128 variant maps. Runtime mesh
+  resources are loaded asynchronously; only appearance names are cached.
+  A saved preference with no cached map needs one inventory visit to resolve.
+- The worker serializes jobs, times out after three seconds, disarms the
+  entity probe and follows the preview's normal cancel callback (null payload).
+  If notification uninitialization is not observed, further jobs are blocked
+  for the current session.
+- The preview closure is not yet verified in-game. This test build deliberately
+  leaves the worker disabled until explicitly enabled in CET:
+  `GetMod("SkinChangerPlus").weapon_resolver_enable(true)`.
+  To stop it: `GetMod("SkinChangerPlus").weapon_resolver_enable(false)`.
+  Restarting the game resets this opt-in.
 - The held weapon and matching inventory puppet copy are reconciled at most
-  four times per second. Tile icons use the selected variant's existing icon.
-- Apply and runtime undo/redo never call the legacy swap engine. Restoring
-  the original preference (or running the clear command) requires re-equipping
-  to rebuild the original assembly. No forced re-equip is performed.
+  four times per second. The icon path is updated but visible Shigure icon
+  changes remain unverified.
 
-## Test plan
+## In-game test plan
 
-1. Fit a vanilla Nue with a scope and silencer. Take a backup save.
-2. Select Pimp 1, Neon 2, Military 1 and Default. Check the original ItemID,
-   attachment IDs and stats. No loot messages should appear.
-3. Re-equip and save/reload; check the weapon and scope appearances separately.
-4. Test switching and inventory preview. Check Undo / Redo.
-   Repeat on Grad (standard looks and Soviet) and Shigure (special looks).
-   Select both Shigure looks while undrawn, check icons, then draw it.
-   Rejection of an already inspected unsupported tag must not change the stored preference.
-5. On a disposable copy, remove the mod and reload. The original gun and
-   attachment items should remain; native appearances should return.
+1. Back up the save; enable the experimental resolver in CET.
+2. Select a skin on an undrawn Shigure. Look for "resolved" in CET. Close the
+   inventory, open a normal preview, and check gameplay input/camera. If the
+   notification remains open, press Escape and disable the worker.
+3. Draw the gun and compare the selected look, inventory ID, attachment IDs,
+   stats and scope case. Repeat for Grad, Nue, and other catalogue weapons.
+4. Save/reload, re-equip and check Undo/Redo. Cached preferences should apply
+   without opening the inventory again.
+5. On a disposable save copy, uninstall the mod and reload. The original gun
+   and attachments should remain; native appearances should return.
 
 To clear the preference without giving or replacing any item, run CET with
 the weapon drawn: `GetMod("SkinChangerPlus").weapon_transmog_clear()` and
 re-equip.
 
-## Limitations
+## Limits
 
-This spike only changes compatible existing mesh appearances; it does not
-replace parts, alter chunk masks, or reproduce special geometry. Decal and
-other component differences not represented by mesh appearance tags are not
-yet handled. The Nue body and Codeware resource inspection were verified in
-CET; full weapon application, other weapon families, persistence, and
-uninstallation of weapon preferences need in-game testing. Custom Weapon
-Colours interaction, non-held preview mapping, stash/vendor icons and legacy
-migration remain separate work. Do not mix the two paint systems during tests.
+This approach only changes existing compatible mesh appearances, not geometry,
+chunk masks or decal differences outside the appearance tags. The catalogue
+still needs to expose a modded weapon's variants; the resolver itself needs no
+per-model mapping. Maps persisted in the save are not automatically invalidated
+after other mods change assets, but each target is checked against the current
+mesh. In-game verification of the full implementation and redscript compilation
+is still required. Avoid mixing this with other runtime paint systems during
+testing.
 
-Game-free tests: `lua tools/test_weapon_transmog.lua` and
+Game-free tests: `lua tools/test_weapon_transmog.lua`,
+`lua tools/test_weapon_appearance_resolver.lua` and
 `lua tools/test_scope_transmog.lua`.

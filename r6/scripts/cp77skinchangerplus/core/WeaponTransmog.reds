@@ -5,6 +5,10 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   private persistent let m_weapons: array<ItemID>;
   private persistent let m_looks: array<CName>;
   private persistent let m_variants: array<TweakDBID>;
+  // A bounded serializable cache of engine-resolved component appearances.
+  // Never contains entities, resource handles or inventory objects.
+  private persistent let m_resolvedVariants: array<TweakDBID>;
+  private persistent let m_resolvedMaps: array<String>;
 
   public static func Get() -> ref<SCPRuntimeWeaponSystem> {
     return GameInstance.GetScriptableSystemsContainer(GetGameInstance()).Get(n"SCPRuntimeWeaponSystem") as SCPRuntimeWeaponSystem;
@@ -62,6 +66,34 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     return TDBID.ToStringDEBUG(this.Variant(id));
   }
 
+  public func ResolvedMap(variant: TweakDBID) -> String {
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_resolvedVariants) {
+      if this.m_resolvedVariants[i] == variant { return this.m_resolvedMaps[i]; };
+      i += 1;
+    };
+    return "";
+  }
+
+  public func StoreResolvedMap(variant: TweakDBID, map: String) -> Bool {
+    if !TDBID.IsValid(variant) || StrLen(map) == 0 || StrLen(map) > 65536 { return false; };
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_resolvedVariants) {
+      if this.m_resolvedVariants[i] == variant {
+        this.m_resolvedMaps[i] = map;
+        return true;
+      };
+      i += 1;
+    };
+    if ArraySize(this.m_resolvedVariants) >= 128 {
+      ArrayErase(this.m_resolvedVariants, 0);
+      ArrayErase(this.m_resolvedMaps, 0);
+    };
+    ArrayPush(this.m_resolvedVariants, variant);
+    ArrayPush(this.m_resolvedMaps, map);
+    return true;
+  }
+
   public func Forget(id: ItemID) -> Void {
     let i = this.Find(id);
     if i >= 0 {
@@ -69,5 +101,45 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
       ArrayErase(this.m_looks, i);
       ArrayErase(this.m_variants, i);
     };
+  }
+}
+
+
+// A separate capture service so the existing colour-preview diagnostic is not
+// repurposed or disarmed by the runtime resolver.
+public class SCPWeaponResolverProbe extends ScriptableService {
+  private let m_handler: ref<CallbackSystemHandler>;
+  private let m_record: TweakDBID;
+  private let m_seen: array<wref<WeaponObject>>;
+
+  public func Arm(id: ItemID) -> Bool {
+    this.Disarm();
+    if !ItemID.IsValid(id) { return false; };
+    this.m_record = ItemID.GetTDBID(id);
+    this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/AfterAttach", this, n"OnEntityAttached")
+      .AddTarget(EntityTarget.Type(n"WeaponObject"));
+    return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
+  }
+
+  public func Disarm() -> Void {
+    if IsDefined(this.m_handler) {
+      this.m_handler.Unregister();
+      this.m_handler = null;
+    };
+    ArrayClear(this.m_seen);
+  }
+
+  protected cb func OnEntityAttached(evt: ref<EntityLifecycleEvent>) -> Void {
+    let weapon = evt.GetEntity() as WeaponObject;
+    if IsDefined(weapon) && ItemID.GetTDBID(weapon.GetItemID()) == this.m_record && ArraySize(this.m_seen) < 8 {
+      ArrayPush(this.m_seen, weapon);
+    };
+  }
+
+  public func Count() -> Int32 { return ArraySize(this.m_seen); }
+
+  public func At(i: Int32) -> ref<WeaponObject> {
+    if i >= 0 && i < ArraySize(this.m_seen) { return this.m_seen[i]; };
+    return null;
   }
 }

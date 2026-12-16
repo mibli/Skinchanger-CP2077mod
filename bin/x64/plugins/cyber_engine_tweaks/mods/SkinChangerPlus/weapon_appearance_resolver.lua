@@ -1,0 +1,257 @@
+-- Resolve catalogue appearances using a private native preview notification.
+-- No item is added, equipped or removed from the player's inventory.
+local Resolver = {}
+local MARKER = "SCP_RUNTIME_APPEARANCE_WORKER"
+local MAX_WAIT = 3.0
+local MAX_QUEUE = 32
+local MAX_CACHE = 128
+
+local function name_string(name)
+  if not name then return "" end
+  if type(name) == "string" then return name end
+  if type(name.value) == "string" and name.value ~= "" then return name.value end
+  return tostring(name):match("%[%[%s*(.-)%s*%-%-%]%]") or ""
+end
+
+local function mesh_key(component)
+  local name = name_string(component:GetName())
+  if name == "" or name == "None" or name:match("^w_att_") or name == "AppearanceProxyMesh" or name:find("[\t\r\n]") then return nil end
+  local ok, hash = pcall(function() return component.mesh.hash end)
+  if not ok or not hash then return nil end
+  local key = tostring(hash):gsub("[Uu][Ll][Ll]$", "")
+  if key == "" or key == "0" then return nil end
+  return name .. "\t" .. key
+end
+
+-- Exactly matching names and resource hashes only; no filename family guesses.
+-- Duplicates with contradictory appearances are deliberately excluded.
+local function snapshot(entity)
+  if not entity or not entity:IsAttached() then return nil end
+  local seen, conflicts = {}, {}
+  for _, component in ipairs(entity:GetComponents()) do
+    local key = mesh_key(component)
+    if key then
+      local look = name_string(component.meshAppearance)
+      if look ~= "" and look ~= "None" and not look:find("[\t\r\n]") then
+        if seen[key] and seen[key] ~= look then conflicts[key] = true end
+        seen[key] = look
+      end
+    end
+  end
+  local lines = {}
+  for key, look in pairs(seen) do
+    if not conflicts[key] then lines[#lines + 1] = key .. "\t" .. look end
+  end
+  if #lines == 0 then return nil end
+  table.sort(lines)
+  return table.concat(lines, "\n")
+end
+
+local function decode(blob)
+  local map = {}
+  for line in (blob or ""):gmatch("[^\n]+") do
+    local name, hash, look = line:match("^([^\t]+)\t([^\t]+)\t([^\t]+)$")
+    if name then map[name .. "\t" .. hash] = look end
+  end
+  return map
+end
+
+local function state()
+  return Game.GetScriptableSystemsContainer():Get("SCPRuntimeWeaponSystem")
+end
+
+local function probe()
+  return Game.GetScriptableServiceContainer():GetService(CName.new("SCPWeaponResolverProbe"))
+end
+
+local function menu_open()
+  local defs = Game.GetAllBlackboardDefs()
+  return Game.GetPlayer() and Game.GetBlackboardSystem():Get(defs.UI_System):GetBool(defs.UI_System.IsInMenu)
+end
+
+function Resolver.new()
+  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0 }
+
+  local function report(message)
+    print("[SkinChangerPlus] Weapon resolver: " .. message)
+  end
+
+  local function finish(job)
+    if self.active ~= job then return end
+    job.closing = true
+    local function cleanup(label, action)
+      local ok, err = pcall(action)
+      if not ok then
+        self.blocked = true
+        report(label .. " failed; background worker disabled: " .. tostring(err))
+      end
+    end
+    if job.controller and not job.closed then
+      cleanup("clear preview", function() job.controller:ClearPreview() end)
+    end
+    if job.token and not job.closed then
+      cleanup("close notification", function()
+        -- Match ItemPreviewGameController's normal cancel path. Passing the
+        -- original data instead of null can leave the notification alive.
+        local token = job.controller and job.controller.data and job.controller.data.token
+        token = token or job.token
+        token:TriggerCallback(nil)
+      end)
+    end
+    if job.probe then cleanup("disarm probe", function() job.probe:Disarm() end) end
+    self.active = nil
+    self.queued[job.variant] = nil
+    -- Do not start a second worker while the first is still closing.
+    if job.token and not job.closed then self.closing = job end
+    job.probe = nil
+  end
+
+  function self.install_hooks()
+    ObserveAfter("ItemPreviewGameController", "OnInitialize", function(controller)
+      if not controller.data then return end
+      local marker = controller.data.itemName
+      if type(marker) ~= "string" or marker:sub(1, #MARKER) ~= MARKER then return end
+      local job = self.active or self.closing
+      controller:GetRootWidget():SetVisible(false)
+      controller:DisableCamera()
+      if job and marker == job.marker then
+        job.controller = controller
+        if job.closing then
+          controller:ClearPreview()
+          local token = controller.data.token or job.token
+          if token then token:TriggerCallback(nil) end
+        end
+      end
+    end)
+    ObserveBefore("ItemPreviewGameController", "OnUninitialize", function(controller)
+      local job = self.active or self.closing
+      if job and controller.data and controller.data.itemName == job.marker then
+        job.closed = true
+        job.controller = nil
+        report("preview closed: " .. job.variant)
+      end
+    end)
+    self.installed = true
+  end
+
+  function self.enable(value)
+    self.enabled = value == true
+    if not self.enabled then self.shutdown() end
+    return self.enabled and self.installed and not self.blocked
+  end
+
+  function self.get(variant)
+    if not variant or variant == "" then return nil end
+    local system = state()
+    local blob = system and system:ResolvedMap(TweakDBID.new(variant)) or ""
+    if blob == "" then return nil end
+    self.sequence = self.sequence + 1
+    local entry = self.cache[variant]
+    if not entry or entry.blob ~= blob then
+      if not entry then
+        if self.cacheCount >= MAX_CACHE then
+          local oldest, age
+          for k, v in pairs(self.cache) do if not age or v.used < age then oldest, age = k, v.used end end
+          if oldest then self.cache[oldest] = nil; self.cacheCount = self.cacheCount - 1 end
+        end
+        self.cacheCount = self.cacheCount + 1
+      end
+      entry = { blob = blob, map = decode(blob) }
+      self.cache[variant] = entry
+    end
+    entry.used = self.sequence
+    return entry.map
+  end
+
+  function self.request(variant, retry)
+    if not variant or variant == "" or self.get(variant) or self.queued[variant] then return end
+    if retry then self.failed[variant] = nil end
+    if self.failed[variant] or #self.queue >= MAX_QUEUE then return end
+    self.queue[#self.queue + 1] = variant
+    self.queued[variant] = true
+  end
+
+  local function begin()
+    if not self.installed or not self.enabled or self.blocked or #self.queue == 0 or not menu_open() then return end
+    local sel = SCPSelectionService.Get()
+    local host = sel and sel:GetItemModeController()
+    if not host then return end
+    local variant = table.remove(self.queue, 1)
+    self.nextJob = self.nextJob + 1
+    local job = { variant = variant, elapsed = 0, marker = MARKER .. "_" .. self.nextJob }
+    self.active = job
+    local ok, err = pcall(function()
+      if not TweakDB:GetRecord(variant) then error("variant record missing") end
+      job.probe = probe()
+      local id = ItemID.FromTDBID(TweakDBID.new(variant))
+      if not job.probe or not job.probe:Arm(id) then error("preview probe unavailable") end
+      local data = NewObject("InventoryItemPreviewData")
+      job.data = data
+      data.itemID = id
+      data.itemName = job.marker
+      data.queueName = CName.new("modal_popup_fullscreen")
+      data.notificationName = CName.new("base\\gameplay\\gui\\widgets\\notifications\\item_preview.inkwidget")
+      data.isBlocking = false
+      data.useCursor = false
+      job.token = host:ShowGameNotification(data)
+      if not job.token then error("preview notification unavailable") end
+    end)
+    if not ok then self.failed[variant] = true; report(tostring(err)); finish(job) end
+  end
+
+  function self.tick(dt)
+    if self.closing then
+      local closing = self.closing
+      if closing.closed then self.closing = nil
+      else
+        closing.closeElapsed = (closing.closeElapsed or 0) + (dt or 0)
+        if closing.closeElapsed >= MAX_WAIT and not self.blocked then
+          self.blocked = true
+          report("notification close not observed; no further background workers this session")
+        end
+        return
+      end
+    end
+    local job = self.active
+    if not job then begin(); return end
+    job.elapsed = job.elapsed + (dt or 0)
+    if not menu_open() or job.closed or job.elapsed >= MAX_WAIT then
+      self.failed[job.variant] = true
+      report("preview interrupted or timed out: " .. job.variant)
+      finish(job)
+      return
+    end
+    if not job.controller then return end
+    local latest
+    for i = 0, job.probe:Count() - 1 do
+      local blob = snapshot(job.probe:At(i))
+      if blob then latest = blob end
+    end
+    -- Two identical polls after attach prevent caching the partly assembled model.
+    if latest and latest == job.previous then
+      local sys = state()
+      if sys and sys:StoreResolvedMap(TweakDBID.new(job.variant), latest) then
+        report("resolved " .. job.variant)
+      else
+        self.failed[job.variant] = true
+        report("could not store resolved component map")
+      end
+      finish(job)
+    else
+      job.previous = latest
+    end
+  end
+
+  function self.shutdown()
+    if self.active then finish(self.active) end
+    self.queue, self.queued, self.failed = {}, {}, {}
+  end
+
+  self.mesh_key = mesh_key
+  return self
+end
+
+Resolver.snapshot = snapshot
+Resolver.mesh_key = mesh_key
+Resolver.decode = decode
+return Resolver

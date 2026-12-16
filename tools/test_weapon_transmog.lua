@@ -91,7 +91,30 @@ local weaponData = {
   inspect_weapon_parts = function(d) return d end,
   get_model_for_base_id = function(id) return id:find("Nue", 1, true) and "nue" or "other" end,
 }
-local runtime = dofile(path)(utils, weaponData)
+local resolverModule = dofile(os.getenv("SCP_WEAPON_RESOLVER_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_appearance_resolver.lua")
+local function map_for(look, components)
+  local map = {}
+  for _, c in ipairs(components) do map[resolverModule.mesh_key(c)] = look end
+  map[resolverModule.mesh_key(diode)] = "default"
+  return map
+end
+local maps = {
+  [gold] = map_for("pimp1", { body, mag, duplicate }),
+  [neon] = map_for("neon2", { body, mag, duplicate }),
+  ["Items.SCP_Preset_Nue_Default__jackie"] = {},
+  [gradNeon] = { ["w_rifle_sniper__techtronika_grad__base1_015286\t14768798123914893417"] = "neon2" },
+  [gradSoviet] = { ["w_rifle_sniper__techtronika_grad__base1_015286\t14768798123914893417"] = "soviet" },
+  [shigureDefault] = { ["w_smg__militech_saratoga__base1_012530\t4108776956731999944"] = "default" },
+  [shigure2077] = { ["w_smg__militech_saratoga__base1_012530\t4108776956731999944"] = "old" },
+}
+local resolver = {
+  get = function(id) return maps[id] end,
+  mesh_key = resolverModule.mesh_key,
+  request = function() end,
+  tick = function() end,
+  shutdown = function() end,
+}
+local runtime = dofile(path)(utils, weaponData, resolver)
 local selected = { baseId = default, itemID = "gun" }
 assert(runtime.select(selected, gold).ok)
 assert(memory.gun.look == "pimp1")

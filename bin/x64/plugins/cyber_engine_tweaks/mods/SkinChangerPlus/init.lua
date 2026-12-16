@@ -31,8 +31,11 @@ local swapEngine = dofile("swap_engine.lua")(utils, weaponData)
 local inventoryUI = dofile("inventory_ui.lua")(utils, weaponData, swapEngine)
 local scopeTransmog = dofile("scope_transmog.lua")(utils, weaponData, swapEngine)
 inventoryUI.scopeTransmog = scopeTransmog
-local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData)
+local weaponResolver = dofile("weapon_appearance_resolver.lua").new()
+local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver)
 inventoryUI.weaponTransmog = weaponTransmog
+-- Temporary opt-in while the background notification closure is tested in game.
+mod.weapon_resolver_enable = function(value) return weaponResolver.enable(value ~= false) end
 mod.weapon_transmog_clear = function()
   local player = Game.GetPlayer()
   local weapon = player and player:GetWeaponRight()
@@ -202,7 +205,15 @@ registerForEvent("onUpdate", function(deltaTime)
   end
 end)
 
+registerForEvent("onShutdown", function()
+  weaponResolver.shutdown()
+end)
+
 registerForEvent("onInit", function()
+  local okResolver, resolverErr = pcall(weaponResolver.install_hooks)
+  if not okResolver then
+    print("[SkinChangerPlus] Weapon resolver hooks unavailable: " .. tostring(resolverErr))
+  end
   localization.reset_sync_state()
   localization.sync()
   nativeBridge.set_active(false)

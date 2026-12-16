@@ -1,28 +1,6 @@
 -- Runtime weapon finishes. No inventory transactions or resource replacement.
 local POLL_INTERVAL = 0.25
 local CACHE_LIMIT = 256
--- Catalogue names describe an entity look, not always its mesh appearance.
--- Shigure's clean 2020 look and worn 2077 look share these two mesh tags.
--- Require both tags on the mesh so a generic "default" decal or light is
--- never treated as a Shigure finish.
-local MESH_LOOK_ALIASES = {
-  militech_saratoga = {
-    shigure_default = { target = "default", requires = { "default", "old" } },
-    shigure_2077 = { target = "old", requires = { "default", "old" } },
-  },
-}
-
-local function mesh_look(family, look, names)
-  if names[look] then return look end
-  local aliases = MESH_LOOK_ALIASES[family]
-  local alias = aliases and aliases[look]
-  if not alias then return nil end
-  for _, required in ipairs(alias.requires) do
-    if not names[required] then return nil end
-  end
-  return alias.target
-end
-
 local function name_string(name)
   if not name then return "" end
   if type(name) == "string" then return name end
@@ -34,29 +12,6 @@ local function variant_parts(record)
   if type(record) ~= "string" then return nil end
   local base, look = record:match("^Items%.SCP_(Preset_[%w_]+)__([%w_]+)$")
   if base then return "Items." .. base, look end
-end
-
--- Item records can say "rifle_sniper" or "submachinegun", whereas the
--- assembly may say "smg". Use the manufacturer/model between the double
--- underscores, derived from the weapon's actual internal parts.
-local function family_token(name)
-  if type(name) ~= "string" or name:match("^w_att_") then return nil end
-  return name:match("^w_[%w_]-__([%w_]-)__")
-end
-
-local function internal_families(parts)
-  local families = {}
-  for _, part in ipairs(parts.internalParts or {}) do
-    local name = (part.baseId or ""):match("^Items%.(.+)$")
-    local family = family_token(name)
-    if family then families[family] = true end
-  end
-  return families
-end
-
-local function owned_family(component, families)
-  local family = family_token(name_string(component:GetName()))
-  if family and families[family] then return family end
 end
 
 -- The native picker already resolves iconic/unbreakable record families.
@@ -77,7 +32,7 @@ local function catalogue_contains(baseId, target)
   return false
 end
 
-return function(utils, weaponData)
+return function(utils, weaponData, resolver)
   local Runtime = {}
   local elapsed = 0
   local cache, cacheCount, sequence = {}, 0, 0
@@ -139,31 +94,26 @@ return function(utils, weaponData)
 
   -- Returns counts instead of assuming ChangeAppearance() succeeded because
   -- a catalogue tag exists. Pending resource tokens are checked on later ticks.
-  local function inspect_assembly(entity, data, look, change)
-    if not entity or not data or not entity:IsAttached() or not look or look == "" then return 0, false end
-    local families = internal_families(weaponData.inspect_weapon_parts(data))
-    if not next(families) then
-      report_once("no recognized internal parts for " .. utils.base_id_from_item_id(entity:GetItemID()))
-      return 0, false
+  local function inspect_assembly(entity, data, variant, change)
+    if not entity or not data or not entity:IsAttached() or not variant or variant == "" then return 0, false end
+    local map = resolver.get(variant)
+    if not map then
+      resolver.request(variant)
+      return 0, true
     end
     local compatible, pending = 0, false
     for _, component in ipairs(entity:GetComponents()) do
-      local family = owned_family(component, families)
-      if family then
-        local ok, hash = pcall(function() return component.mesh.hash end)
-        if ok and hash then
-          local names = appearances(hash)
-          if not names then
-            pending = true
-          else
-            local target = mesh_look(family, look, names)
-            if target then
-              compatible = compatible + 1
-              if change and name_string(component.meshAppearance) ~= target then
-                if not component:ChangeAppearance(CName.new(target), true) then
-                  report_once("mesh refused " .. target .. " on " .. tostring(hash))
-                end
-              end
+      local key = resolver.mesh_key(component)
+      local target = key and map[key]
+      if target then
+        local names = appearances(component.mesh.hash)
+        if not names then
+          pending = true
+        elseif names[target] then
+          compatible = compatible + 1
+          if change and name_string(component.meshAppearance) ~= target then
+            if not component:ChangeAppearance(CName.new(target), true) then
+              report_once("mesh refused " .. target .. " on " .. key)
             end
           end
         end
@@ -172,11 +122,11 @@ return function(utils, weaponData)
     return compatible, pending
   end
 
-  local function apply(entity, data, look)
-    if not look or look == "" then return end
-    local count, pending = inspect_assembly(entity, data, look, true)
+  local function apply(entity, data, variant)
+    if not variant or variant == "" then return end
+    local count, pending = inspect_assembly(entity, data, variant, true)
     if count == 0 and not pending then
-      report_once("no compatible meshes for " .. look .. " on " .. utils.base_id_from_item_id(entity:GetItemID()))
+      report_once("no compatible meshes for " .. variant .. " on " .. utils.base_id_from_item_id(entity:GetItemID()))
     end
   end
 
@@ -207,7 +157,7 @@ return function(utils, weaponData)
     local weapon = player:GetWeaponRight()
     local liveID = weapon and weapon:GetItemID()
     if liveID then
-      apply(weapon, ts:GetItemData(player, liveID), system:LookName(liveID))
+      apply(weapon, ts:GetItemData(player, liveID), Runtime.current(liveID))
     end
 
     local defs = Game.GetAllBlackboardDefs()
@@ -216,23 +166,29 @@ return function(utils, weaponData)
     local preview = puppet and puppet:IsAttached() and ts:GetItemInSlot(puppet, slot)
     if not preview then return end
     local id = preview:GetItemID()
-    local look = system:LookName(id)
+    local variant = Runtime.current(id)
     local data = ts:GetItemData(puppet, id) or preview:GetItemData()
     -- Never apply the held gun's skin to an unrelated preview copy.
-    if look == "" and liveID then
+    if variant == "" and liveID then
       local expected = utils.item_instance_key(ts:CreatePreviewItemID(liveID))
       if expected ~= "" and expected == utils.item_instance_key(id) then
-        look = system:LookName(liveID)
+        variant = Runtime.current(liveID)
         data = ts:GetItemData(player, liveID)
       end
     end
-    apply(preview, data, look)
+    apply(preview, data, variant)
   end
 
   function Runtime.tick(dt)
     elapsed = elapsed + (dt or 0)
     if elapsed < POLL_INTERVAL then return end
+    local step = elapsed
     elapsed = 0
+    local resolveOk, resolveErr = pcall(resolver.tick, step)
+    if not resolveOk then
+      resolver.shutdown()
+      report_once(tostring(resolveErr))
+    end
     local ok, err = pcall(refresh)
     if not ok then report_once(tostring(err)) end
   end
@@ -266,13 +222,13 @@ return function(utils, weaponData)
     local player = Game.GetPlayer()
     local ts = player and Game.GetTransactionSystem()
     local data = ts and ts:GetItemData(player, weapon.itemID)
-    if not data or not next(internal_families(weaponData.inspect_weapon_parts(data))) then
-      return { ok = false, message = "No recognized weapon mesh families; this assembly is not supported yet." }
+    if not data then
+      return { ok = false, message = "The original inventory item was not found." }
     end
     local assembly = selected_assembly(player, ts, weapon.itemID)
-    local deferred = not assembly
-    if assembly then
-      local compatible, pending = inspect_assembly(assembly, data, look, false)
+    local deferred = not assembly or not resolver.get(target)
+    if assembly and not deferred then
+      local compatible, pending = inspect_assembly(assembly, data, target, false)
       if compatible == 0 and not pending then
         return { ok = false, message = "No assembled weapon mesh supports " .. look .. " yet." }
       end
@@ -282,6 +238,7 @@ return function(utils, weaponData)
     if not system or not system:Remember(weapon.itemID, CName.new(look), TweakDBID.new(target)) then
       return { ok = false, message = "Could not store weapon finish." }
     end
+    resolver.request(target, true)
     elapsed = POLL_INTERVAL
     local message = deferred and ("Weapon finish saved; applies to compatible meshes when available: " .. look)
       or ("Runtime weapon finish: " .. look)
