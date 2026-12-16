@@ -25,7 +25,7 @@ class ScopeTests(unittest.TestCase):
         graphite = self.specs["short_01"]["scp_custom_graphite"]
         self.assertEqual(graphite["roughness"], .75)
         self.assertEqual(graphite["metalness"], .35)
-        self.assertEqual(graphite["layers"], [0,1,2,3,4,5,6,12,18])
+        self.assertEqual(graphite["layers"], [0,1,2,3,4,5,6,10,11,12,17,18])
     def test_template(self):
         original = template()
         clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_graphite"], ("vanilla",)*3)
