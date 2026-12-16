@@ -30,11 +30,18 @@ WOLVENKIT ?= wolvenkit-cli
 SCOPE_CONFIG ?= tools/scope-presets.yaml
 SCOPE_ZIP ?= dist/SkinChangerPlus-CustomScopes.zip
 SCOPE_ARGS ?=
+SCOPE_MODELS ?=
+SCOPE_REPORT ?= dist/scope-layers.json
+SCOPE_MODEL_ARG = $(if $(strip $(SCOPE_MODELS)),--models "$(SCOPE_MODELS)",)
 
-.PHONY: scope-pack scope-test
+.PHONY: scope-pack scope-inspect scope-test
 scope-pack:
 	@test -n "$(GAME)" || (echo "Set GAME to your Cyberpunk 2077 directory"; exit 1)
-	$(PYTHON) tools/generate-scope-pack.py --game "$(GAME)" --cli "$(WOLVENKIT)" --config "$(SCOPE_CONFIG)" --output "$(SCOPE_ZIP)" $(SCOPE_ARGS)
+	$(PYTHON) tools/generate-scope-pack.py --game "$(GAME)" --cli "$(WOLVENKIT)" --config "$(SCOPE_CONFIG)" --output "$(SCOPE_ZIP)" $(SCOPE_MODEL_ARG) $(SCOPE_ARGS)
+
+scope-inspect:
+	@test -n "$(GAME)" || (echo "Set GAME to your Cyberpunk 2077 directory"; exit 1)
+	$(PYTHON) tools/generate-scope-pack.py --game "$(GAME)" --cli "$(WOLVENKIT)" --inspect --report "$(SCOPE_REPORT)" $(SCOPE_MODEL_ARG) $(SCOPE_ARGS)
 
 scope-test:
 	$(PYTHON) -m unittest discover -s tools -p 'test_scope_pack.py'
