@@ -23,3 +23,18 @@ package: catalogue
 
 clean:
 	rm -f "$(CATALOGUE)" "$(ZIP)"
+
+# Optional local scope pack; regular package builds remain game-independent.
+GAME ?=
+WOLVENKIT ?= wolvenkit-cli
+SCOPE_CONFIG ?= tools/scope-presets.yaml
+SCOPE_ZIP ?= dist/SkinChangerPlus-CustomScopes.zip
+SCOPE_ARGS ?=
+
+.PHONY: scope-pack scope-test
+scope-pack:
+	@test -n "$(GAME)" || (echo "Set GAME to your Cyberpunk 2077 directory"; exit 1)
+	$(PYTHON) tools/generate-scope-pack.py --game "$(GAME)" --cli "$(WOLVENKIT)" --config "$(SCOPE_CONFIG)" --output "$(SCOPE_ZIP)" $(SCOPE_ARGS)
+
+scope-test:
+	$(PYTHON) -m unittest discover -s tools -p 'test_scope_pack.py'
