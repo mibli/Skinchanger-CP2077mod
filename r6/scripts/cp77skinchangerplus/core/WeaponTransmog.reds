@@ -294,7 +294,7 @@ public class SCPWeaponGeometryProbe extends ScriptableService {
     if !IsDefined(source) || !source.IsAttached() { return false; };
     let component: ref<IComponent>;
     for component in source.GetComponents() {
-      if IsDefined(component) && component.GetName() == componentName {
+      if IsDefined(component) && Equals(component.GetName(), componentName) {
         let mesh = component as entSkinnedMeshComponent;
         if IsDefined(mesh) {
           this.m_prototype = mesh.Clone() as entSkinnedMeshComponent;
