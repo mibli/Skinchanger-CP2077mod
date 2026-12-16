@@ -386,7 +386,9 @@ return function(utils, weaponData, swapEngine)
     InventoryUI.refresh()
 
     local weapon = get_weapon_entry_by_key(weaponKey)
-    if not weapon and baseId and baseId ~= "" then
+    -- A runtime preference must never be written to a different copy of a gun.
+    local customRequest = type(scopeVariantId) == "string" and scopeVariantId:find("__scp_custom_", 1, true)
+    if not weapon and not customRequest and baseId and baseId ~= "" then
       weapon = get_weapon_entry_by_base_id(baseId)
     end
 
@@ -398,7 +400,18 @@ return function(utils, weaponData, swapEngine)
     print("[SkinChangerPlus] scope change for " .. tostring(weapon.baseId) .. " key " .. tostring(weapon.key)
       .. " (weapon slot " .. tostring(weapon.equippedSlot) .. ", asked for key " .. tostring(weaponKey) .. ")")
 
-    local result = swapEngine.perform_scope_swap(weapon, scopeVariantId, lookLabel)
+    local result
+    if InventoryUI.scopeTransmog then
+      local ok, runtimeResult = pcall(InventoryUI.scopeTransmog.select, weapon, scopeVariantId, lookLabel)
+      if not ok then
+        set_status("error", "Scope transmog failed: " .. tostring(runtimeResult))
+        return
+      end
+      result = runtimeResult
+    end
+    if not result then
+      result = swapEngine.perform_scope_swap(weapon, scopeVariantId, lookLabel)
+    end
     if not result.ok then
       set_status("warn", result.message)
       return
@@ -575,3 +588,4 @@ return function(utils, weaponData, swapEngine)
 
   return InventoryUI
 end
+

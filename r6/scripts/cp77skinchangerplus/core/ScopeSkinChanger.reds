@@ -207,6 +207,11 @@ abstract class SCPScopeInspector {
         weaponData.GetItemPart(innerPart, slotId);
         innerPartID = InnerItemData.GetItemID(innerPart);
         if ItemID.IsValid(innerPartID) {
+          let runtime = SCPRuntimeScopeSystem.Get();
+          if IsDefined(runtime) {
+            let look = runtime.LookName(innerPartID);
+            if StrLen(look) > 0 { return look; }
+          }
           recordId = TDBID.ToStringDEBUG(ItemID.GetTDBID(innerPartID));
           if SCPInventoryVariants.BeginsWith(recordId, "Items.SCP_") {
             parts = StrSplit(recordId, "__");
@@ -347,3 +352,4 @@ public abstract class SCPHiddenSights {
     return "";
   }
 }
+

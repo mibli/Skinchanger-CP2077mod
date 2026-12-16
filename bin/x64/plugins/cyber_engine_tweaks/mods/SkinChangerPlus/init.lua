@@ -29,6 +29,14 @@ local nativeBridge = dofile("native_bridge.lua")
 local weaponData = dofile("weapon_data.lua")(utils)
 local swapEngine = dofile("swap_engine.lua")(utils, weaponData)
 local inventoryUI = dofile("inventory_ui.lua")(utils, weaponData, swapEngine)
+local scopeTransmog = dofile("scope_transmog.lua")(utils, weaponData, swapEngine)
+inventoryUI.scopeTransmog = scopeTransmog
+mod.scope_transmog_clear = function()
+  local player = Game.GetPlayer()
+  local weapon = player and player:GetWeaponRight()
+  if not weapon then return false end
+  return scopeTransmog.forget(weapon:GetItemID())
+end
 local uninstall = dofile("uninstall.lua")(utils, weaponData, swapEngine, inventoryUI)   -- 1.7.5 PREPARE TO UNINSTALL
 local slotLists = dofile("slot_lists.lua")
 local slotListsDone = false
@@ -175,6 +183,7 @@ registerForEvent("onUpdate", function(deltaTime)
   nativeBridge.poll(deltaTime, on_native_command, on_native_error)
   localization.tick(deltaTime)
   inventoryUI.tick(deltaTime)
+  scopeTransmog.tick(deltaTime)
   local okCp, cpErr = pcall(colourPreview.tick, deltaTime)
   if not okCp then
     print("[SkinChangerPlus] colour preview step failed: " .. tostring(cpErr))
@@ -196,6 +205,10 @@ registerForEvent("onInit", function()
   end
   -- 1.7.9-test9: CWC's own model name for the COLOURS tab (cwc_paint.lua, SCPCwcBridge in ColourPresets.reds)
   if swapSignal.register_cwc_overrides then pcall(swapSignal.register_cwc_overrides) end
+  local okIcon, iconErr = pcall(scopeTransmog.install_icon_hook)
+  if not okIcon then
+    print("[SkinChangerPlus] Scope transmog icon hook unavailable: " .. tostring(iconErr))
+  end
   mod.ready = true
   inventoryUI.set_status("info", "Weapon Skin Changer ready.")
 end)
@@ -309,3 +322,4 @@ end
 mod.prepare_uninstall = function() uninstall.from_console() end
 
 return mod
+
