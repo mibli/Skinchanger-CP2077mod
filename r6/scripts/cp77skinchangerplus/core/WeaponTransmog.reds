@@ -345,3 +345,94 @@ public class SCPWeaponGeometryProbe extends ScriptableService {
     this.m_attempted = false;
   }
 }
+
+
+// Scoped read-only entity extraction tracer. Identify the desired custom
+// appearance group by a caller-supplied component, not a weapon family.
+public class SCPWeaponExtractionIdentityProbe extends ScriptableService {
+  private let m_handler: ref<CallbackSystemHandler>;
+  private let m_marker: CName;
+  private let m_roots: array<wref<Entity>>;
+  private let m_lines: array<String>;
+  private let m_ids: array<EntityID>;
+  private let m_paths: array<Uint64>;
+
+  public func Arm(marker: CName) -> Bool {
+    this.Disarm();
+    ArrayClear(this.m_roots);
+    ArrayClear(this.m_lines);
+    ArrayClear(this.m_ids);
+    ArrayClear(this.m_paths);
+    if Equals(marker, n"") || Equals(marker, n"None") { return false; };
+    this.m_marker = marker;
+    this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Extract", this, n"OnExtract");
+    return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
+  }
+
+  public func Disarm() -> Void {
+    if IsDefined(this.m_handler) {
+      this.m_handler.Unregister();
+      this.m_handler = null;
+    };
+  }
+
+  private func Contains(components: array<ref<IComponent>>) -> Bool {
+    let component: ref<IComponent>;
+    for component in components {
+      if IsDefined(component) && Equals(component.GetName(), this.m_marker) { return true; };
+    };
+    return false;
+  }
+
+  protected cb func OnExtract(evt: ref<EntityBuilderEvent>) -> Void {
+    if ArraySize(this.m_lines) >= 16 { return; };
+    let builder = evt.GetEntityBuilder();
+    if !IsDefined(builder) || !builder.HasCustomAppearances() { return; };
+    let groups = builder.GetCustomAppearances();
+    let i: Int32 = 0;
+    while i < ArraySize(groups) {
+      if IsDefined(groups[i]) && this.Contains(groups[i].GetComponents()) {
+        let root: ref<Entity>;
+        if builder.HasEntity() {
+          let template = builder.GetTemplate();
+          if IsDefined(template) { root = template.GetEntity(); };
+        };
+        let weapon = root as WeaponObject;
+        let line = "Type: " + NameToString(builder.GetEntityType()) + " | request record: " + TDBID.ToStringDEBUG(builder.GetRecordID()) +
+          " | appearance: " + NameToString(builder.GetAppearanceName()) + " | custom group: " + IntToString(i) +
+          "/" + IntToString(ArraySize(groups)) + " | group components: " + IntToString(ArraySize(groups[i].GetComponents()));
+        if IsDefined(root) { line = line + " | root class: " + NameToString(root.GetClassName()); };
+        if IsDefined(weapon) { line = line + " | item then: " + TDBID.ToStringDEBUG(ItemID.GetTDBID(weapon.GetItemID())); };
+        ArrayPush(this.m_lines, line);
+        ArrayPush(this.m_roots, root);
+        ArrayPush(this.m_ids, builder.GetEntityID());
+        ArrayPush(this.m_paths, ResRef.GetHash(builder.GetTemplatePath()));
+        if ArraySize(this.m_lines) >= 16 { return; };
+      };
+      i += 1;
+    };
+  }
+
+  public func Count() -> Int32 { return ArraySize(this.m_lines); }
+
+  public func LineAt(i: Int32) -> String {
+    if i < 0 || i >= ArraySize(this.m_lines) { return ""; };
+    let line = this.m_lines[i];
+    let weapon = this.m_roots[i] as WeaponObject;
+    if IsDefined(weapon) {
+      line = line + " | item now: " + TDBID.ToStringDEBUG(ItemID.GetTDBID(weapon.GetItemID()));
+    };
+    return line;
+  }
+
+  public func BuilderIDAt(i: Int32) -> EntityID {
+    if i >= 0 && i < ArraySize(this.m_ids) { return this.m_ids[i]; };
+    let empty: EntityID;
+    return empty;
+  }
+
+  public func TemplateHashAt(i: Int32) -> Uint64 {
+    if i >= 0 && i < ArraySize(this.m_paths) { return this.m_paths[i]; };
+    return 0u;
+  }
+}
