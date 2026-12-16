@@ -531,8 +531,10 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     let weapon = evt.GetEntity() as WeaponObject;
     if !IsDefined(weapon) { return; };
     if ItemID.GetTDBID(weapon.GetItemID()) != ItemID.GetTDBID(this.m_item) { return; };
-    if !(weapon.GetItemID() == this.m_item) {
-      this.Trace(weapon, "matching record, different full ItemID");
+    // The engine's transient assembly ItemID can fail direct equality even
+    // when its inventory record and combined instance hash are identical.
+    if ItemID.GetCombinedHash(weapon.GetItemID()) != ItemID.GetCombinedHash(this.m_item) {
+      this.Trace(weapon, "matching record, different combined instance hash");
       return;
     };
     let system = SCPRuntimeWeaponSystem.Get();
