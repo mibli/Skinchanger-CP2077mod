@@ -5,10 +5,10 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   private persistent let m_weapons: array<ItemID>;
   private persistent let m_looks: array<CName>;
   private persistent let m_variants: array<TweakDBID>;
-  // A bounded serializable cache of engine-resolved component appearances.
+  // A bounded session cache of engine-resolved component appearances.
   // Never contains entities, resource handles or inventory objects.
-  private persistent let m_resolvedVariants: array<TweakDBID>;
-  private persistent let m_resolvedMaps: array<String>;
+  private let m_resolvedVariants: array<TweakDBID>;
+  private let m_resolvedMaps: array<String>;
 
   public static func Get() -> ref<SCPRuntimeWeaponSystem> {
     return GameInstance.GetScriptableSystemsContainer(GetGameInstance()).Get(n"SCPRuntimeWeaponSystem") as SCPRuntimeWeaponSystem;

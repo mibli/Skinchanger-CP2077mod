@@ -16,7 +16,7 @@ Crafted and legacy replacement records are not supported by this backend.
 - There are no per-weapon family or skin-tag aliases. Scope/muzzle attachments
   and the preview proxy mesh are excluded. Application requires an exact name
   and resource hash match, and the target appearance must exist in the mesh.
-- A bounded, save-backed cache retains up to 128 variant maps. Runtime mesh
+- A bounded session cache retains up to 128 variant maps. REDscript does not support persistent String arrays; weapon preferences remain save-backed. Runtime mesh
   resources are loaded asynchronously; only appearance names are cached.
   A saved preference with no cached map needs one inventory visit to resolve.
 - The worker serializes jobs, times out after three seconds, disarms the
@@ -40,8 +40,7 @@ Crafted and legacy replacement records are not supported by this backend.
    notification remains open, press Escape and disable the worker.
 3. Draw the gun and compare the selected look, inventory ID, attachment IDs,
    stats and scope case. Repeat for Grad, Nue, and other catalogue weapons.
-4. Save/reload, re-equip and check Undo/Redo. Cached preferences should apply
-   without opening the inventory again.
+4. Save/reload, re-equip and check Undo/Redo. Within a session, cached preferences should apply without reopening the inventory; after a full restart the maps must be learned again.
 5. On a disposable save copy, uninstall the mod and reload. The original gun
    and attachments should remain; native appearances should return.
 
@@ -54,9 +53,7 @@ re-equip.
 This approach only changes existing compatible mesh appearances, not geometry,
 chunk masks or decal differences outside the appearance tags. The catalogue
 still needs to expose a modded weapon's variants; the resolver itself needs no
-per-model mapping. Maps persisted in the save are not automatically invalidated
-after other mods change assets, but each target is checked against the current
-mesh. In-game verification of the full implementation and redscript compilation
+per-model mapping. Session maps are rebuilt after a restart; each target is checked against the current mesh. In-game verification of the full implementation and redscript compilation
 is still required. Avoid mixing this with other runtime paint systems during
 testing.
 
