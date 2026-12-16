@@ -35,8 +35,11 @@ restored by the legacy workflow before testing.
 - The module reconciles existing entity assemblies at most four times per
   second while preferences exist. It never keeps native component references
   between passes.
-- Housing components are matched by model and numeric assembly suffix;
-  ambiguous matches are skipped. Decals and other components are untouched.
+- Housing components are matched by their canonical mesh resource hashes, not
+  component names. All components referencing the same housing are updated;
+  decals and other meshes are untouched. The hashes are based on the canonical
+  paths used by the scope generator (base game and DLC). Noncanonical housing
+  paths are skipped; in-game verification is still needed for each model.
 - The inventory puppet is supported; preview IDs are mapped only when the
   preview ID matches the held gun through the game's own helper. The separate
   item/clothing preview is not covered yet.

@@ -25,16 +25,47 @@ local function name_string(name)
   return tostring(name):match("%[%[%s*(.-)%s*%-%-%]%]") or ""
 end
 
--- Engine assembly appends numeric suffixes. Match strictly and fail closed
--- if a model has multiple possible housings; never repaint its decals/glass.
-local function is_housing(name, model)
-  return name:match("^w_att__scope_" .. model .. "[_%d]*$") ~= nil
+-- FNV-1a 64-bit hashes of the two canonical housing depot paths:
+-- <base|ep1>/weapons/firearms/attachments/scope/w_att__scope_<model>/
+-- entities/meshes/w_att__scope_<model>[_01].mesh
+-- This is the same housing filename rule as generate-scope-pack.py.
+-- Strings preserve all 64 bits, including CET's LuaJIT unsigned hashes.
+-- Do not infer identity from component names: multiple unrelated meshes
+-- have identical-looking names on long_01 and short_06.
+local HOUSING_HASHES = {
+  short_01 = { ["11820591644851727409"] = true, ["15486276965052571319"] = true },
+  short_02 = { ["10139485671849410253"] = true, ["14019526922557570611"] = true },
+  short_03 = { ["18351232159104803861"] = true, ["10683171639424709979"] = true },
+  short_04 = { ["14331672131868933145"] = true, ["14419122440385291455"] = true },
+  short_05 = { ["11719721707910982057"] = true, ["8998824327355912591"] = true },
+  short_06 = { ["16879993117747476381"] = true, ["121931447557850563"] = true },
+  short_07 = { ["5271199198376620677"] = true, ["438914973583161035"] = true },
+  long_01 = { ["16177741713405767885"] = true, ["10919310306352735283"] = true },
+  long_02 = { ["1213688811025508611"] = true, ["1461635752147956537"] = true },
+  long_03 = { ["751959615084922197"] = true, ["7888639529593349275"] = true },
+  long_04 = { ["14158258589115127599"] = true, ["16383205815586283845"] = true },
+  long_05 = { ["15940888509565926829"] = true, ["3385461014217997011"] = true },
+  long_06 = { ["6068678248580081108"] = true, ["10246188776979375808"] = true },
+  sniper_01 = { ["5423492510349936519"] = true, ["4782958455151122365"] = true },
+  sniper_02 = { ["2806013244486893917"] = true, ["13214697214677560451"] = true },
+  sniper_03 = { ["1400578672973018043"] = true, ["5641608648124775505"] = true },
+}
+
+local function is_housing(component, model)
+  local expected = HOUSING_HASHES[model]
+  if not expected then return false end
+  -- Non-mesh components do not expose this property.
+  local ok, hash = pcall(function() return component.mesh.hash end)
+  if not ok or not hash then return false end
+  local key = tostring(hash):gsub("[Uu][Ll][Ll]$", "")
+  return expected[key] == true
 end
 
 return function(utils, weaponData, swapEngine)
   local Runtime = {}
   local elapsed = 0
   local reportedErrors = {}
+  local missingHousings = {}
 
   local function state()
     return Game.GetScriptableSystemsContainer():Get("SCPRuntimeScopeSystem")
@@ -64,17 +95,20 @@ return function(utils, weaponData, swapEngine)
     local model, tag = resolve_look(scope, system)
     if not model then return end
 
-    local housing
+    -- Multiple components may render different chunks of the same housing
+    -- resource. Apply to each of those, never to the other scope resources.
+    local found = false
     for _, component in ipairs(entity:GetComponents()) do
-      if is_housing(name_string(component:GetName()), model) then
-        if housing then return end -- ambiguous
-        housing = component
+      if is_housing(component, model) then
+        found = true
+        if name_string(component.meshAppearance) ~= tag then
+          component:ChangeAppearance(CName.new(tag), true)
+        end
       end
     end
-    if not housing then return end
-    if name_string(housing.meshAppearance) ~= tag then
-      -- Do not retain native component handles across frames or entity rebuilds.
-      housing:ChangeAppearance(CName.new(tag), true)
+    if not found and not missingHousings[model] then
+      missingHousings[model] = true
+      print("[SkinChangerPlus] Scope transmog: no canonical housing found for " .. model)
     end
   end
 
