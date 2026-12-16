@@ -473,7 +473,7 @@ public abstract class SCPExtras {
     if !SCPExtras.IsQuestWeapon(item) {
       return false;
     }
-    return !SCPExtras.QuestLooksAllowedFor(SCPInventoryVariants.VanillaIdFor(TDBID.ToStringDEBUG(ItemID.GetTDBID(item))));
+    return !SCPExtras.QuestLooksAllowedFor(SCPInventoryVariants.VanillaIdFor(SCPRecordNames.Of(ItemID.GetTDBID(item))));
   }
 
   public static func IsRangedWeapon(item: ItemID) -> Bool {
@@ -1134,13 +1134,13 @@ public class SCPExtrasSystem extends ScriptableSystem {
     } else {
       this.m_lookGun[k] = newGun;
     }
-    this.m_lookNow[k] = StrCmp(TDBID.ToStringDEBUG(this.m_lookRecord[k]), newRecord) == 0 && this.m_lookSeed[k] == newSeed;
+    this.m_lookNow[k] = StrCmp(SCPRecordNames.Of(this.m_lookRecord[k]), newRecord) == 0 && this.m_lookSeed[k] == newSeed;
   }
 
   // "" when the mod never changed this gun's look (then an iconic still has its own record to go back to)
   public func OriginalLook(gun: ItemID) -> String {
     let k: Int32 = this.FindLook(gun);
-    return k >= 0 ? TDBID.ToStringDEBUG(this.m_lookRecord[k]) : "";
+    return k >= 0 ? SCPRecordNames.Of(this.m_lookRecord[k]) : "";
   }
 
   public func OriginalSeed(gun: ItemID) -> Uint32 {

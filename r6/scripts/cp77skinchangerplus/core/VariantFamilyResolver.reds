@@ -289,14 +289,9 @@ public class SCPVariantFamilyResolver extends IScriptable {
   }
 
   public static func GetAppearanceResourceName(recordID: TweakDBID) -> String {
-    let idString: String = SCPRecordNames.Of(recordID);
-    let fieldTDBID: TweakDBID = TDBID.Create(idString + ".appearanceResourceName");
-    let value = TweakDBInterface.GetFlat(fieldTDBID);
-
-    if IsDefined(value) {
-      return ToString(value);
-    }
-    return "";
+    // Resolve the model directly from the record hash; no debug name is required.
+    let resource: String = NameToString(TweakDBInterface.GetCName(recordID + t".appearanceResourceName", n""));
+    return Equals(resource, "None") ? "" : resource;
   }
 
   // * повертає частину імені після токена родини: "Preset_Unity_Neon" -> "Neon"

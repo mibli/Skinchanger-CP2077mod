@@ -532,7 +532,7 @@ abstract class SCPInventoryVariants {
   public static func OnlyPinnedLookOf(vanillaId: String) -> String {
     let pinned: array<TweakDBID> = SCPInventoryVariants.PinnedRecordsFor(vanillaId);
     if ArraySize(pinned) == 1 {
-      return TDBID.ToStringDEBUG(pinned[0]);
+      return SCPRecordNames.Of(pinned[0]);
     }
     return "";
   }
@@ -586,7 +586,7 @@ abstract class SCPInventoryVariants {
       if ArraySize(own) > 0 {
         let label0: String = SCPInventoryVariants.PrettifyVariantSuffix(SCPVariantFamilyResolver.GetVariantDisplayLabel(weaponTDBID));
         for o in own {
-          let ownId: String = TDBID.ToStringDEBUG(o);
+          let ownId: String = SCPRecordNames.Of(o);
           let look0: String = SCPInventoryVariants.PinnedAppearance(ownId);
           if !ArrayContains(seenLooks, look0) {
             ArrayPush(seenLooks, look0);
@@ -627,7 +627,7 @@ abstract class SCPInventoryVariants {
           // One cell per look that actually exists, each one fixed.
           let p: Int32 = 0;
           while p < ArraySize(pinned) {
-            let pinnedId: String = TDBID.ToStringDEBUG(pinned[p]);
+            let pinnedId: String = SCPRecordNames.Of(pinned[p]);
             let appearance: String = SCPInventoryVariants.PinnedAppearance(pinnedId);
             if !ArrayContains(seenLooks, appearance) {
               ArrayPush(seenLooks, appearance);
@@ -1009,6 +1009,7 @@ class SCPVariantCache extends ScriptableService {
 
   private func BuildPinnedIndex() -> Void {
     let prefix: String = SCPInventoryVariants.PinnedPrefix();
+    let seen: ref<SCPStrMap> = SCPStrMap.Create();
     let allWeaponRecords = TweakDBInterface.GetRecords(n"gamedataWeaponItem_Record");
 
     let iconicPrefix: String = SCPInventoryVariants.IconicLookPrefix();
@@ -1021,9 +1022,10 @@ class SCPVariantCache extends ScriptableService {
     for record in allWeaponRecords {
       if IsDefined(record) {
         let recordID: TweakDBID = record.GetID();
-        let name: String = TDBID.ToStringDEBUG(recordID);
+        let name: String = SCPRecordNames.Of(recordID);
         if SCPInventoryVariants.BeginsWith(name, prefix) {
           if !SCPInventoryVariants.IsOtherModsCopy(name) {      // 1.7.10-test9: not Preem's (or anyone's) copies
+            seen.Add(name);
             ArrayPush(this.m_pinnedIds, recordID);
             ArrayPush(this.m_pinnedNames, name);
           } else {
@@ -1032,11 +1034,30 @@ class SCPVariantCache extends ScriptableService {
         } else {
           if SCPInventoryVariants.BeginsWith(name, iconicPrefix) {
             if !SCPInventoryVariants.IsOtherModsCopy(name) {
+              seen.Add(name);
               ArrayPush(this.m_iconicIds, recordID);
               ArrayPush(this.m_iconicNames, name);
             } else {
               this.m_copiesSkipped += 1;
             }
+          }
+        }
+      }
+    }
+    // Also check the shipped names directly in case GetRecords omits a valid custom record.
+    for entry in SCPRecordNames.ShippedLooks() {
+      let name: String = NameToString(entry);
+      let id: TweakDBID = TDBID.Create(name);
+      if !IsDefined(seen.Find(name)) && IsDefined(TweakDBInterface.GetRecord(id) as gamedataWeaponItem_Record) {
+        if SCPInventoryVariants.BeginsWith(name, prefix) && !SCPInventoryVariants.IsOtherModsCopy(name) {
+          ArrayPush(this.m_pinnedIds, id);
+          ArrayPush(this.m_pinnedNames, name);
+          seen.Add(name);
+        } else {
+          if SCPInventoryVariants.BeginsWith(name, iconicPrefix) && !SCPInventoryVariants.IsOtherModsCopy(name) {
+            ArrayPush(this.m_iconicIds, id);
+            ArrayPush(this.m_iconicNames, name);
+            seen.Add(name);
           }
         }
       }
@@ -1060,6 +1081,10 @@ class SCPVariantCache extends ScriptableService {
 
   // 1.7.8-test3: look records made on demand after the index was built (core/SkinOnDemandLooks.reds).
   public func AddMadeLooks(names: array<String>) -> Void {
+    let resolver = SCPRecordNames.Get();
+    if IsDefined(resolver) {
+      resolver.AddMadeLooks(names);
+    }
     if !this.m_pinnedBuilt {
       return;                       // the first build finds them itself
     }

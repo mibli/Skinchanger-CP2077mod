@@ -110,7 +110,7 @@ end
 -- the same name the picker uses, so both sides agree.
 local function resolve_record_name(tdbid)
   local name = Utils.safe_tdbid_to_string(tdbid)
-  if name == "" or Utils.starts_with(name, "Items.") or Utils.starts_with(name, "GiveEmGuns.") then
+  if Utils.starts_with(name, "Items.") or Utils.starts_with(name, "GiveEmGuns.") then
     return name
   end
   local ok, resolved = pcall(function() return SCPModdedLooks.RecordName(tdbid) end)

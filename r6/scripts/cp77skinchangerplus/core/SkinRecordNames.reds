@@ -35,7 +35,7 @@ public class SCPRecordNames extends ScriptableService {
     let name: String = TDBID.ToStringDEBUG(id);
     let self: ref<SCPRecordNames>;
     let found: String;
-    if !StrBeginsWith(name, "<") {
+    if !SCPRecordNames.IsUnknown(name) {
       return name;
     }
     self = SCPRecordNames.Get();
@@ -47,7 +47,7 @@ public class SCPRecordNames extends ScriptableService {
   }
 
   public static func IsUnknown(name: String) -> Bool {
-    return StrBeginsWith(name, "<");
+    return StrLen(name) == 0 || StrBeginsWith(name, "<") || Equals(name, "None");
   }
 
   public func RecoveredCount() -> Int32 {
@@ -75,33 +75,71 @@ public class SCPRecordNames extends ScriptableService {
     return "";
   }
 
-  // Once per session, only the first time an unknown name is met (never on a game where every name is known).
+  // TweakXL's explicit CName array is independent of TDBID.ToStringDEBUG.
+  public static func ShippedLooks() -> array<CName> {
+    return TweakDBInterface.GetCNameArray(t"SkinChangerPlus.shippedLookNames");
+  }
+
+  private func Remember(name: String) -> Void {
+    let key: Uint64 = SCPVanillaWeapons.KeyOf(TDBID.Create(name));
+    let node: ref<SCPLookGroup>;
+    let current: ref<SCPLookGroup>;
+    if this.m_ids.KeyExist(key) {
+      current = this.m_ids.Get(key) as SCPLookGroup;
+      while IsDefined(current) {
+        if Equals(current.key, name) {
+          return;
+        }
+        current = current.next;
+      }
+    }
+    node = new SCPLookGroup();
+    node.key = name;
+    if this.m_ids.KeyExist(key) {
+      node.next = this.m_ids.Get(key) as SCPLookGroup;
+      this.m_ids.Remove(key);
+    }
+    this.m_ids.Insert(key, node);
+  }
+
+  private func RememberLook(name: String) -> Void {
+    this.Remember(name);
+    let parent: String = SCPInventoryVariants.VanillaIdFor(name);
+    if StrBeginsWith(parent, "Items.") && !StrBeginsWith(parent, "Items.SCP") {
+      this.Remember(parent);
+    }
+  }
+
+  // Register exact names created on demand, even if the native name table is incomplete.
+  public func AddMadeLooks(names: array<String>) -> Void {
+    if !this.m_built {
+      this.Build();
+    }
+    for name in names {
+      this.RememberLook(name);
+    }
+  }
+
+  // Build once, using the shipped catalogue first and runtime-known names as a supplement.
   private func Build() -> Void {
-    let seen: ref<SCPStrMap> = SCPStrMap.Create();
-    let added: Int32 = 0;
+    let shipped: Int32 = 0;
     this.m_ids = new inkHashMap();
     this.m_built = true;
+    for entry in SCPRecordNames.ShippedLooks() {
+      let name: String = NameToString(entry);
+      if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(name)) as gamedataWeaponItem_Record) {
+        this.RememberLook(name);
+        shipped += 1;
+      }
+    }
     for record in TweakDBInterface.GetRecords(n"gamedataWeaponItem_Record") {
       if IsDefined(record) {
         let name: String = TDBID.ToStringDEBUG(record.GetID());
         if StrBeginsWith(name, "Items.SCP") {
-          let parent: String = SCPInventoryVariants.VanillaIdFor(name);
-          if StrBeginsWith(parent, "Items.") && !StrBeginsWith(parent, "Items.SCP") && !IsDefined(seen.Find(parent)) {
-            let node: ref<SCPLookGroup> = new SCPLookGroup();
-            let key: Uint64 = SCPVanillaWeapons.KeyOf(TDBID.Create(parent));
-            seen.Add(parent);
-            node.key = parent;
-            if this.m_ids.KeyExist(key) {
-              node.next = this.m_ids.Get(key) as SCPLookGroup;
-              this.m_ids.Remove(key);
-            }
-            this.m_ids.Insert(key, node);
-            added += 1;
-          }
+          this.RememberLook(name);
         }
       }
     }
-    SCPExtras.Log("Record names: a game record's name was unknown, table of " + ToString(added)
-      + " game records named by our look records built");
+    SCPExtras.Log("Record names: " + ToString(shipped) + " shipped look records resolved from catalogue");
   }
 }

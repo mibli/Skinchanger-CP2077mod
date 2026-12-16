@@ -511,8 +511,8 @@ public abstract class SCPModdedLooks {
   // Give 'Em Guns copy is made by CET, so its name may come back unresolved ("<TDBID:...>"). Then try every modded
   // gun's "GiveEmGuns." name and compare the numbers.
   public static func RecordName(id: TweakDBID) -> String {
-    let name: String = TDBID.ToStringDEBUG(id);
-    if StrBeginsWith(name, "Items.") || StrBeginsWith(name, "GiveEmGuns.") || StrLen(name) == 0 {
+    let name: String = SCPRecordNames.Of(id);
+    if StrBeginsWith(name, "Items.") || StrBeginsWith(name, "GiveEmGuns.") {
       return name;
     }
     // 1.7.9-test6: a game gun whose name the game does not know (core/SkinRecordNames.reds - the Warden Pimp/Military/Neon)

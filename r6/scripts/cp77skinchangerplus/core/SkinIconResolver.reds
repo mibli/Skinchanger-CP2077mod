@@ -126,13 +126,13 @@ public abstract class SCPIconResolver {
   public static func HasCustomIcon(variantTDBID: TweakDBID) -> Bool {
     let index: Int32;
     let part: CName;
-    return SCPIconResolver.ReadIconPart(TDBID.ToStringDEBUG(variantTDBID), index, part);
+    return SCPIconResolver.ReadIconPart(SCPRecordNames.Of(variantTDBID), index, part);
   }
 
   // Sets the look's thumbnail on the image. Returns false (image stays hidden) when the
   // look has none or the atlas number is unknown.
   public static func ApplyCustomIcon(variantTDBID: TweakDBID, icon: ref<inkImage>) -> Bool {
-    let idStr: String = TDBID.ToStringDEBUG(variantTDBID);
+    let idStr: String = SCPRecordNames.Of(variantTDBID);
     let index: Int32;
     let part: CName;
 
