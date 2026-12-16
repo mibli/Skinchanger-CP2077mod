@@ -1,0 +1,61 @@
+import copy
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("scope_pack", Path(__file__).with_name("generate-scope-pack.py"))
+pack = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pack)
+
+def doc(root):
+    return {"Header":{"WKitJsonVersion":"0.0.9"}, "Data":{"RootChunk":root,"EmbeddedFiles":[]}}
+
+def template():
+    return doc({"$type":"Multilayer_LayerTemplate","overrides":{"colorScale":[],"roughLevelsOut":[],"metalLevelsOut":[]}, "defaultOverrides":{}})
+
+class ScopeTests(unittest.TestCase):
+    def setUp(self):
+        self.specs = pack.load_config(pack.ROOT / "tools/scope-presets.yaml")
+    def test_config(self):
+        graphite = self.specs["short_01"]["scp_custom_graphite"]
+        self.assertEqual(graphite["roughness"], .75)
+        self.assertEqual(graphite["metalness"], .35)
+        self.assertEqual(graphite["layers"], [0])
+    def test_template(self):
+        original = template()
+        clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_graphite"], "scp_custom_graphite")
+        self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], [0,.75])
+        self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"],[0,.35])
+        self.assertEqual(clone["overrides"]["colorScale"][0]["v"],[72/255,74/255,77/255])
+        self.assertEqual(original, template())
+    def test_setup_only_selected_layer(self):
+        layer = {"material":pack.ref("base/material.mltemplate"),"colorScale":pack.cname("vanilla"),"overrides":pack.cname("None")}
+        setup = doc({"layers":[copy.deepcopy(layer), copy.deepcopy(layer)]})
+        class Assets:
+            def get(self, p):
+                return copy.deepcopy(setup if p.suffix == ".mlsetup" else template())
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d)
+            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), self.specs["short_01"]["scp_custom_graphite"],"scp_custom_graphite")
+            result = pack.root(pack.read_json(src / (str(out)+".json")))
+            self.assertEqual(result["layers"][1], layer)
+            self.assertEqual(pack.value(result["layers"][0]["colorScale"]), "scp_custom_graphite")
+            self.assertEqual(len(files), 2)
+    def test_catalogue_and_tweaks(self):
+        # Exercise all supported model branches and legendary records.
+        specs = {m:self.specs["short_01"] for m in pack.MODELS}
+        old = (pack.ROOT / pack.CAT).read_text()
+        new = pack.patch_catalogue(old,specs)
+        self.assertEqual(new.count('return "scp_custom_graphite";'),16)
+        self.assertEqual(new.count('return "scp_custom_matte_black";'),16)
+        self.assertEqual(new.count('return "Graphite";'),1)
+        record = pack.tweak_records((pack.ROOT / pack.RECORDS).read_text(),specs)
+        self.assertEqual(record.count("visualTags: [ scp_custom_graphite ]"),22)
+        self.assertIn("Items.SCP_w_att_scope_long_04_legendary__scp_custom_graphite:",record)
+        self.assertIn("$base: Items.w_att_scope_long_04_legendary",record)
+    def test_fnv(self):
+        self.assertEqual(pack.fnv(Path("scp_darkgrey/scopes/short_01.mlsetup")),12999651508205695114)
+
+if __name__ == "__main__":
+    unittest.main()
