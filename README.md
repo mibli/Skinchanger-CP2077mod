@@ -14,7 +14,6 @@ Stats, upgrades, attachments and item level are preserved after the swap.
 - [ArchiveXL](https://www.nexusmods.com/cyberpunk2077/mods/4198)
 - [TweakXL](https://www.nexusmods.com/cyberpunk2077/mods/4197)
 - [Codeware](https://www.nexusmods.com/cyberpunk2077/mods/7780)
-- [RedFileSystem](https://www.nexusmods.com/cyberpunk2077/mods/7581)
 
 ---
 

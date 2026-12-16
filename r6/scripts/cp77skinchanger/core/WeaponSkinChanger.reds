@@ -1,9 +1,8 @@
 import Codeware.UI.*
-import RedFileSystem.*
 
 
 // Core-логіка: сервіси, дані про варіанти, перевірка приєднань,
-// міст до RedFileSystem, хуки на інвентар. Сама побудова UI-попапу
+// міст до CET, хуки на інвентар. Сама побудова UI-попапу
 // (WSSInventoryPopup, WSSMessagePopup, WSSUILabels) винесена в
 // окремий файл UI/SkinSwapperMenu.reds — обидва файли компілюються
 // в одному глобальному просторі імен redscript, тож перехресні
@@ -333,6 +332,7 @@ class WSSSelectionService extends ScriptableService {
 
 class WSSBridgeStateService extends ScriptableService {
   private let m_bridgeActive: Bool;
+  private let m_pendingCommand: String;
 
   public static func Get() -> ref<WSSBridgeStateService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"WSSBridgeStateService") as WSSBridgeStateService;
@@ -340,55 +340,48 @@ class WSSBridgeStateService extends ScriptableService {
 
   public func SetBridgeActive(active: Bool) -> Void {
     this.m_bridgeActive = active;
+    if !active {
+      this.m_pendingCommand = "";
+    }
   }
 
   public func IsBridgeActive() -> Bool {
     return this.m_bridgeActive;
   }
-}
 
-class WSSFileSystemService extends ScriptableService {
-  private let m_storage: ref<FileSystemStorage>;
-
-  public static func Get() -> ref<WSSFileSystemService> {
-    return GameInstance.GetScriptableServiceContainer().GetService(n"WSSFileSystemService") as WSSFileSystemService;
-  }
-
-  private func OnLoad() {
-    this.m_storage = FileSystem.GetSharedStorage();
-  }
-
-  public func GetStorage() -> ref<FileSystemStorage> {
-    if !IsDefined(this.m_storage) {
-      this.m_storage = FileSystem.GetSharedStorage();
+  // The REDscript popup and CET already share this service. Keep the
+  // command in memory instead of sending it through a temporary file.
+  public func QueueCommand(payload: String) -> Bool {
+    if !this.m_bridgeActive || Equals(payload, "") || !Equals(this.m_pendingCommand, "") {
+      return false;
     }
 
-    return this.m_storage;
+    this.m_pendingCommand = payload;
+    return true;
+  }
+
+  // Return and clear the pending command before CET executes the swap.
+  public func TakeCommand() -> String {
+    let payload: String;
+    if !this.m_bridgeActive || Equals(this.m_pendingCommand, "") {
+      return "";
+    }
+
+    payload = this.m_pendingCommand;
+    this.SetBridgeActive(false);
+    return payload;
   }
 }
 
 abstract class WSSCommandBridge {
   public static func QueueSwap(itemKey: String, baseId: String, variantId: String) -> Bool {
-    let service = WSSFileSystemService.Get();
-    let storage: ref<FileSystemStorage>;
-    let file: ref<File>;
-    let payload = "swap|" + itemKey + "|" + baseId + "|" + variantId;
+    let service = WSSBridgeStateService.Get();
 
     if !IsDefined(service) {
       return false;
     }
 
-    storage = service.GetStorage();
-    if !IsDefined(storage) {
-      return false;
-    }
-
-    file = storage.GetFile("SkinChanger.command.txt");
-    if !IsDefined(file) {
-      return false;
-    }
-
-    return file.WriteText(payload, FileSystemWriteMode.Truncate);
+    return service.QueueCommand("swap|" + itemKey + "|" + baseId + "|" + variantId);
   }
 }
 
