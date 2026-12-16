@@ -143,3 +143,65 @@ public class SCPWeaponResolverProbe extends ScriptableService {
     return null;
   }
 }
+
+// Read-only diagnostics for the entity builder, before components initialize.
+// Explicitly armed from CET; never changes the player's entity or inventory.
+public class SCPWeaponAssemblyProbe extends ScriptableService {
+  private let m_handler: ref<CallbackSystemHandler>;
+  private let m_lines: array<String>;
+
+  public func Arm() -> Bool {
+    this.Disarm();
+    ArrayClear(this.m_lines);
+    this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Extract", this, n"OnExtract")
+      .AddTarget(EntityTarget.Type(n"WeaponObject"));
+    return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
+  }
+
+  public func Disarm() -> Void {
+    if IsDefined(this.m_handler) {
+      this.m_handler.Unregister();
+      this.m_handler = null;
+    };
+  }
+
+  private func Describe(label: String, components: array<ref<IComponent>>) -> Void {
+    let line: String = label;
+    let component: ref<IComponent>;
+    for component in components {
+      if IsDefined(component) && (component.IsA(n"entSkinnedMeshComponent") || component.IsA(n"entMeshComponent")) {
+        line = line + " | " + NameToString(component.GetName());
+        if StrLen(line) > 16000 { break; };
+      };
+    };
+    ArrayPush(this.m_lines, line);
+  }
+
+  protected cb func OnExtract(evt: ref<EntityBuilderEvent>) -> Void {
+    if ArraySize(this.m_lines) >= 48 { return; };
+    let builder = evt.GetEntityBuilder();
+    if !IsDefined(builder) { return; };
+    ArrayPush(this.m_lines, "Record: " + TDBID.ToStringDEBUG(builder.GetRecordID()) + " | Appearance: " + NameToString(builder.GetAppearanceName()));
+    let template = builder.GetTemplate();
+    if IsDefined(template) {
+      this.Describe("Template visual components", template.GetComponents());
+    };
+    if builder.HasAppearance() {
+      let appearance = builder.GetAppearance();
+      if IsDefined(appearance) {
+        this.Describe("Appearance visual components", appearance.GetComponents());
+      };
+    };
+    if builder.HasCustomAppearances() {
+      let custom: ref<EntityBuilderAppearanceWrapper>;
+      for custom in builder.GetCustomAppearances() {
+        if ArraySize(this.m_lines) >= 48 { break; };
+        if IsDefined(custom) {
+          this.Describe("Custom appearance visual components", custom.GetComponents());
+        };
+      };
+    };
+  }
+
+  public func Lines() -> array<String> { return this.m_lines; }
+}
