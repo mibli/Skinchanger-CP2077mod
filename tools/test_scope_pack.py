@@ -31,7 +31,7 @@ class ScopeTests(unittest.TestCase):
         clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_graphite"], ("vanilla",)*3)
         self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], {"Elements": [0,.75]})
         self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"], {"Elements": [0,.35]})
-        self.assertEqual(clone["overrides"]["colorScale"][0]["v"], {"Elements": [72/255,74/255,77/255]})
+        self.assertEqual(clone["overrides"]["colorScale"][0]["v"], {"Elements": [52/255,54/255,58/255]})
         self.assertEqual(original, template())
         self.assertEqual(clone["overrides"]["colorScale"][1], pack.root(original)["overrides"]["colorScale"][1])
         self.assertEqual(pack.value(clone["overrides"]["colorScale"][0]["n"]), "vanilla")
@@ -65,6 +65,24 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(layers[0]["material"], layers[2]["material"])
             self.assertNotEqual(layers[0]["material"], layers[1]["material"])
             self.assertEqual(layers[3], other)
+    def test_auto_layer_selection_and_report(self):
+        def layer(path, opacity=1, combined="None"):
+            return {"material":pack.ref(path), "colorScale":pack.cname("vanilla"),
+                "overrides":pack.cname(combined), "opacity":opacity}
+        layers = [
+            layer("base/surfaces/materials/plastic/body.mltemplate"),
+            layer("base/surfaces/materials/metal/frame.mltemplate"),
+            layer("base/surfaces/materials/glass/glass.mltemplate"),
+            layer("base/surfaces/materials/plastic/overlay.mltemplate", .5),
+            layer("base/surfaces/materials/metal/hidden.mltemplate", 0),
+            layer("base/surfaces/materials/plastic/combined.mltemplate", 1, "preset"),
+            layer("base/surfaces/materials/special/unused.mltemplate"),
+        ]
+        self.assertEqual(pack.suggest_layers(layers), [0,1])
+        self.assertEqual(pack.layer_info(layers[2], 2)["family"], "glass")
+        self.assertFalse(pack.layer_info(layers[3], 3)["suggested"])
+        specs = pack.load_config(pack.ROOT / "tools/scope-presets.yaml", ["long_01"])
+        self.assertEqual(specs["long_01"]["scp_custom_graphite"]["layers"], "auto")
     def test_catalogue_and_tweaks(self):
         # Exercise all supported model branches and legendary records.
         specs = {m:self.specs["short_01"] for m in pack.MODELS}
