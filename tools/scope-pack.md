@@ -40,8 +40,11 @@ hex color; lighting and existing textures still affect it. Roughness and
 metalness set the template's output-level bias with zero scale. Default
 `layers: [0]` edits the first housing material layer, leaving other layers,
 masks, glass and auxiliary meshes unchanged. Per-model/preset overrides can
-select other housing layers by zero-based indices. Inspect the exported
-setup before doing so; layers may represent logos or other details.
+select other housing layers by zero-based indices. The GimletEye config selects layers 0–6, 12 and 18 based on the vanilla
+material list; glass, dirt and other detail layers remain unchanged.
+The generator edits existing named presets in private template copies.
+Inspect the exported setup before editing selections; some layers may
+represent logos or other details.
 No third-party recolour assets are required or included.
 
 Never commit the cache, debug exports, or generated game resources.
