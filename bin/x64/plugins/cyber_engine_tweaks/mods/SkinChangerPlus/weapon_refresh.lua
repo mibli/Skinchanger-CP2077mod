@@ -3,6 +3,7 @@
 local M={}
 function M.new(runtime,utils)
   local enabled,job,elapsed=false,nil,0
+  local waiting,sequence={},0 -- exact item keys; one active transition at a time
   local animation,lastGameplay="instant",nil
   local fastFor=0
   local function log(s) print("[SkinChangerPlus] Weapon refresh: "..s) end
@@ -25,6 +26,7 @@ function M.new(runtime,utils)
   local function finish(reason)
     if reason then log(reason) end
     if job and job.stage~="waiting" then fastFor=.35 end
+    if job and waiting[job.key]==job then waiting[job.key]=nil end
     job=nil
   end
   local function hand(p)
@@ -36,7 +38,7 @@ function M.new(runtime,utils)
     return w and key(w:GetItemID()) or ""
   end
   local self={}
-  function self.reset_session() job,elapsed,lastGameplay,fastFor=nil,0,nil,0 end
+  function self.reset_session() job,elapsed,lastGameplay,fastFor,waiting,sequence=nil,0,nil,0,{},0 end
   function self.isFast() return fastFor>0 or (job~=nil and job.stage~="waiting") end
   function self.animation(mode)
     if mode~=nil then
@@ -48,27 +50,47 @@ function M.new(runtime,utils)
   function self.enable(value)
     enabled=value==true
     -- Do not abandon a request after it detached a preview or holstered a weapon.
-    if not enabled and job and job.stage=="waiting" and not job.previewPending then finish() end
+    if not enabled then
+      for k,v in pairs(waiting) do if v~=job or (v.stage=="waiting" and not v.previewPending) then waiting[k]=nil end end
+      if job and job.stage=="waiting" and not job.previewPending then finish() end
+    end
     return enabled
+  end
+  function self.noteSelection(id)
+    local k=key(id)
+    for otherKey,v in pairs(waiting) do
+      if otherKey~=k and v.stage=="waiting" then v.origin="restore";v.mode="instant" end
+    end
+  end
+  function self.isPending(id,variant)
+    local k=key(id)
+    local v=waiting[k]
+    return (v and v.variant==variant) or (job and job.key==k and job.variant==variant) or false
   end
   function self.queue(id,variant,expected,origin)
     if not enabled or (not runtime.menuOpen() and origin~="restore") or key(id)=="" then return false end
-    if job and (job.stage~="waiting" or job.previewPending) then
-      log("previous refresh still completing; not starting another")
-      return false
-    end
     local p,es,e,ts=context()
     if not p or not ts:HasItem(p,id) then return false end
     local s=e:GetSlotIndex(id)
-    if type(s)~="number" or s<0 or key(itemAt(e,s))~=key(id) then return false end
+    if type(s)~="number" or s<0 or s>2 or key(itemAt(e,s))~=key(id) then return false end
+    local k=key(id)
+    local existing=waiting[k]
+    -- Passive recovery must not replace an already queued explicit selection.
+    if origin=="restore" and existing and existing.variant==variant and existing.slot==s then return true end
+    if origin~="restore" then
+      -- Only the newest intentional selection may automatically draw a gun.
+      -- Older requests stay pending, but never interrupt the current weapon.
+      self.noteSelection(id)
+    end
     local prior=runtime.menuOpen() and lastGameplay and lastGameplay.owner==entity(p) and lastGameplay or nil
     local before=prior and prior.held or hand(p)
     local leftBefore=prior and prior.left or left_hand(p,ts)
-    job={id=id,key=key(id),variant=variant,expected=expected,slot=s,owner=entity(p),stage="waiting",age=0,
+    sequence=sequence+1
+    waiting[k]={id=id,key=k,variant=variant,expected=expected or {},slot=s,owner=entity(p),stage="waiting",age=0,sequence=sequence,
       wasHeld=before~="" or leftBefore~="",heldKnown=prior~=nil or before~="" or leftBefore~="",
-      restoreOther=origin=="restore" and ((before~="" and before~=key(id)) or leftBefore~=""),
       beforeKey=before,beforeLeft=leftBefore,origin=origin,mode=origin=="restore" and "instant" or animation}
     log("queued slot "..s.." for one refresh")
+    if not job then job=waiting[k] end
     return true
   end
   local function missing(w,expected)
@@ -126,8 +148,63 @@ function M.new(runtime,utils)
       log("preview detach refused")
     else log("preview detached for rebuild") end
   end
-  local function matching_slot(p,e,ts)
-    return key(itemAt(e,job.slot))==job.key and ts:HasItem(p,job.id)
+  local function matching_slot(p,e,ts,v)
+    v=v or job
+    return v and entity(p)==v.owner and key(itemAt(e,v.slot))==v.key and ts:HasItem(p,v.id)
+  end
+  local function prune(p,e,ts)
+    for k,v in pairs(waiting) do
+      if v.stage=="waiting" and not v.previewPending and entity(p)==v.owner and ts:HasItem(p,v.id) and not matching_slot(p,e,ts,v) then
+        local slot=e:GetSlotIndex(v.id)
+        if type(slot)=="number" and slot>=0 and slot<=2 and key(itemAt(e,slot))==v.key then
+          v.slot=slot
+          log("same item moved to slot "..slot.."; kept pending refresh")
+        end
+      end
+      if not matching_slot(p,e,ts,v) or runtime.current(v.id)~=v.variant then
+        waiting[k]=nil
+        if v==job and v.stage=="waiting" then job=nil end
+        log("equipment or selection changed; discarded slot "..v.slot)
+      end
+    end
+    if job and not matching_slot(p,e,ts,job) then finish("equipment changed; cancelled") end
+  end
+  local function choose(p,ts,menu,closing)
+    if job and job.stage~="waiting" then return end
+    if job and job.previewPending and menu then return end
+    if job and job.previewPending then job.previewPending=nil end
+    local current=hand(p)
+    local left=left_hand(p,ts)
+    if closing and current=="" and lastGameplay and lastGameplay.owner==entity(p) then
+      current,left=lastGameplay.held,lastGameplay.left
+    end
+    local previewKey=""
+    if menu then
+      local w=runtime.preview()
+      if w then
+        local original=runtime.previewOriginalID and runtime.previewOriginalID(w)
+        previewKey=key(original or w:GetItemID())
+      end
+    end
+    local best,priority=nil,-1
+    for _,v in pairs(waiting) do
+      if v.stage=="waiting" then
+        local score
+        if menu then
+          score=(previewKey==v.key and not v.previewDone) and 3 or (v.origin~="restore" and 2 or 1)
+        elseif v.origin~="restore" then score=3
+        elseif left=="" and (current==v.key or current=="") then score=current==v.key and 2 or 1 end
+        if score and (score>priority or (score==priority and v.sequence>best.sequence)) then
+          best,priority=v,score
+        end
+      end
+    end
+    job=best
+    if job and not menu and job.origin=="restore" then
+      job.wasHeld=current==job.key
+      job.heldKnown=true
+      job.beforeKey,job.beforeLeft=current,left
+    end
   end
   local function rebuild(p,e,ts)
     if not matching_slot(p,e,ts) then finish("equipment changed; cancelled");return end
@@ -155,17 +232,20 @@ function M.new(runtime,utils)
     elapsed=elapsed+dt
     -- A pending transition is checked each frame; idle sampling stays cheap.
     -- The menu-close observer bypasses even the frame wait for the holster.
-    if not closing and not job and elapsed<.1 then return end
+    if not closing and not job and next(waiting)==nil and elapsed<.1 then return end
     local step=closing and 0 or elapsed;elapsed=0
     if not runtime.ready() then
       lastGameplay=nil
       if job then finish("world context lost; cancelled") end
+      waiting={}
       return
     end
     local p,es,e,ts,extras=context()
-    if not p then lastGameplay=nil;if job then finish("player unavailable; cancelled") end;return end
+    if not p then lastGameplay=nil;if job then finish("player unavailable; cancelled") end;waiting={};return end
     local menu=runtime.menuOpen()
     if closing then menu=false end
+    prune(p,e,ts)
+    choose(p,ts,menu,closing)
     if not job then
       if not menu then lastGameplay={owner=entity(p),held=hand(p),left=left_hand(p,ts)} end
       return
@@ -183,8 +263,8 @@ function M.new(runtime,utils)
       local left=left_hand(p,ts)
       -- An intentional selection may replace the previously drawn weapon.
       -- A passive save recovery, however, must not switch weapons for V.
-      if job.origin=="restore" and (job.restoreOther or (current~="" and current~=job.key) or left~="") then
-        finish("saved finish deferred while another weapon is drawn");return
+      if job.origin=="restore" and ((current~="" and current~=job.key) or left~="") then
+        job=nil;return -- preserve pending request until a matching natural draw
       end
       if not job.heldKnown and (current~="" or left~="") then job.wasHeld=true end
       if next(job.expected) and current==job.key and not missing(held,job.expected) then
@@ -259,7 +339,7 @@ function M.new(runtime,utils)
     end
   end
   function self.menuUpdate(inMenu)
-    if inMenu~=false or not enabled or not job or job.stage~="waiting" then return end
+    if inMenu~=false or not enabled or (not job and next(waiting)==nil) or (job and job.stage~="waiting") then return end
     self.tick(0,true)
   end
   function self.install_hooks()

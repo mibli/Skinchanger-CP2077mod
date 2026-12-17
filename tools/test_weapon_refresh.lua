@@ -110,3 +110,53 @@ refresh.tick(.05);assert(#requests==4)
 held=ent("gun",30,true);refresh.tick(.016)
 assert(refresh.isFast())
 print("Menu-exit callback and frame-based rebuild timing passed")
+
+-- Two intentional selections in one menu: the most recent is applied
+-- immediately; the older request stays pending for its own natural draw.
+local slots={[0]="gun",[1]="second"}
+local owned={gun=true,second=true}
+e.GetSlotIndex=function(_,id)for slot,v in pairs(slots) do if v==id then return slot end end;return -1 end
+e.GetItemInEquipSlot=function(_,area,s)assert(area=="Weapon");return slots[s] end
+local rebuilt={}
+e.EquipItem=function(_,id,s,block,force)assert(slots[s]==id and block and not force and not held);rebuilt[#rebuilt+1]=id end
+ts.HasItem=function(_,owner,id)return owner==p and owned[id]==true end
+local multi=M.new(runtime,{item_instance_key=function(id)return id end})
+multi.enable(true)
+menu=false;held=ent("gun",100);multi.tick(.25)
+menu=true;preview=nil
+assert(multi.queue("gun","dex",expected))
+assert(multi.queue("second","dex",expected))
+assert(multi.isPending("gun","dex") and multi.isPending("second","dex"))
+menu=false;multi.tick(.25);multi.tick(.25);multi.tick(.25)
+assert(rebuilt[1]=="second")
+multi.tick(.25);multi.tick(.25)
+assert(requests[#requests].itemID=="second")
+held=ent("second",101,true);multi.tick(.25);multi.tick(.25)
+assert(multi.isPending("gun","dex") and not multi.isPending("second","dex"))
+assert(#rebuilt==1)
+held=ent("gun",102);multi.tick(.25);multi.tick(.25);multi.tick(.25)
+assert(rebuilt[2]=="gun")
+multi.tick(.25);multi.tick(.25)
+assert(requests[#requests].itemID=="gun")
+held=ent("gun",103,true);multi.tick(.25)
+assert(not multi.isPending("gun","dex"))
+print("Independent jobs: latest selection draws immediately, older waits for natural draw")
+
+-- Even a selection without an actual refresh request supersedes an older
+-- auto-draw. Unequipping or stashing the old item cancels it by identity.
+menu=true;preview=nil
+assert(multi.queue("gun","dex",expected))
+multi.noteSelection("second")
+menu=false;held=ent("second",104,true);multi.tick(.25)
+assert(multi.isPending("gun","dex") and #rebuilt==2)
+slots[0]=nil;owned.gun=false;multi.tick(.25)
+assert(not multi.isPending("gun","dex") and #rebuilt==2)
+-- A preview already detached for a now-stashed item must not be reattached.
+slots[0]="gun";owned.gun=true;menu=true;preview=ent("gun",105)
+assert(multi.queue("gun","dex",expected))
+local previousOps=#ops
+multi.tick(.25);assert(#ops==previousOps+1 and ops[#ops]=="remove")
+slots[0]=nil;owned.gun=false
+multi.tick(.25)
+assert(#ops==previousOps+1 and not multi.isPending("gun","dex"))
+print("Selection without rebuild supersedes old draw; unequip and stash cancel detached preview")

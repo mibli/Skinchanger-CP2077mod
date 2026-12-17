@@ -256,7 +256,7 @@ return function(utils, weaponData, resolver)
 
   -- Read the real equipped slots before the rendered weapon is attached. This
   -- only requests target previews; it never changes the loadout or arms decals.
-  function Runtime.equippedIDs()
+  function Runtime.equippedIDs(allowEmpty)
     local player = Game.GetPlayer()
     local container, ts = Game.GetScriptableSystemsContainer(), Game.GetTransactionSystem()
     local es = container and container:Get("EquipmentSystem")
@@ -268,7 +268,7 @@ return function(utils, weaponData, resolver)
       if id and ItemID.IsValid(id) and ts:HasItem(player,id) then ids[#ids+1] = id end
     end
     -- Do not prune saved data on a transient empty equipment view during load.
-    return #ids > 0 and ids or nil
+    return (#ids > 0 or allowEmpty==true) and ids or nil
   end
 
   function Runtime.equippedFinishes()
@@ -372,6 +372,7 @@ return function(utils, weaponData, resolver)
       if not Runtime.forget(weapon.itemID) then
         return { ok = false, message = "Weapon transmog storage unavailable." }
       end
+      if Runtime.refreshBridge and Runtime.refreshBridge.noteSelection then Runtime.refreshBridge.noteSelection(weapon.itemID) end
       return { ok = true, message = "Original weapon finish restored on re-equip." }
     end
     local base, look = variant_parts(target)

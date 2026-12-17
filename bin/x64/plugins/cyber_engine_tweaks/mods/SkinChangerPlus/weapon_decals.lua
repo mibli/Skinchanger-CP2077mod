@@ -37,7 +37,8 @@ function Decals.new(resolver,runtime,utils,geometry)
   local active, pending, enabled, elapsed = nil, nil, false, 0
   local resume, prewarmDone = false, false
   local probeKey -- explicit opt-in isolation from the normal visibility worker
-  local equipSignature
+  local equipSignature,equipSeen,equipStable,equipPolls,equipPruned
+  local pendingJobs,pendingSequence={},0
   local savedRefresh = {} -- one cache-only retry per item, then menu fallback
   -- Remember injected resources by exact inventory instance, not transient
   -- entity ID. The engine can move/re-enable cached components on redraw.
@@ -118,9 +119,13 @@ function Decals.new(resolver,runtime,utils,geometry)
     local player=Game.GetPlayer()
     return player and player:GetWeaponRight()
   end
-  local function clear()
+  local function discard_pending(job)
+    if job and pendingJobs[job.key]==job then pendingJobs[job.key]=nil end
+    if pending==job then pending=nil end
+  end
+  local function clear(all)
     probeKey=nil
-    pending=nil
+    if all then pending=nil;pendingJobs={} end
     resume=false
     local sys=service()
     if sys then sys:Clear() end
@@ -137,7 +142,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     enabled=value==true
     resolver.enable_decal_capture(enabled)
     if not enabled then
-      clear()
+      clear(true)
       local sys=saved_state and saved_state()
       if sys and sys.StopSavedAssembly then sys:StopSavedAssembly() end
     else resume=true;prewarmDone=false end
@@ -194,6 +199,19 @@ function Decals.new(resolver,runtime,utils,geometry)
       if not marker then
         for n in pairs(source) do
           if namespace(n)==namespace(e.name) and n:lower():find("decal",1,true) and not target[n] then
+            local j=1
+            while j<=#n and j<=#e.name and n:sub(j,j)==e.name:sub(j,j) do j=j+1 end
+            if j>score or (j==score and marker and n<marker) then marker,score=n,j end
+          end
+        end
+      end
+      -- A target can add a decal without changing any existing component
+      -- (e.g. Neon). An unchanged exact source name+resource is also a valid
+      -- model-group marker, provided it belongs to the same decal namespace.
+      if not marker then
+        for n,v in pairs(source) do
+          local t=target[n]
+          if n~=e.name and namespace(n)==namespace(e.name) and n:lower():find("decal",1,true) and t and t.hashKey==v.hashKey then
             local j=1
             while j<=#n and j<=#e.name and n:sub(j,j)==e.name:sub(j,j) do j=j+1 end
             if j>score or (j==score and marker and n<marker) then marker,score=n,j end
@@ -350,10 +368,31 @@ function Decals.new(resolver,runtime,utils,geometry)
     local key=utils.item_instance_key(id)
     if key=="" then return end
     if active and active.key==key and active.variant==variant then return end
+    local existing=pendingJobs[key]
+    if origin=="restore" and existing and existing.variant==variant then return end
     if active then clear() end
+    if origin~="restore" then
+      if runtime.refreshBridge and runtime.refreshBridge.noteSelection then runtime.refreshBridge.noteSelection(id) end
+      for k,v in pairs(pendingJobs) do if k~=key then v.origin="restore" end end
+    end
+    -- Exact equipped weapon IDs can be prepared independently. A matching
+    -- newer selection replaces only its own old preparation request.
+    local wasEquipped=false
+    if runtime.equippedIDs then
+      for _,v in ipairs(runtime.equippedIDs(true) or {}) do
+        if utils.item_instance_key(v)==key then wasEquipped=true;break end
+      end
+    end
+    if not existing then
+      local count,oldest=0,nil
+      for _,v in pairs(pendingJobs) do count=count+1;if not oldest or v.sequence<oldest.sequence then oldest=v end end
+      if count>=8 then discard_pending(oldest) end
+    end
     savedRefresh[key]=nil
     resume=false
-    pending={id=id,key=key,variant=variant,origin=origin,forceClone=forceClone}
+    pendingSequence=pendingSequence+1
+    pending={id=id,key=key,variant=variant,origin=origin,forceClone=forceClone,wasEquipped=wasEquipped,sequence=pendingSequence}
+    pendingJobs[key]=pending
     log("queued selected item for automatic decal preparation")
   end
   function self.test(apply)
@@ -386,31 +425,37 @@ function Decals.new(resolver,runtime,utils,geometry)
   local function prepare_pending(dt)
     local job=pending
     if not job then return end
-    if runtime.current(job.id)~=job.variant then pending=nil;return end
-    if runtime.menuOpen and not runtime.menuOpen() then
-      if job.native or job.origin=="restore" then return end
+    if runtime.current(job.id)~=job.variant then discard_pending(job);return end
+    local menu=not runtime.menuOpen or runtime.menuOpen()
+    if not menu then
+      -- A menu exit while tokens are pending must not produce a delayed,
+      -- unexpected weapon swap. A ready native plan may still schedule a
+      -- passive rebuild; unresolved recipes wait until inventory is open.
+      job.origin="restore"
+      if not job.native then return end
     end
 
     if job.native then
       local sys=saved_state()
       if sys and sys.SavedAssemblyReady and sys:SavedAssemblyReady(job.id) then
         if not job.readyLogged then log("fresh extraction resources ready");job.readyLogged=true end
-        if dispatch_refresh(job,job.count,job.expected,"native") then pending=nil
+        if dispatch_refresh(job,job.count,job.expected,"native") then discard_pending(job)
         else
           job.dispatchWait=(job.dispatchWait or 0)+(dt or 0)
           if job.dispatchWait>=4 then
             log("refresh unavailable; keep native plan for next assembly")
-            pending=nil;resume=true
+            discard_pending(job);resume=true
           end
         end
         return
       end
+      if not menu then return end
       job.wait=(job.wait or 0)+(dt or 0)
       if job.wait<4 then return end
       if sys and sys.ReleaseSavedAssembly then sys:ReleaseSavedAssembly(job.id) end
       log("fresh extraction timed out; using legacy clone")
       local result,expected=arm_clone(job.id,job.variant,job.plan,resolver.decal_prototypes(job.variant) or {})
-      pending=nil
+      discard_pending(job)
       dispatch_refresh(job,result,expected)
       return
     end
@@ -434,13 +479,13 @@ function Decals.new(resolver,runtime,utils,geometry)
       prepare_pending(0)
       return
     end
-    pending=nil
+    discard_pending(job)
     dispatch_refresh(job,result,expected)
   end
   local function reconcile(w)
     if not w or not w:IsAttached() then return end
     local previewID=runtime.previewOriginalID and runtime.previewOriginalID(w)
-    if previewID and pending and pending.key==utils.item_instance_key(previewID) then return end
+    if previewID and pendingJobs[utils.item_instance_key(previewID)] then return end
     reconcile_visibility(w)
     if not active or utils.item_instance_key(original_id(w))~=active.key then return end
     local entity=entity_key(w)
@@ -514,7 +559,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
   end
   local function recover_saved(live,preview)
-    if not enabled or not resume or pending then return end
+    if not enabled or not resume then return end
     if runtime.menuOpen and not runtime.menuOpen() then return end
     if active then
       local sys=service()
@@ -539,6 +584,7 @@ function Decals.new(resolver,runtime,utils,geometry)
           if saved_complete(w,id) then return end
           local sys = saved_state()
           local key=utils.item_instance_key(id)
+          if pendingJobs[key] or (runtime.refreshBridge and runtime.refreshBridge.isPending and runtime.refreshBridge.isPending(id,variant)) then return end
           -- If the exact item was already assembled before the saved tokens
           -- loaded, retry from the cache without opening a preview. Never
           -- force a different weapon into the player's hands.
@@ -573,10 +619,84 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
   end
   function self.deferPreview(id,variant)
-    return pending~=nil and pending.variant==variant and pending.key==utils.item_instance_key(id)
+    local job=pendingJobs[utils.item_instance_key(id)]
+    return job~=nil and job.variant==variant
+  end
+  local function track_equipment(menu)
+    if not enabled or not runtime.equippedIDs then return end
+    local ids=runtime.equippedIDs(true)
+    if not ids then equipSignature,equipPolls=nil,nil;return end
+    local keys,byKey={},{}
+    for _,id in ipairs(ids) do
+      local k=utils.item_instance_key(id)
+      if k~="" then keys[#keys+1]=k;byKey[k]=id end
+    end
+    local sig=table.concat(keys,"|")
+    if equipSignature~=sig then equipSignature,equipPolls=sig,1;return end
+    equipPolls=(equipPolls or 0)+1
+    if equipPolls<3 then return end
+    -- Never treat an initial empty loadout during load as a real unequip.
+    if #keys==0 and not menu then return end
+    local sys=saved_state()
+    -- Persisted recipes are pruned only in a stable menu context. Equipment
+    -- slots can still be populating in the first gameplay frames of a load.
+    if menu and equipPruned~=sig and sys and sys.PruneEquippedFinishes then
+      sys:PruneEquippedFinishes(ids)
+      equipPruned=sig
+    end
+    if equipStable==sig then return end
+    local previous=equipSeen
+    equipStable,equipSeen=sig,byKey
+    if not menu then equipPruned=nil end
+    for k,j in pairs(pendingJobs) do
+      if (j.wasEquipped and not byKey[k]) or (runtime.owns and not runtime.owns(j.id)) then
+        discard_pending(j)
+        log("equipment changed; cancelled decal preparation for "..k)
+      elseif byKey[k] then j.wasEquipped=true end
+    end
+    for k in pairs(savedRefresh) do if not byKey[k] then savedRefresh[k]=nil end end
+    if active and previous and previous[active.key] and not byKey[active.key] then clear() end
+    -- First stable sample is the baseline; native save restore owns it.
+    if not previous then return end
+    for k,id in pairs(byKey) do
+      if not previous[k] and not pendingJobs[k] then
+        local variant=runtime.current(id)
+        if variant~="" and (not sys or not sys.IsSavedAssembly or not sys:IsSavedAssembly(id)) then
+          self.queue(id,variant,"restore")
+          if resolver.request and (not resolver.geometry(variant) or not resolver.decal_prototypes(variant)) then resolver.request(variant,true,true) end
+          log("equipped remembered finish; queued recovery "..variant)
+        end
+      end
+    end
+  end
+  local function choose_pending(live,preview,menu)
+    local best,priority=nil,-1
+    local currentSlots=runtime.equippedIDs and runtime.equippedIDs(true)
+    local equippedNow
+    if currentSlots then
+      equippedNow={}
+      for _,id in ipairs(currentSlots) do equippedNow[utils.item_instance_key(id)]=true end
+    end
+    local liveKey=live and utils.item_instance_key(live:GetItemID()) or ""
+    local previewKey=preview and utils.item_instance_key(original_id(preview)) or ""
+    for k,j in pairs(pendingJobs) do
+      if runtime.current(j.id)~=j.variant or (runtime.owns and not runtime.owns(j.id)) then
+        discard_pending(j)
+      elseif not (j.wasEquipped and equippedNow and not equippedNow[k]) then
+        local score
+        local sys=j.native and saved_state()
+        if j.native and sys and sys.SavedAssemblyReady and sys:SavedAssemblyReady(j.id) then score=4
+        elseif (j.origin~="restore" or menu) and (k==previewKey or k==liveKey) then score=3
+        elseif j.native and menu then score=1
+        elseif (j.origin~="restore" or menu) and runtime.assemblyFor and runtime.assemblyFor(j.id) then score=2
+        elseif not runtime.assemblyFor and (j.origin~="restore" or menu) then score=1 end
+        if score and (score>priority or (score==priority and j.sequence>best.sequence)) then best,priority=j,score end
+      end
+    end
+    pending=best
   end
   function self.tick(dt)
-    if not resume and not pending and not active and next(owned)==nil then return end
+    if not enabled and not resume and next(pendingJobs)==nil and not active and next(owned)==nil then return end
     elapsed=elapsed+(dt or 0)
     local fast=(runtime.refreshBridge and runtime.refreshBridge.isFast and runtime.refreshBridge.isFast())
       or (resolver.isBackgroundWorking and resolver.isBackgroundWorking())
@@ -598,26 +718,26 @@ function Decals.new(resolver,runtime,utils,geometry)
       local sys=service()
       if sys and not sys:IsArmed() then resume=true end
     end
-    if enabled and runtime.equippedIDs and runtime.menuOpen and runtime.menuOpen() then
-      local ids,sys=runtime.equippedIDs(),saved_state()
-      if ids and sys and sys.PruneEquippedFinishes then
-        local keys={}
-        for _,id in ipairs(ids) do keys[#keys+1]=utils.item_instance_key(id) end
-        local sig=table.concat(keys,"|")
-        if equipSignature==sig then sys:PruneEquippedFinishes(ids) end
-        equipSignature=sig
-      end
-    else equipSignature=nil end
+    local menu=not runtime.menuOpen or runtime.menuOpen()
+    track_equipment(menu)
     local live=drawn()
     local preview=runtime.preview and runtime.preview() or nil
     if runtime.menuOpen and not runtime.menuOpen() then
-      for key,status in pairs(savedRefresh) do if status=="queued" then savedRefresh[key]="attempted" end end
+      for key,status in pairs(savedRefresh) do
+        if status=="queued" then
+          local sys=saved_state()
+          local id=equipSeen and equipSeen[key]
+          local stillPending=id and runtime.refreshBridge and runtime.refreshBridge.isPending and runtime.refreshBridge.isPending(id,runtime.current(id))
+          if not stillPending then savedRefresh[key]="attempted" end
+        end
+      end
     elseif enabled and active and not pending and live and live:IsAttached() and runtime.equippedIDs and utils.item_instance_key(live:GetItemID())~=active.key and runtime.current(live:GetItemID())~="" then
       resume=true
     end
     adopt_saved(live)
     adopt_saved(preview)
     recover_saved(live,preview)
+    choose_pending(live,preview,menu)
     if pending then prepare_pending(step) end
     reconcile(live)
     -- Only exact instance keyed native clones are loaded; preview identity
@@ -648,9 +768,10 @@ function Decals.new(resolver,runtime,utils,geometry)
     if sys then sys:Clear() end
     active,pending,probeKey,owned,ownedCount,elapsed=nil,nil,nil,{},0,0
     resume,prewarmDone,equipSignature,savedRefresh=enabled,false,nil,{}
+    equipSeen,equipStable,equipPolls,equipPruned,pendingJobs,pendingSequence=nil,nil,nil,nil,{},0
   end
   self.clear=function()
-    clear()
+    clear(true)
     local sys=saved_state()
     if sys and sys.StopSavedAssembly then sys:StopSavedAssembly() end
     reconcile_visibility(drawn())

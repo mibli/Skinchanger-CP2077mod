@@ -146,3 +146,43 @@ assert(cloneCalls==1 and activeRecipe)
 inMenu=true;timed.tick(4.1)
 assert(cloneCalls==2 and not activeRecipe and refreshCalls==3)
 print("Fresh token timeout uses clone fallback only in the menu; native plan released first")
+
+-- Neon-like additive finish: the source marker is unchanged in the target.
+target[marker]=e(marker,"2ULL")
+target["w_test__model__decal_n01_dex6311"]=nil
+id="gun";inMenu=true;ready=true
+local unchanged=Decals.new(fake,selectedRuntime,{item_instance_key=function(x)return x end},Geometry)
+unchanged.enable(true);unchanged.queue("gun","finish")
+unchanged.tick(.25);unchanged.tick(.25)
+assert(written and #written.decals==1 and written.decals[1].marker==marker)
+assert(armCalls==3 and cloneCalls==2)
+print("Additive finish accepts unchanged exact decal marker and uses fresh extraction")
+
+-- A stashed weapon cancels an unprepared request without forgetting the
+-- user's selected variant; retrieving/re-equipping queues passive recovery.
+local ids={"gun"}
+local owns=true
+local variant="finish"
+local sourceAvailable=false
+local pruned,asked=0,0
+native.PruneEquippedFinishes=function(_,list)pruned=pruned+1 end
+native.IsSavedAssembly=function()return false end
+native.SavedVariant=function()return nil end
+local lifecycleRuntime={current=function(v)return v=="gun" and variant or "" end,menuOpen=function()return true end,
+  equippedIDs=function()return ids end,owns=function(v)return v=="gun" and owns end,
+  assemblyFor=function()return sourceAvailable and w or nil end}
+local lifecycleResolver={enable_decal_capture=function()end,geometry=function()return nil end,decal_prototypes=function()return nil end,
+  geometry_snapshot=function()return source end,request=function()asked=asked+1 end}
+local life=Decals.new(lifecycleResolver,lifecycleRuntime,{item_instance_key=function(x)return x end},Geometry)
+life.enable(true)
+-- Stable equipped baseline before the user changes a finish.
+life.tick(.25);life.tick(.25);life.tick(.25)
+life.queue("gun","finish")
+assert(life.deferPreview("gun","finish"))
+ids={};owns=false
+life.tick(.25);life.tick(.25);life.tick(.25)
+assert(not life.deferPreview("gun","finish") and variant=="finish" and pruned>=2)
+ids={"gun"};owns=true
+life.tick(.25);life.tick(.25);life.tick(.25)
+assert(life.deferPreview("gun","finish") and variant=="finish" and asked>0)
+print("Stash cancels original preparation; same remembered item re-equipped queues passive recovery")
