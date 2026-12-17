@@ -35,27 +35,47 @@ end
 
 function Decals.new(resolver,runtime,utils,geometry)
   local active, pending, enabled, elapsed = nil, nil, false, 0
-  -- Clearing cannot remove a component from an already assembled entity.
-  -- Retain scalar ownership for cached entities so the same decal is reusable.
-  local owned, clock = {}, 0
+  -- Remember injected resources by exact inventory instance, not transient
+  -- entity ID. The engine can move/re-enable cached components on redraw.
+  local owned, ownedCount = {}, 0
   local function entity_key(w)
     return tostring(w:GetEntityID().hash)..":"..utils.item_instance_key(w:GetItemID())
   end
-  local function ownership(w,create)
-    local key=entity_key(w)
-    local state=owned[key]
-    if not state and create then
-      local count,oldest,age=0,nil,nil
-      for k,v in pairs(owned) do
-        count=count+1
-        if not age or v.used<age then oldest,age=k,v.used end
-      end
-      if count>=64 and oldest then owned[oldest]=nil end
-      state={entries={}}
-      owned[key]=state
+  local function decal_key(name,hash) return name.."\t"..hash end
+  local function ownership(key,create)
+    if not owned[key] and create and ownedCount<128 then
+      owned[key]={}
+      ownedCount=ownedCount+1
     end
-    if state then clock=clock+1;state.used=clock;return state.entries end
-    return nil
+    return owned[key]
+  end
+  local function want(w,name,hash)
+    local entry=active and active.key==utils.item_instance_key(w:GetItemID()) and active.expected[name]
+    return entry and entry.hashKey==hash or false
+  end
+  local function visibility(c,desired)
+    -- Not all RTTI builds expose an enabled getter. If it is unavailable,
+    -- reassert only our own known components, never all weapon meshes.
+    local ok,actual=pcall(function() return c:IsEnabled() end)
+    if ok and type(actual)=="boolean" and actual==desired then return true end
+    return pcall(function() c:Toggle(desired) end)
+  end
+  local function reconcile_visibility(w)
+    if not w or not w:IsAttached() then return end
+    local entries=ownership(utils.item_instance_key(w:GetItemID()),false)
+    if not entries then return end
+    for _,c in ipairs(w:GetComponents()) do
+      local name,hash=name_of(c),hash_of(c)
+      local entry=entries[decal_key(name,hash)]
+      if entry then
+        local desired=want(w,name,hash)
+        local changed=entry.lastWanted~=desired
+        if visibility(c,desired) then
+          entry.lastWanted=desired
+          if changed and desired then log("re-enabled cached "..name.." | entity "..tostring(w:GetEntityID().hash)) end
+        end
+      end
+    end
   end
   local function service()
     return Game.GetScriptableServiceContainer():GetService(CName.new("SCPWeaponDecalAssembler"))
@@ -69,25 +89,11 @@ function Decals.new(resolver,runtime,utils,geometry)
     local sys=service()
     if sys then sys:Clear() end
     if active then
-      local w=drawn()
-      -- Mark any cached copies of this item's decals as no longer wanted.
-      for _,state in pairs(owned) do
-        for _,entry in pairs(state.entries) do
-          if entry.item==active.key then entry.wanted=false end
-        end
-      end
-      if w and utils.item_instance_key(w:GetItemID())==active.key then
-        local entries=ownership(w,false) or {}
-        for _,c in ipairs(w:GetComponents()) do
-          local entry=entries[name_of(c)]
-          if entry and not entry.wanted and hash_of(c)==entry.hashKey then
-            if pcall(function() c:Toggle(false) end) then entry.shown=false end
-          end
-        end
-      end
-      log("disarmed; re-equip to restore the original assembly")
+      active=nil
+      reconcile_visibility(drawn())
+      if runtime.preview then reconcile_visibility(runtime.preview()) end
+      log("disarmed; owned decals remain hidden on subsequent draws")
     end
-    active=nil
   end
   local self={}
   function self.enable(value)
@@ -111,12 +117,10 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
     local source={}
     for name,entry in pairs(resolver.geometry_snapshot(w)) do source[name]=entry end
-    local known=ownership(w,false) or {}
-    -- An injected clone can stay in a cached entity after Clear hid it.
-    -- Do not mistake it for a naturally present source decal.
+    local known=ownership(key,false) or {}
     local cached={}
-    for name,entry in pairs(known) do
-      if source[name] and source[name].hashKey==entry.hashKey then
+    for name,entry in pairs(source) do
+      if known[decal_key(name,entry.hashKey)] then
         source[name]=nil
         if target[name] and target[name].hashKey==entry.hashKey and prototypes[name] then
           cached[name]=target[name]
@@ -133,6 +137,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
     if not apply or #plan==0 then return #plan end
     if #plan>8 then log("too many additions; refusing experimental assembly"); return false end
+    if not ownership(key,true) then log("session decal ownership limit reached"); return false end
     if active then
       if active.key==key and active.variant==variant then
         log("already armed for this item")
@@ -191,15 +196,7 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   local function reconcile(w)
     if not w or not w:IsAttached() then return end
-    local known=ownership(w,false) or {}
-    -- A cleared weapon may have been holstered; hide its clones when it is
-    -- next drawn, but never touch a native decal we did not load.
-    for _,c in ipairs(w:GetComponents()) do
-      local entry=known[name_of(c)]
-      if entry and not entry.wanted and entry.shown~=false and hash_of(c)==entry.hashKey then
-        if pcall(function() c:Toggle(false) end) then entry.shown=false end
-      end
-    end
+    reconcile_visibility(w)
     if not active or utils.item_instance_key(w:GetItemID())~=active.key then return end
     local entity=entity_key(w)
     local components=w:GetComponents()
@@ -234,8 +231,8 @@ function Decals.new(resolver,runtime,utils,geometry)
         local c=list[1]
         local ok,result=pcall(function()
           if not c:ChangeResource(entry.hash,true) then return false end
-          local entries=ownership(w,true)
-          entries[name]={hashKey=entry.hashKey,item=active.key,wanted=true,shown=true}
+          local entries=ownership(active.key,true)
+          entries[decal_key(name,entry.hashKey)]={lastWanted=true}
           c:Toggle(true)
           if tostring(c.meshAppearance):find("[[ "..entry.look.." --]]",1,true) or c.meshAppearance==entry.look then return true end
           return c:ChangeAppearance(CName.new(entry.look),true)
@@ -244,19 +241,13 @@ function Decals.new(resolver,runtime,utils,geometry)
           log("loaded "..name.." | entity "..tostring(w:GetEntityID().hash))
         else log("resource load failed: "..name); clear(); return end
       elseif #list==1 and hash_of(list[1])==entry.hashKey then
-        local cached=known[name]
-        if cached and cached.hashKey==entry.hashKey and not cached.wanted then
-          local ok=pcall(function()
-            local c=list[1]
-            if not (tostring(c.meshAppearance):find("[[ "..entry.look.." --]]",1,true) or c.meshAppearance==entry.look) then
-              if not c:ChangeAppearance(CName.new(entry.look),true) then error("appearance refused") end
-            end
-            c:Toggle(true)
-          end)
-          if ok then
-            cached.wanted=true;cached.shown=true
-              log("re-enabled cached "..name.." | entity "..tostring(w:GetEntityID().hash))
-          else log("could not restore cached "..name);clear();return end
+        local known=ownership(active.key,false) or {}
+        if known[decal_key(name,entry.hashKey)] then
+          local c=list[1]
+          if not (tostring(c.meshAppearance):find("[[ "..entry.look.." --]]",1,true) or c.meshAppearance==entry.look) then
+            local ok,result=pcall(function() return c:ChangeAppearance(CName.new(entry.look),true) end)
+            if not ok or not result then log("could not restore cached "..name);clear();return end
+          end
         end
       end
     end
@@ -274,6 +265,15 @@ function Decals.new(resolver,runtime,utils,geometry)
     -- Only exact instance keyed native clones are loaded; preview identity
     -- authorization follows the same combined hash as the armed bridge.
     if preview and (not live or entity_key(preview)~=entity_key(live)) then reconcile(preview) end
+  end
+  function self.filterSource(w,source)
+    local known=ownership(utils.item_instance_key(w:GetItemID()),false)
+    if known then
+      for name,entry in pairs(source) do
+        if known[decal_key(name,entry.hashKey)] then source[name]=nil end
+      end
+    end
+    return source
   end
   self.clear=clear
   return self

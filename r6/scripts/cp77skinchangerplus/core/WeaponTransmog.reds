@@ -14,11 +14,17 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     return GameInstance.GetScriptableSystemsContainer(GetGameInstance()).Get(n"SCPRuntimeWeaponSystem") as SCPRuntimeWeaponSystem;
   }
 
+  // Reassembled copies can compare unequal as full ItemID values despite
+  // sharing the same record and combined inventory instance hash.
+  private func SameInstance(a: ItemID, b: ItemID) -> Bool {
+    return ItemID.IsValid(a) && ItemID.IsValid(b) && ItemID.GetTDBID(a) == ItemID.GetTDBID(b) && ItemID.GetCombinedHash(a) == ItemID.GetCombinedHash(b);
+  }
+
   private func Find(id: ItemID) -> Int32 {
-    let i: Int32 = 0;
-    while i < ArraySize(this.m_weapons) {
-      if this.m_weapons[i] == id { return i; }
-      i += 1;
+    let i: Int32 = ArraySize(this.m_weapons) - 1;
+    while i >= 0 {
+      if this.SameInstance(this.m_weapons[i], id) { return i; }
+      i -= 1;
     };
     return -1;
   }
@@ -31,15 +37,11 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     if !ItemID.IsValid(id) || Equals(look, n"") || !TDBID.IsValid(variant) {
       return false;
     };
-    let i = this.Find(id);
-    if i < 0 {
-      ArrayPush(this.m_weapons, id);
-      ArrayPush(this.m_looks, look);
-      ArrayPush(this.m_variants, variant);
-    } else {
-      this.m_looks[i] = look;
-      this.m_variants[i] = variant;
-    };
+    // Remove any duplicate historical entries for this exact instance.
+    this.Forget(id);
+    ArrayPush(this.m_weapons, id);
+    ArrayPush(this.m_looks, look);
+    ArrayPush(this.m_variants, variant);
     return true;
   }
 
@@ -96,10 +98,11 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
 
   public func Forget(id: ItemID) -> Void {
     let i = this.Find(id);
-    if i >= 0 {
+    while i >= 0 {
       ArrayErase(this.m_weapons, i);
       ArrayErase(this.m_looks, i);
       ArrayErase(this.m_variants, i);
+      i = this.Find(id);
     };
   }
 }
@@ -589,3 +592,4 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     ArrayClear(this.m_templates);
   }
 }
+

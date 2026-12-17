@@ -74,3 +74,28 @@ assert(pc[1].mesh.hash=="3" and ac[1].mesh.hash=="3")
 auto.clear();auto.tick(.25)
 assert(pc[1].enabled==false and ac[1].enabled==false)
 print("Automatic selected-item preparation and independent preview/live reconciliation passed")
+
+-- A draw can turn a hidden cached component back on, including when a
+-- different entity ID represents the same original inventory item.
+ac[1].enabled=true; auto.tick(.25); assert(ac[1].enabled==false)
+local recycled,rc=make_entity(1001,"gun")
+rc[1]=new_clone();rc[1].mesh.hash="3";rc[1].enabled=true
+held=recycled;auto.tick(.25);assert(rc[1].enabled==false)
+local other,oc=make_entity(1002,"unrelated")
+oc[1]=new_clone();oc[1].mesh.hash="3";oc[1].enabled=true
+held=other;auto.tick(.25);assert(oc[1].enabled==true)
+local cloneSource=map({entry(p.."body","1"),entry(p.."decal_extra","3")})
+assert(auto.filterSource(recycled,cloneSource)[p.."decal_extra"]==nil)
+assert(cloneSource[p.."body"])
+local otherSource=map({entry(p.."decal_extra","3")})
+assert(auto.filterSource(other,otherSource)[p.."decal_extra"])
+-- A cached matching resource can be shown again if the chosen variant returns.
+held=recycled
+source[p.."decal_extra"]=entry(p.."decal_extra","3")
+assert(auto.test(true)==1)
+auto.tick(.25);assert(rc[1].enabled==true)
+-- Changing the preference also disarms automatically, without manual Clear.
+variant="default"
+auto.tick(.25);assert(not s.armed and rc[1].enabled==false)
+rc[1].enabled=true;auto.tick(.25);assert(rc[1].enabled==false)
+print("Cached redraw visibility, item isolation and geometry source filtering passed")

@@ -141,6 +141,15 @@ function Geometry.new(resolver, runtime, utils)
     end
     return n
   end
+  local function snapshot(w)
+    local source=resolver.geometry_snapshot(w)
+    -- Injected decals belong to the separate visibility reconciler; never
+    -- let a cached extra decal become the source of a geometry replacement.
+    if runtime.decals and runtime.decals.filterSource then
+      return runtime.decals.filterSource(w,source)
+    end
+    return source
+  end
   local function signature(source)
     local names={}
     for name,value in pairs(source) do names[#names+1]=name.."\t"..value.hashKey end
@@ -178,7 +187,7 @@ function Geometry.new(resolver, runtime, utils)
       if not restore(w,state) then return end
       state.variant, state.manual, state.signature, state.previous, state.done = variant,false,nil,nil,false
     end
-    local source=resolver.geometry_snapshot(w)
+    local source=snapshot(w)
     local sig=signature(source)
     if sig=="" then return end
     -- Wait for two matching assemblies; native weapon parts arrive in stages.
@@ -188,13 +197,13 @@ function Geometry.new(resolver, runtime, utils)
     -- already back to original, restore treats those as complete.
     if #state.changes>0 then
       if not restore(w,state) then return end
-      source=resolver.geometry_snapshot(w)
+      source=snapshot(w)
     end
     local plan,_,unmatched=Geometry.plan(source,target)
     execute(w,state,plan)
     for name in pairs(unmatched) do log("unmatched target (not added): "..name) end
     -- Save the post-change signature to avoid repeatedly swapping geometry.
-    state.signature=signature(resolver.geometry_snapshot(w))
+    state.signature=signature(snapshot(w))
     state.previous=state.signature
     state.done=true
   end
@@ -207,7 +216,7 @@ function Geometry.new(resolver, runtime, utils)
     local variant=runtime.current(w:GetItemID())
     local target=resolver.geometry(variant)
     if not target then log("select and resolve the target finish first"); return false end
-    local plan,unusedSource,unusedTarget=Geometry.plan(resolver.geometry_snapshot(w),target)
+    local plan,unusedSource,unusedTarget=Geometry.plan(snapshot(w),target)
     for _, pair in ipairs(plan) do log(pair.source.name.." -> "..pair.target.name) end
     for name in pairs(unusedSource) do log("unmatched source: "..name) end
     for name in pairs(unusedTarget) do log("unmatched target: "..name) end
