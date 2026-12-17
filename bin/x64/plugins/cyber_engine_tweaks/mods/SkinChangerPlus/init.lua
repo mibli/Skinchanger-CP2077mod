@@ -58,6 +58,47 @@ mod.weapon_geometry_test = function(apply) return weaponGeometry.test(apply == t
 mod.weapon_geometry_restore = function() return weaponGeometry.restore() end
 -- Console override retained for isolating resolver issues during testing.
 mod.weapon_resolver_enable = function(value) return weaponResolver.enable(value ~= false) end
+-- RTTI and load snapshots go to the mod's CET log rather than flooding the
+-- overlay. These probes are read-only and can be called behind the loading screen.
+local function weapon_diag_log(message)
+  if spdlog and spdlog.info then spdlog.info("[Weapon diagnostic] " .. message)
+  else print("[Weapon diagnostic] " .. message) end
+end
+mod.weapon_dump_rtti = function(...)
+  local names = {...}
+  if #names == 0 then names = {"UIInGameNotificationQueue", "inkInitialLoadingControllerSupervisor", "inkInitialLoadingScreenLogicController"} end
+  for _, name in ipairs(names) do
+    local ok, result = pcall(function() return tostring(DumpType(name, true)) end)
+    weapon_diag_log("RTTI " .. tostring(name) .. "\n" .. (ok and result or ("ERROR: " .. tostring(result))))
+  end
+  print("[SkinChangerPlus] RTTI dumps written to SkinChangerPlus.log (or console if logger unavailable)")
+end
+mod.weapon_load_diagnostics = function()
+  local function check(label, fn)
+    local ok, value = pcall(fn)
+    weapon_diag_log(label .. ": " .. (ok and tostring(value) or ("unavailable: " .. tostring(value))))
+  end
+  check("player/weapon", function()
+    local p=Game.GetPlayer(); local w=p and p:GetWeaponRight()
+    return "player=" .. tostring(p~=nil) .. " weapon=" .. tostring(w~=nil) .. " attached=" .. tostring(w and w:IsAttached()) .. " components=" .. tostring(w and #w:GetComponents())
+  end)
+  check("resolver", function()
+    local j=weaponResolver.active or weaponResolver.closing
+    return "blocked=" .. tostring(weaponResolver.blocked) .. " queued=" .. tostring(#weaponResolver.queue) .. " job=" .. tostring(j and j.variant) .. " host=" .. tostring(j and j.hostKind) .. " initialized=" .. tostring(j and j.initialized) .. " elapsed=" .. tostring(j and j.elapsed)
+  end)
+  check("captured", function()
+    local s=Game.GetScriptableServiceContainer():GetService(CName.new("SCPWeaponResolverProbe"))
+    return s and s:Count()
+  end)
+  for _,name in ipairs({"inkLoadingLayer", "inkGameNotificationsLayer", "inkMenuLayer"}) do
+    check(name,function()
+      local ink=Game.GetInkSystem(); local l=ink and ink:GetLayer(CName.new(name)); local list={}
+      if l then for _,c in ipairs(l:GetGameControllers()) do list[#list+1]=tostring(c:GetClassName()) end end
+      return table.concat(list, ", ")
+    end)
+  end
+  print("[SkinChangerPlus] Load diagnostics written to SkinChangerPlus.log (or console if logger unavailable)")
+end
 mod.weapon_transmog_clear = function()
   local player = Game.GetPlayer()
   local weapon = player and player:GetWeaponRight()
