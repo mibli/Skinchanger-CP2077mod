@@ -486,6 +486,8 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private let m_freshClone: Bool;
   private let m_freshHash: Uint64;
   private let m_freshMask: Uint64;
+  private let m_freshHasID: Bool;
+  private let m_freshID: CRUID;
   private let m_entity: wref<WeaponObject>;
   private let m_passes: Int32;
   private let m_trace: array<String>;
@@ -541,6 +543,15 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     return true;
   }
 
+  // Pass the real CRUID value obtained from a working component, not a Lua
+  // number or Uint64 conversion. This remains an explicit session-only probe.
+  public func SetFreshDexID(id: CRUID) -> Bool {
+    if !this.m_freshDex || !this.IsArmed() { return false; };
+    this.m_freshID = id;
+    this.m_freshHasID = true;
+    return true;
+  }
+
   // Build independent bindings for each component request; do not clone
   // an already assembled engine object or keep it alive across weapon draws.
   private func BuildFreshDex() -> ref<entSkinnedMeshComponent> {
@@ -548,6 +559,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     let skinning = new entSkinningBinding();
     let parent = new entHardTransformBinding();
     mesh.name = n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136";
+    if this.m_freshHasID { mesh.id = this.m_freshID; };
     if this.m_freshAssignResource {
       mesh.mesh *= ResRef.FromHash(this.m_freshHash);
     };
@@ -604,6 +616,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
         };
       };
       let fresh = this.BuildFreshDex();
+      if this.m_freshHasID { line += " | typed CRUID copied"; };
       if this.m_freshClone {
         fresh = fresh.Clone() as entSkinnedMeshComponent;
         if !IsDefined(fresh) {
@@ -653,6 +666,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     this.m_freshDex = false;
     this.m_freshAssignResource = false;
     this.m_freshClone = false;
+    this.m_freshHasID = false;
     this.m_freshHash = 0u;
     this.m_freshMask = 0u;
     ArrayClear(this.m_templates);
