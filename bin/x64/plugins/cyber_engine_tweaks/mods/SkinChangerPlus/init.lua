@@ -56,7 +56,7 @@ mod.weapon_decals_test = function(apply) return weaponDecals.test(apply == true)
 mod.weapon_decals_clear = function() weaponDecals.clear() end
 mod.weapon_geometry_test = function(apply) return weaponGeometry.test(apply == true) end
 mod.weapon_geometry_restore = function() return weaponGeometry.restore() end
--- Temporary opt-in while the background notification closure is tested in game.
+-- Console override retained for isolating resolver issues during testing.
 mod.weapon_resolver_enable = function(value) return weaponResolver.enable(value ~= false) end
 mod.weapon_transmog_clear = function()
   local player = Game.GetPlayer()
@@ -250,6 +250,15 @@ registerForEvent("onInit", function()
   local okResolver, resolverErr = pcall(weaponResolver.install_hooks)
   if not okResolver then
     print("[SkinChangerPlus] Weapon resolver hooks unavailable: " .. tostring(resolverErr))
+  end
+  -- Enable the complete runtime finish pipeline after its hooks are registered.
+  -- The console switches remain available to isolate cold-load/assembly issues.
+  local okDefaults, defaults = pcall(mod.weapon_decals_enable, true)
+  if okDefaults and defaults then
+    mod.weapon_refresh_enable(true)
+    print("[SkinChangerPlus] Weapon decals and automatic refresh enabled (instant draw)")
+  else
+    print("[SkinChangerPlus] Weapon finish defaults unavailable: " .. tostring(defaults))
   end
   localization.reset_sync_state()
   localization.sync()
