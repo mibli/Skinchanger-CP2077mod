@@ -10,6 +10,9 @@ public class SSPaletteService extends ScriptableService {
   private let m_ready: Bool;
   private let m_pending: ref<SSPaletteCommand>;
   private let m_popup: wref<SSPalettePopup>;
+  private let m_retired: ref<SSPalettePopup>;
+  private let m_primaryDiagnostic: String;
+  private let m_secondaryDiagnostic: String;
 
   public static func Get() -> ref<SSPaletteService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SSPaletteService") as SSPaletteService;
@@ -17,14 +20,52 @@ public class SSPaletteService extends ScriptableService {
 
   public func SetReady(ready: Bool) -> Void {
     this.m_ready = ready;
-    if !ready { this.m_pending = null; };
+    if !ready {
+      this.m_pending = null;
+      this.ClosePopup();
+      this.CleanupRetired();
+    };
   }
 
   public func IsReady() -> Bool { return this.m_ready; }
-  public func CanOpen() -> Bool { return this.m_ready && !IsDefined(this.m_popup) && !IsDefined(this.m_pending); }
+  public func CanOpen() -> Bool { return this.m_ready && !IsDefined(this.m_popup) && !IsDefined(this.m_retired) && !IsDefined(this.m_pending); }
   public func SetPopup(popup: wref<SSPalettePopup>) -> Void { this.m_popup = popup; }
+  public func GetPopup() -> wref<SSPalettePopup> { return this.m_popup; }
   public func ClearPopup(popup: wref<SSPalettePopup>) -> Void {
     if Equals(this.m_popup, popup) { this.m_popup = null; };
+  }
+
+  // Retire the UI immediately, but detach its widget after the pointer
+  // callback has unwound (the existing CET tick calls Take every frame).
+  public func Retire(popup: ref<SSPalettePopup>) -> Void {
+    if Equals(this.m_popup, popup) {
+      this.m_popup = null;
+      this.m_retired = popup;
+    };
+  }
+
+  private func CleanupRetired() -> Void {
+    if IsDefined(this.m_retired) {
+      let popup = this.m_retired;
+      this.m_retired = null;
+      popup.Destroy();
+    };
+  }
+
+  public func ClosePopup() -> Void {
+    if IsDefined(this.m_popup) { this.m_popup.Close(); };
+  }
+
+  public func ValidatePopup() -> Void {
+    if IsDefined(this.m_popup) && !this.m_popup.MatchesOwner() { this.m_popup.Close(); };
+  }
+
+  public func SetDiagnostics(secondary: Bool, status: String) -> Void {
+    if secondary { this.m_secondaryDiagnostic = status; } else { this.m_primaryDiagnostic = status; };
+  }
+
+  public func Diagnostics() -> String {
+    return "Primary: " + this.m_primaryDiagnostic + "\nSecondary: " + this.m_secondaryDiagnostic;
   }
 
   public func Queue(command: ref<SSPaletteCommand>) -> Bool {
@@ -42,6 +83,7 @@ public class SSPaletteService extends ScriptableService {
   }
 
   public func Take() -> ref<SSPaletteCommand> {
+    this.CleanupRetired();
     let command = this.m_pending;
     this.m_pending = null;
     return command;
