@@ -304,7 +304,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     let resource: ref<SCPStoredWeaponResources>;
     for resource in this.m_restoreResources {
       let other = resource.recipe;
-      if IsDefined(other) && this.SavedRecipeActive(other) && Equals(other.marker, recipe.marker) && Equals(other.componentName, recipe.componentName) && (other.componentHash != recipe.componentHash || other.meshHash != recipe.meshHash || other.appearanceHash != recipe.appearanceHash || other.chunkMask != recipe.chunkMask || other.alwaysVisible != recipe.alwaysVisible || !Equals(other.meshLook, recipe.meshLook) || !Equals(other.appearanceName, recipe.appearanceName) || !Equals(other.skinBind, recipe.skinBind) || !Equals(other.parentBind, recipe.parentBind)) {
+      if IsDefined(other) && this.SavedRecipeActive(other) && Equals(other.marker, recipe.marker) && Equals(other.componentName, recipe.componentName) && (other.componentHash != recipe.componentHash || other.meshHash != recipe.meshHash || other.appearanceHash != recipe.appearanceHash || other.chunkMask != recipe.chunkMask || ((other.alwaysVisible && !recipe.alwaysVisible) || (!other.alwaysVisible && recipe.alwaysVisible)) || !Equals(other.meshLook, recipe.meshLook) || !Equals(other.appearanceName, recipe.appearanceName) || !Equals(other.skinBind, recipe.skinBind) || !Equals(other.parentBind, recipe.parentBind)) {
         return true;
       };
     };
