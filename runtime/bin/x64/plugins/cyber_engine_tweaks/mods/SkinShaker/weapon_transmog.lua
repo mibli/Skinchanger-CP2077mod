@@ -43,7 +43,7 @@ return function(utils, weaponData, resolver, logger)
   local elapsed = 0
   local cache, cacheCount, sequence = {}, 0, 0
   local reported = {}
-  local variantKeys, variantLabels = {}, {}
+  local variantKeys = {}
 
   local function report_once(message, warning)
     if not reported[message] then
@@ -305,7 +305,7 @@ return function(utils, weaponData, resolver, logger)
     local system = state()
     if system and system.ClaimRuntimeSession and system:ClaimRuntimeSession() then
       Runtime.sessionEpoch = Runtime.sessionEpoch + 1
-      cache, cacheCount, sequence, reported, variantKeys, variantLabels = {}, 0, 0, {}, {}, {}
+      cache, cacheCount, sequence, reported, variantKeys = {}, 0, 0, {}, {}
       if resolver.reset_session then resolver.reset_session() end
       if Runtime.geometry and Runtime.geometry.reset_session then Runtime.geometry.reset_session() end
       if Runtime.decals and Runtime.decals.reset_session then Runtime.decals.reset_session() end
@@ -362,7 +362,6 @@ return function(utils, weaponData, resolver, logger)
       key = name
       variantKeys[rawKey] = key
     end
-    if variant_parts(name) then variantLabels[key] = name end
     resolver.bind_id(key, raw)
     return key
   end
@@ -459,27 +458,6 @@ return function(utils, weaponData, resolver, logger)
     end
     out("[SkinShaker] Exact: " .. exact .. " | wrong material: " .. different .. " | target-only: " .. missing)
     return true
-  end
-
-  function Runtime.install_icon_hook()
-    ObserveBefore("InventoryItemDisplayController", "UpdateIcon", function(controller)
-      local ok, err = pcall(function()
-        if not Game.GetPlayer() then return end
-        local data = controller.itemData
-        if not data then return end
-        local key = Runtime.current(data.ID)
-        local variant = variantLabels[key] or key
-        if not variant_parts(variant) then return end
-        local icon = TweakDB:GetFlat(variant .. ".iconPath")
-        if type(icon) == "string" and icon ~= "" then
-          data.IconPath = icon
-          controller.itemData = data
-        else
-          report_once("missing iconPath for " .. variant)
-        end
-      end)
-      if not ok then report_once(tostring(err), true) end
-    end)
   end
 
   return Runtime

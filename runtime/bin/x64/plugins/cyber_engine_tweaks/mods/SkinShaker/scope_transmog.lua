@@ -204,31 +204,6 @@ return function(utils, weaponData, swapEngine, logger)
     return { ok = true, message = "Runtime scope finish: " .. (label or tag) }
   end
 
-  -- Called before drawing the inventory tile, proven in CET. Update display
-  -- data only, not the item record; leave the vanilla icon when no asset exists.
-  local function update_icon(controller)
-    if not Game.GetPlayer() then return end
-    local system = state()
-    if not system or not system:HasPreferences() then return end
-    local data = controller.itemData
-    if not data or system:LookName(data.ID) == "" then return end
-    local record = system:VariantName(data.ID)
-    local model, tag = parse_variant(record)
-    if not model or (is_custom(tag) and not has_pack()) then return end
-    local icon = TweakDB:GetFlat(record .. ".iconPath")
-    if type(icon) == "string" and icon ~= "" then
-      data.IconPath = icon
-      controller.itemData = data
-    end
-  end
-
-  function Runtime.install_icon_hook()
-    ObserveBefore("InventoryItemDisplayController", "UpdateIcon", function(controller)
-      local ok, err = pcall(update_icon, controller)
-      if not ok then report_error(err) end
-    end)
-  end
-
   -- Clear the preference without modifying the scope. Re-equip to reconstruct
   -- the original assembly immediately if the old render entity is still alive.
   function Runtime.forget(weaponID)

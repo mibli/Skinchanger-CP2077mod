@@ -20,7 +20,7 @@ SSInventoryVariants = {
   GetVariants = function(id) return catalogue[id] or {} end,
   GetIconicVariants = function() return {} end,
 }
-local memory, loaded, loads, iconHook = {}, false, 0, nil
+local memory, loaded, loads = {}, false, 0
 local state = {}
 function state:HasPreferences() return next(memory) ~= nil end
 function state:LookName(id) return memory[id] and memory[id].look or "" end
@@ -35,12 +35,7 @@ TweakDBID = { new = function(value)
   if not hashes[value] then hashCount=hashCount+1;hashes[value]=hashCount end
   return {name=value,hash=hashes[value],length=#value}
 end }
-TweakDB = { GetRecord = function() return {} end, GetFlat = function(_, path)
-  if path == shigureDefault .. ".iconPath" then return "shigure_clean_icon" end
-  if path == shigure2077 .. ".iconPath" then return "shigure_worn_icon" end
-  return "gold_icon"
-end }
-ObserveBefore = function(_, _, cb) iconHook = cb end
+TweakDB = { GetRecord = function() return {} end }
 local function component(name, hash)
   return {
     mesh = { hash = hash }, meshAppearance = CName.new("default"), calls = 0,
@@ -145,13 +140,6 @@ local legacy = { baseId = gold, itemID = "gun" }
 assert(not runtime.select(legacy, neon).ok)
 assert(memory.gun.variant == neon)
 assert(not runtime.select(legacy, "Items.SCP_Preset_Omaha_Pimp__pimp1").ok)
-runtime.install_icon_hook()
-local tile = { itemData = { ID = "gun", IconPath = "vanilla" } }
-iconHook(tile)
-assert(tile.itemData.IconPath == "gold_icon")
-local otherTile = { itemData = { ID = "other", IconPath = "vanilla" } }
-iconHook(otherTile)
-assert(otherTile.itemData.IconPath == "vanilla")
 assert(not runtime.select(legacy, gold).ok and state:HasPreferences())
 assert(runtime.select(selected, default).ok and not state:HasPreferences())
 -- Grad's compound weapon class and Shigure's different item/render class
@@ -191,19 +179,16 @@ runtime.tick(0.25)
 assert(shigureBody.meshAppearance.value == "default" and shigureBody.calls == 3)
 assert(shigureDecal.calls == 0 and scope.calls == 0 and silencer.calls == 0)
 -- A finish can be selected on an undrawn gun with no inventory puppet.
--- The selection is persistent and the icon can be drawn before the model.
+-- The selection is persistent before the model is drawn.
 local shigureEntity = weapon
 weapon = nil
 assert(runtime.select(shigureChoice, shigure2077).ok)
 assert(memory.gun.look == "shigure_2077")
 runtime.tick(0.25)
 assert(shigureBody.meshAppearance.value == "default")
-local shigureTile = { itemData = { ID = "gun", IconPath = "vanilla" } }
-iconHook(shigureTile)
-assert(shigureTile.itemData.IconPath == "shigure_worn_icon")
+assert(runtime.current("gun") == shigure2077)
 assert(runtime.select(shigureChoice, shigureDefault).ok)
-iconHook(shigureTile)
-assert(shigureTile.itemData.IconPath == "shigure_clean_icon")
+assert(runtime.current("gun") == shigureDefault)
 assert(runtime.select(shigureChoice, shigure2077).ok)
 weapon = shigureEntity
 runtime.tick(0.25)

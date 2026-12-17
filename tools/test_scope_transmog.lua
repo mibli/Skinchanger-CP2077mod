@@ -6,8 +6,8 @@ local military = "Items.SCP_w_att_scope_short_01__military1"
 local neon = "Items.SCP_w_att_scope_short_01__neon1"
 local default = "Items.SCP_w_att_scope_short_01__default"
 local original = "Items.w_att_scope_short_01_Generated"
-local pack, recordExists, inMenu, iconExists = true, true, true, true
-local preferences, iconHook = {}, nil
+local pack, recordExists, inMenu = true, true, true
+local preferences = {}
 local state = {}
 function state:HasPreferences() return next(preferences) ~= nil end
 function state:Remember(id, look, variant)
@@ -24,14 +24,8 @@ CName = { new = function(value) return { value = value } end }
 TweakDBID = { new = function(value) return value end }
 TweakDB = {
   GetRecord = function() return recordExists and {} or nil end,
-  GetFlat = function() return iconExists and "scope_icon" or nil end,
 }
 ModArchiveExists = function() return pack end
-ObserveBefore = function(class, method, callback)
-  assert(class == "InventoryItemDisplayController" and method == "UpdateIcon")
-  iconHook = callback
-end
-
 local function component(name, hash)
   return {
     mesh = hash and { hash = hash } or nil,
@@ -96,13 +90,6 @@ assert(previewHousing.meshAppearance.value == "scp_custom_graphite")
 assert(decal.calls == 0 and misleading.calls == 0 and nonMesh.calls == 0)
 runtime.tick(0.25)
 assert(housing.calls == 1 and previewHousing.calls == 1)
-runtime.install_icon_hook()
-local tile = { itemData = { ID = "scope-1", IconPath = "vanilla" } }
-iconHook(tile)
-assert(tile.itemData.IconPath == "scope_icon")
-local otherTile = { itemData = { ID = "scope-2", IconPath = "vanilla" } }
-iconHook(otherTile)
-assert(otherTile.itemData.IconPath == "vanilla")
 assert(runtime.select(selected, "Items.SCP_w_att_scope_long_01__scp_custom_graphite").ok == false)
 assert(not runtime.select(selected, "Items.Preset_Nue_Default").ok)
 assert(not runtime.select(selected, "Items.SCP_w_att_scope_short_01_other__military1").ok)
@@ -117,15 +104,12 @@ housing.meshAppearance = CName.new("default")
 runtime.tick(0.25)
 assert(housing.calls == 1)
 recordExists = true
--- Stock finishes work without the optional pack, even without an icon.
-pack, iconExists = false, false
+-- Stock finishes work without the optional pack.
+pack = false
 assert(runtime.select(selected, military).ok)
 runtime.tick(0.25)
 assert(housing.meshAppearance.value == "military1")
 assert(previewHousing.meshAppearance.value == "military1")
-tile.itemData.IconPath = "vanilla"
-iconHook(tile)
-assert(tile.itemData.IconPath == "vanilla")
 assert(runtime.select(selected, neon).ok)
 runtime.tick(0.25)
 assert(housing.meshAppearance.value == "neon1")
@@ -135,7 +119,7 @@ assert(housing.meshAppearance.value == "default")
 assert(state:HasPreferences() and preferences["scope-1"].look == "default")
 assert(decal.calls == 0 and scope.baseId == original)
 assert(not runtime.select(selected, target).ok)
-pack, iconExists = true, true
+pack = true
 assert(runtime.select(selected, target).ok)
 assert(runtime.forget("gun-1"))
 assert(not state:HasPreferences())

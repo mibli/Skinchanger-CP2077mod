@@ -336,8 +336,6 @@ end
 registerForEvent("onInit",function()
   guarded("refresh hook",weaponRefresh.install_hooks)
   guarded("resolver hooks",weaponResolver.install_hooks)
-  guarded("scope icon hook",scopeTransmog.install_icon_hook)
-  guarded("weapon icon hook",weaponTransmog.install_icon_hook)
   guarded("pipeline defaults",function()
     if mod.weapon_decals_enable(true) then mod.weapon_refresh_enable(true) end
   end)
