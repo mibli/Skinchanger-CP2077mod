@@ -9,6 +9,32 @@ local prototypes={}
 for name in pairs(target) do prototypes[name]={name=name} end
 local plan=D.plan(source,target,prototypes,G)
 assert(#plan==1 and plan[1].name==p.."decal_extra")
+-- Extra non-decal components are safe only with an exact retained mesh
+-- from the same appearance group, matching binding and unique stem.
+do
+  local body=entry(p.."receiver_011234","11")
+  body.skinBind="Receiver";body.parentBind="Receiver";body.appearanceHashKey="99"
+  local stock=entry(p.."receiver_01_stock_015678","12")
+  stock.skinBind="Receiver";stock.parentBind="Receiver";stock.appearanceHashKey="99"
+  local a=entry(p.."receiver_01_legendary1234","13")
+  local b=entry(p.."receiver_01_stock_01_legendary1234","14")
+  local src=map({body,stock})
+  local dst=map({body,stock,a,b})
+  local recipe={skinBind="Receiver",parentBind="Receiver",appearanceHash="99ULL"}
+  local recipes={[a.name]=recipe,[b.name]=recipe}
+  local additions=D.plan(src,dst,{},G,recipes)
+  assert(#additions==2 and additions[1].nativeMarker and additions[2].nativeMarker)
+  assert(not a.nativeMarker and not b.nativeMarker)
+  assert(#D.plan(src,dst,{},G)==0)
+  assert(#D.plan(src,dst,{},G,{[a.name]={skinBind="Wrong",parentBind="Receiver",appearanceHash="99ULL"}})==0)
+  assert(#D.plan(src,dst,{},G,{[a.name]={skinBind="Receiver",parentBind="Receiver",appearanceHash="98ULL"}})==0)
+  -- A leftover original ordinary mesh could be a failed replacement; refuse.
+  local extra=entry(p.."unmatched_original","15")
+  src[extra.name]=extra
+  local _,unmatched=G.plan(src,dst)
+  assert(unmatched[extra.name] and #D.plan(src,dst,{},G,recipes)==0)
+end
+print("Native-only additive geometry planner test passed")
 local components={}
 local w={GetItemID=function()return "gun"end, IsAttached=function()return true end, GetEntityID=function()return {hash=123}end, GetComponents=function()return components end}
 local s={IsArmed=function(self)return self.armed==true end,Arm=function(self,id,variant)assert(id=="gun" and variant=="special");self.armed=true;return true end,AddPrototype=function(self,m)assert(m.name==p.."decal_extra");return true end,Clear=function(self) self.armed=false end}

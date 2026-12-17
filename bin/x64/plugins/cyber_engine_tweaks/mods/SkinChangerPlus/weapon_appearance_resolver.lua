@@ -63,7 +63,11 @@ local function geometry_snapshot(entity)
       if look ~= "" and look ~= "None" then
         local previous = entries[name]
         if previous and (previous.hashKey ~= hashKey or previous.look ~= look) then conflicts[name] = true end
-        entries[name] = { name = name, hashKey = hashKey, hash = component.mesh.hash, look = look }
+        local okParent, parent = pcall(function() return name_string(component.parentTransform.bindName) end)
+        local okApp, app = pcall(function() return ResRef.GetHash(component.appearancePath) end)
+        entries[name] = { name = name, hashKey = hashKey, hash = component.mesh.hash, look = look,
+          skinBind = okBinding and binding or nil, parentBind = okParent and parent or nil,
+          appearanceHashKey = okApp and app and tostring(app):gsub("[Uu][Ll][Ll]$", "") or nil }
       end
     end
   end
@@ -415,13 +419,17 @@ function Resolver.new()
               if not service then error("decal service unavailable") end
               local names = {}
               for name in pairs(descriptors) do
-                if name:lower():find("decal", 1, true) then names[#names+1] = name end
+                names[#names+1] = name
               end
               table.sort(names)
-              for i = 1, math.min(#names, 32) do
+              local decalCount = 0
+              for i = 1, math.min(#names, 128) do
                 local name = names[i]
-                local prototype = service:CapturePrototype(latestEntity, CName.new(name))
-                if prototype then captured[name] = prototype end
+                if name:lower():find("decal", 1, true) and decalCount < 32 then
+                  decalCount = decalCount + 1
+                  local prototype = service:CapturePrototype(latestEntity, CName.new(name))
+                  if prototype then captured[name] = prototype end
+                end
                 -- Capture from the live target, before cloning drops resource data.
                 if sys.CaptureSavedDecal then
                   for _, component in ipairs(latestEntity:GetComponents()) do

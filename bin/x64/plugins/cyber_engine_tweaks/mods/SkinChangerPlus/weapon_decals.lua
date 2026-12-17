@@ -13,8 +13,39 @@ local function hash_of(c)
   return ok and h and tostring(h):gsub("[Uu][Ll][Ll]$", "") or ""
 end
 local function namespace(s) return s:match("^(.+__)") end
-function Decals.plan(source,target,prototypes,geometry)
-  local _,_,missing=geometry.plan(source,target)
+local function cname_value(n)
+  if type(n)=="string" then return n end
+  if not n then return "" end
+  if type(n.value)=="string" and n.value~="" then return n.value end
+  return tostring(n):match("%[%[%s*(.-)%s*%-%-%]%]") or ""
+end
+-- A non-decal addition needs a retained original mesh in the same model
+-- group with identical skin/parent bindings and appearance resource.
+-- Do not infer extra geometry from a failed replacement or an ambiguous stem.
+local function additive_marker(entry,source,target,unmatchedSource,recipe)
+  local ns=namespace(entry.name)
+  if not ns or not recipe then return nil end
+  local skin,parent=cname_value(recipe.skinBind),cname_value(recipe.parentBind)
+  local app=recipe.appearanceHash and tostring(recipe.appearanceHash):gsub("[Uu][Ll][Ll]$","") or ""
+  if skin=="" or parent=="" or app=="" or app=="0" then return nil end
+  for n in pairs(unmatchedSource) do
+    if namespace(n)==ns and not n:lower():find("decal",1,true) then return nil end
+  end
+  local best,score,tied=nil,#ns+3,false
+  for n,v in pairs(source) do
+    local t=target[n]
+    if namespace(n)==ns and not n:lower():find("decal",1,true) and t and t.hashKey==v.hashKey and
+       v.skinBind==skin and v.parentBind==parent and v.appearanceHashKey==app then
+      local j=0
+      while j<#n and j<#entry.name and n:sub(j+1,j+1)==entry.name:sub(j+1,j+1) do j=j+1 end
+      if j>score then best,score,tied=n,j,false
+      elseif best and j==score then tied=true end
+    end
+  end
+  return not tied and best or nil
+end
+function Decals.plan(source,target,prototypes,geometry,recipes)
+  local _,unmatchedSource,missing=geometry.plan(source,target)
   local spaces, resources={},{}
   for name, entry in pairs(source) do
     local ns=namespace(name)
@@ -24,9 +55,15 @@ function Decals.plan(source,target,prototypes,geometry)
   local result={}
   for name, entry in pairs(missing) do
     local ns=namespace(name)
-    if ns and spaces[ns] and prototypes[name] and not resources[entry.hashKey]
-       and name:lower():find("decal",1,true) then
-      result[#result+1]=entry
+    if ns and spaces[ns] and not resources[entry.hashKey] then
+      if name:lower():find("decal",1,true) then
+        if prototypes[name] then result[#result+1]=entry end
+      else
+        local marker=additive_marker(entry,source,target,unmatchedSource,recipes and recipes[name])
+        if marker then
+          result[#result+1]={name=name,hash=entry.hash,hashKey=entry.hashKey,look=entry.look,nativeMarker=marker}
+        end
+      end
     end
   end
   table.sort(result,function(a,b) return a.name<b.name end)
@@ -192,12 +229,12 @@ function Decals.new(resolver,runtime,utils,geometry)
     local pairs_ = geometry.plan(source,target)
     for _,e in ipairs(plan) do
       local r = recipes[e.name]
-      local marker, score = nil, -1
+      local marker, score = e.nativeMarker, -1
       -- A source model's actual decal name, not a generic weapon template.
       -- Prefer the closest structurally paired decal in the same namespace.
       for _,pair in ipairs(pairs_) do
         local n = pair.source.name
-        if namespace(n)==namespace(e.name) and n:lower():find("decal",1,true) then
+        if not e.nativeMarker and namespace(n)==namespace(e.name) and n:lower():find("decal",1,true) then
           local j=1
           while j<=#n and j<=#e.name and n:sub(j,j)==e.name:sub(j,j) do j=j+1 end
           if j>score then marker,score=n,j end
@@ -289,6 +326,14 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   local function arm_clone(id,variant,plan,prototypes)
     local key=utils.item_instance_key(id)
+    -- Ordinary additive meshes are native-only, never sent through clone
+    -- fallback (including a native token timeout).
+    for _,entry in ipairs(plan) do
+      if entry.nativeMarker or not prototypes[entry.name] then
+        log("native-only addition cannot use legacy clone: "..entry.name)
+        return false
+      end
+    end
     if #plan>8 then log("too many additions; refusing experimental assembly"); return false end
     if not ownership(key,true) then log("session decal ownership limit reached"); return false end
     if active then
@@ -336,13 +381,15 @@ function Decals.new(resolver,runtime,utils,geometry)
         end
       end
     end
-    local plan=Decals.plan(source,target,prototypes,geometry)
+    local recipes=resolver.saved_recipes and resolver.saved_recipes(variant)
+    local plan=Decals.plan(source,target,prototypes,geometry,recipes)
     local planned={}
     for _,entry in ipairs(plan) do planned[entry.name]=true end
     for name,entry in pairs(cached) do if not planned[name] then plan[#plan+1]=entry end end
     table.sort(plan,function(a,b) return a.name<b.name end)
     for _,entry in ipairs(plan) do
-      log((cached[entry.name] and "cached " or "missing ")..entry.name.." | "..entry.hashKey.." | "..entry.look)
+      log((cached[entry.name] and "cached " or "missing ")..entry.name.." | "..entry.hashKey.." | "..entry.look..
+        (entry.nativeMarker and (" | native additive marker="..entry.nativeMarker) or ""))
     end
     if not apply then return #plan end
     local saved=false
@@ -351,6 +398,9 @@ function Decals.new(resolver,runtime,utils,geometry)
     else log("save reconstruction unavailable: "..tostring(result)) end
     if #plan==0 then return 0,{} end
     if #plan>8 then log("too many additions; refusing assembly"); return false end
+    -- A new additive native plan must not be forced back into the old clone
+    -- system solely because a previous saved assembly was incomplete.
+    for _,entry in ipairs(plan) do if entry.nativeMarker then forceClone=false;break end end
 
     local sys = saved_state()
     if saved and not forceClone and sys and sys.ArmSavedAssembly then
@@ -367,7 +417,7 @@ function Decals.new(resolver,runtime,utils,geometry)
             if e then e.componentHash=recipe.componentHash;e.appearanceHash=recipe.appearanceHash end
           end
         end
-        log("armed fresh extraction | "..#plan.." decal(s); waiting for resource tokens")
+        log("armed fresh extraction | "..#plan.." component(s); waiting for resource tokens")
         return #plan,expected,"native",plan
       end
       if not nativeOnly then log("fresh extraction refused; using legacy clone") end
