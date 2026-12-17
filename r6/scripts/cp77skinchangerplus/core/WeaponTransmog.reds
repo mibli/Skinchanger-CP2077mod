@@ -519,6 +519,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private let m_freshMask: Uint64;
   private let m_freshHasID: Bool;
   private let m_freshID: CRUID;
+  private let m_freshMeshToken: ref<ResourceToken>;
   private let m_entity: wref<WeaponObject>;
   private let m_passes: Int32;
   private let m_trace: array<String>;
@@ -583,6 +584,17 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     return true;
   }
 
+  // Optional control: explicitly supply the loaded CMesh handle rather than
+  // only the lazy mesh resource reference. Keep the token alive while armed.
+  public func SetFreshDexMeshToken(token: ref<ResourceToken>) -> Bool {
+    if !this.m_freshDex || !this.IsArmed() || !this.m_freshAssignResource || !IsDefined(token) || !token.IsLoaded() { return false; };
+    if token.GetHash() != this.m_freshHash { return false; };
+    let mesh = token.GetResource() as CMesh;
+    if !IsDefined(mesh) { return false; };
+    this.m_freshMeshToken = token;
+    return true;
+  }
+
   // Keep the save-to-assembly handoff native. CET never needs to recreate
   // the CRUID from its 64-bit numerical representation.
   public func UseSavedFreshDexID() -> Bool {
@@ -602,6 +614,9 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     if this.m_freshHasID { mesh.id = this.m_freshID; };
     if this.m_freshAssignResource {
       mesh.mesh *= ResRef.FromHash(this.m_freshHash);
+    };
+    if IsDefined(this.m_freshMeshToken) {
+      mesh.meshResource = this.m_freshMeshToken.GetResource() as CMesh;
     };
     mesh.meshAppearance = n"default";
     mesh.chunkMask = this.m_freshMask;
@@ -657,6 +672,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
       };
       let fresh = this.BuildFreshDex();
       if this.m_freshHasID { line += " | typed CRUID copied"; };
+      if IsDefined(this.m_freshMeshToken) { line += " | loaded mesh handle assigned"; };
       if this.m_freshClone {
         fresh = fresh.Clone() as entSkinnedMeshComponent;
         if !IsDefined(fresh) {
@@ -707,6 +723,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     this.m_freshAssignResource = false;
     this.m_freshClone = false;
     this.m_freshHasID = false;
+    this.m_freshMeshToken = null;
     this.m_freshHash = 0u;
     this.m_freshMask = 0u;
     ArrayClear(this.m_templates);

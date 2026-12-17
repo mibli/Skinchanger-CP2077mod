@@ -150,7 +150,7 @@ mod.weapon_decal_dump = function(mode, needle)
       if name:find(needle, 1, true) then
         weapon_diag_log("Decal inspection " .. tostring(label) .. ": " .. name)
         properties(c, "entSkinnedMeshComponent", "component")
-        for _, key in ipairs({"mesh", "skinning", "localTransform", "parentTransform"}) do
+        for _, key in ipairs({"mesh", "appearancePath", "skinning", "localTransform", "parentTransform"}) do
           local ok, v = pcall(function() return c[key] end)
           if ok and v then
             local got, class = pcall(function() return v:GetClassName() end)
