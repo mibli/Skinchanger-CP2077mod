@@ -59,8 +59,12 @@ function Geometry.plan(source, target)
   return pairs_, a, b
 end
 
-local function log(s) print("[SkinChangerPlus] Geometry: "..s) end
-function Geometry.new(resolver, runtime, utils)
+function Geometry.new(resolver, runtime, utils, logger)
+  local function log(s, warning)
+    if logger then
+      if warning then logger.warn("geometry",s) else logger.trace("geometry",s) end
+    else print("[SkinChangerPlus] Geometry: "..s) end
+  end
   -- Session-only, scalar descriptions; never retain an entity or component.
   local states, count, enabled, sequence = {}, 0, false, 0
   local LIMIT = 64
@@ -134,7 +138,7 @@ function Geometry.new(resolver, runtime, utils)
           log("changed "..pair.source.name.." -> "..pair.target.name)
         else
           local restored,success=pcall(change,c,pair.source)
-          if not restored or not success then log("rollback incomplete; re-equip the weapon"); state.changes[#state.changes+1]=pair end
+          if not restored or not success then log("rollback incomplete; re-equip the weapon",true); state.changes[#state.changes+1]=pair end
           log("resource or appearance refused: "..pair.source.name)
         end
       else log("skipped ambiguous or missing source: "..pair.source.name) end
@@ -202,7 +206,14 @@ function Geometry.new(resolver, runtime, utils)
     end
     local plan,_,unmatched=Geometry.plan(source,target)
     execute(w,state,plan)
-    for name in pairs(unmatched) do log("unmatched target (not added): "..name) end
+    if not logger or logger.isEnabled("geometry") then
+      local actual=resolver.geometry_snapshot(w)
+      for name,entry in pairs(unmatched) do
+        if actual[name] and actual[name].hashKey==entry.hashKey then
+          log("target already present (excluded from replacements): "..name)
+        else log("target not paired for replacement; may need assembly addition: "..name) end
+      end
+    end
     -- Save the post-change signature to avoid repeatedly swapping geometry.
     state.signature=signature(snapshot(w))
     state.previous=state.signature

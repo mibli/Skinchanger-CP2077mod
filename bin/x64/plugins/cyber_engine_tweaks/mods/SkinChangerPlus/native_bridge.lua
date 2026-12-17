@@ -128,7 +128,7 @@ function NativeBridge.poll(deltaTime, onCommand, onError)
     return
   end
 
-  print("[" .. MOD_NAME .. "] consuming native inventory command from the scriptable service")
+  if NativeBridge.logger then NativeBridge.logger.trace("inventory","consuming native inventory command from the scriptable service") else print("[" .. MOD_NAME .. "] consuming native inventory command from the scriptable service") end
 
   local parts = split_native_command(payload)
   local action = parts[1]
@@ -137,7 +137,7 @@ function NativeBridge.poll(deltaTime, onCommand, onError)
   local targetVariantId = parts[4]
   local targetSeed = tonumber(parts[5])
 
-  print("[" .. MOD_NAME .. "] native command received: " .. tostring(payload))
+  if NativeBridge.logger then NativeBridge.logger.trace("inventory","native command received: " .. tostring(payload)) else print("[" .. MOD_NAME .. "] native command received: " .. tostring(payload)) end
 
   local ok, err = pcall(function()
     if action ~= "swap" and action ~= "back" and action ~= "forward" and action ~= "scope" and action ~= "previewscope"

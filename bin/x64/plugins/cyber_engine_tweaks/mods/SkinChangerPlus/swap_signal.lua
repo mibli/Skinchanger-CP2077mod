@@ -11,6 +11,12 @@
 -- ============================================================
 
 local Signal = {}
+local function trace(message)
+  if Signal.logger then Signal.logger.trace("api",message) else print(message) end
+end
+local function warn(message)
+  if Signal.logger then Signal.logger.warn("api",message) else print(message) end
+end
 
 Signal.VERSION = 1
 
@@ -19,7 +25,7 @@ local listeners = { weapon = {}, part = {}, look = {} }
 -- 1.7.9-test6: Custom Weapon Colours paint moves with the gun (cwc_paint.lua; does nothing without CWC).
 local okPaint, cwcPaint = pcall(dofile, "cwc_paint.lua")
 if not okPaint then
-  print("[SkinChangerPlus] cwc_paint.lua failed to load: " .. tostring(cwcPaint))
+  Signal.loadError = "cwc_paint.lua failed to load: " .. tostring(cwcPaint)
   cwcPaint = nil
 end
 
@@ -53,7 +59,7 @@ local function call_listeners(kind, info)
   for i, fn in ipairs(listeners[kind]) do
     local ok, err = pcall(fn, info)
     if not ok then
-      print("[SkinChangerPlus] api: CET listener " .. kind .. " #" .. i .. " failed: " .. tostring(err))
+      warn("[SkinChangerPlus] api: CET listener " .. kind .. " #" .. i .. " failed: " .. tostring(err))
     end
   end
 end
@@ -62,7 +68,7 @@ end
 -- turns "swap" into "look" / "krausser" / "restore" when the picker said which).
 function Signal.weapon_replaced(oldID, newID, reason)
   reason = reason or "swap"
-  print("[SkinChangerPlus] api: weapon replaced (" .. reason .. ") " .. key(oldID) .. " " .. record(oldID)
+  trace("[SkinChangerPlus] api: weapon replaced (" .. reason .. ") " .. key(oldID) .. " " .. record(oldID)
     .. " -> " .. key(newID) .. " " .. record(newID))
   if cwcPaint then
     -- 1.7.9-test9: the picker's reason ("look" / "krausser" / "restore"...), read before the reds side uses it up
@@ -76,14 +82,14 @@ function Signal.weapon_replaced(oldID, newID, reason)
     end
     local okMove, moveErr = pcall(cwcPaint.weapon_replaced, oldID, newID, effective)
     if not okMove then
-      print("[SkinChangerPlus] api: CWC paint move failed: " .. tostring(moveErr))
+      warn("[SkinChangerPlus] api: CWC paint move failed: " .. tostring(moveErr))
     end
   end
   local sys = reds_signal()
   if sys then
     local ok, err = pcall(function() sys:WeaponReplaced(oldID, newID, reason) end)
     if not ok then
-      print("[SkinChangerPlus] api: reds signal failed: " .. tostring(err))
+      warn("[SkinChangerPlus] api: reds signal failed: " .. tostring(err))
     end
   end
   call_listeners("weapon", { oldItemID = oldID, newItemID = newID, reason = reason })
@@ -94,19 +100,19 @@ end
 function Signal.part_replaced(weaponID, oldID, newID, slot, reason)
   reason = reason or "swap"
   slot = slot or ""
-  print("[SkinChangerPlus] api: part replaced (" .. reason .. ", " .. slot .. ") on " .. key(weaponID) .. ": "
+  trace("[SkinChangerPlus] api: part replaced (" .. reason .. ", " .. slot .. ") on " .. key(weaponID) .. ": "
     .. key(oldID) .. " " .. record(oldID) .. " -> " .. key(newID) .. " " .. record(newID))
   local sys = reds_signal()
   if sys then
     local ok, err = pcall(function() sys:PartReplaced(weaponID, oldID, newID, slot, reason) end)
     if not ok then
-      print("[SkinChangerPlus] api: reds signal failed: " .. tostring(err))
+      warn("[SkinChangerPlus] api: reds signal failed: " .. tostring(err))
     end
   end
   if cwcPaint then
     local okPart, partErr = pcall(cwcPaint.part_replaced, weaponID, oldID, newID, slot, reason)
     if not okPart then
-      print("[SkinChangerPlus] api: CWC part repaint failed: " .. tostring(partErr))
+      warn("[SkinChangerPlus] api: CWC part repaint failed: " .. tostring(partErr))
     end
   end
   call_listeners("part", { weaponItemID = weaponID, oldItemID = oldID, newItemID = newID, slot = slot, reason = reason })
@@ -115,13 +121,13 @@ end
 -- A gun kept its item and record; only the record's look changed (Johnny's Malorian). itemID may be nil.
 function Signal.look_changed_in_place(itemID, rec, oldLook, newLook, reason)
   reason = reason or "record_look"
-  print("[SkinChangerPlus] api: look changed in place (" .. reason .. ") " .. tostring(rec) .. " " .. tostring(oldLook)
+  trace("[SkinChangerPlus] api: look changed in place (" .. reason .. ") " .. tostring(rec) .. " " .. tostring(oldLook)
     .. " -> " .. tostring(newLook))
   local sys = reds_signal()
   if sys and itemID then
     local ok, err = pcall(function() sys:LookChangedInPlace(itemID, rec, oldLook, newLook, reason) end)
     if not ok then
-      print("[SkinChangerPlus] api: reds signal failed: " .. tostring(err))
+      warn("[SkinChangerPlus] api: reds signal failed: " .. tostring(err))
     end
   end
   call_listeners("look", { itemID = itemID, record = rec, oldLook = oldLook, newLook = newLook, reason = reason })

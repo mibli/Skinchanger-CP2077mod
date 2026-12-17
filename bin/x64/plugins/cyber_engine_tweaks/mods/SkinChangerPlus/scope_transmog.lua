@@ -61,7 +61,7 @@ local function is_housing(component, model)
   return expected[key] == true
 end
 
-return function(utils, weaponData, swapEngine)
+return function(utils, weaponData, swapEngine, logger)
   local Runtime = {}
   local elapsed = 0
   local reportedErrors = {}
@@ -108,7 +108,7 @@ return function(utils, weaponData, swapEngine)
     end
     if not found and not missingHousings[model] then
       missingHousings[model] = true
-      print("[SkinChangerPlus] Scope transmog: no canonical housing found for " .. model)
+      if logger then logger.trace("scope","no canonical housing found for "..model) else print("[SkinChangerPlus] Scope transmog: no canonical housing found for " .. model) end
     end
   end
 
@@ -161,7 +161,7 @@ return function(utils, weaponData, swapEngine)
     local message = tostring(err)
     if not reportedErrors[message] then
       reportedErrors[message] = true
-      print("[SkinChangerPlus] Scope transmog: " .. message)
+      if logger then logger.warn("scope",message) else print("[SkinChangerPlus] Scope transmog: " .. message) end
     end
   end
 

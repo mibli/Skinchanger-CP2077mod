@@ -19,7 +19,10 @@
 -- still on this mod's records is counted in the result, loudly.
 -- ============================================================
 
-return function(utils, weaponData, swapEngine, inventoryUI)
+return function(utils, weaponData, swapEngine, inventoryUI, logger)
+  local function out(message)
+    if logger then logger.manual("uninstall",message) else print(message) end
+  end
   local Uninstall = {}
 
   local TAG = "[SkinChangerPlus] uninstall: "
@@ -181,7 +184,7 @@ return function(utils, weaponData, swapEngine, inventoryUI)
 
   -- one line to the CET log and to SkinChangerPlus.uninstall.txt
   local function log(line)
-    print(TAG .. line)
+    out(TAG .. line)
     pcall(function() service():Log(line) end)
   end
 
@@ -194,7 +197,7 @@ return function(utils, weaponData, swapEngine, inventoryUI)
       local key = what .. ":" .. tostring(err)
       if not reported[key] then
         reported[key] = true
-        print(TAG .. "call to the redscript half failed (" .. what .. "): " .. tostring(err))
+        out(TAG .. "call to the redscript half failed (" .. what .. "): " .. tostring(err))
       end
     end
     return ok, err
@@ -376,9 +379,9 @@ return function(utils, weaponData, swapEngine, inventoryUI)
     local g, sc, m, f, st = job.guns, job.scopes, job.mods, job.failed, job.stashState
     job = nil
     if not s then
-      print(TAG .. "result NOT handed over: the redscript service was not found")
+      out(TAG .. "result NOT handed over: the redscript service was not found")
     elseif call("Finish", function() s:Finish(g, sc, m, f, st, left) end) then
-      print(TAG .. "result handed to the redscript half - its popup opens on the next poll (see uninstall.txt)")
+      out(TAG .. "result handed to the redscript half - its popup opens on the next poll (see uninstall.txt)")
     end
     pcall(function() inventoryUI.refresh() end)
   end
@@ -411,7 +414,7 @@ return function(utils, weaponData, swapEngine, inventoryUI)
       job.stashState = 1
       scan(ctx, stash, "stash", job.tasks)
     end
-    print(TAG .. "started: " .. #job.tasks .. " item(s) to make safe, stash " .. (stash and "found" or "not reachable from here"))
+    out(TAG .. "started: " .. #job.tasks .. " item(s) to make safe, stash " .. (stash and "found" or "not reachable from here"))
     -- "Working on N items (stash found / not reachable)..." until the result replaces it; the file's item lines follow
     job.total = #job.tasks
     call("Started", function() service():Started(#job.tasks, job.stashState) end)
@@ -424,11 +427,11 @@ return function(utils, weaponData, swapEngine, inventoryUI)
   function Uninstall.from_console()
     local s = service()
     if not s then
-      print(TAG .. "the redscript half is not loaded (redscript / Codeware missing?) - nothing changed")
+      out(TAG .. "the redscript half is not loaded (redscript / Codeware missing?) - nothing changed")
       return
     end
     local ok, text = pcall(function() return s:StartFromConsole() end)
-    print(TAG .. tostring(ok and text or ("could not start: " .. tostring(text))))
+    out(TAG .. tostring(ok and text or ("could not start: " .. tostring(text))))
   end
 
   -- called every frame from init.lua

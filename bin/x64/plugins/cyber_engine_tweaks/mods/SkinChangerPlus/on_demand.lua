@@ -12,6 +12,12 @@
 -- ============================================================
 
 local OnDemand = {}
+local function trace(message)
+  if OnDemand.logger then OnDemand.logger.trace("catalogue",message) else print(message) end
+end
+local function warn(message)
+  if OnDemand.logger then OnDemand.logger.warn("catalogue",message) else print(message) end
+end
 
 local FILE = "on-demand-guns.txt"
 local known = nil
@@ -63,7 +69,7 @@ function OnDemand.startup()
   count = (okCount and tonumber(count)) or 0
   if count <= 0 then
     if #list > 0 then
-      print("[SkinChangerPlus] looks on demand: none needed on this setup (" .. #list .. " remembered guns not here)")
+      trace("[SkinChangerPlus] looks on demand: none needed on this setup (" .. #list .. " remembered guns not here)")
     end
     return true
   end
@@ -75,7 +81,7 @@ function OnDemand.startup()
       made = made + tonumber(n)
     end
   end
-  print("[SkinChangerPlus] looks on demand: " .. count .. " guns of mass-made weapon sets get their looks when first"
+  trace("[SkinChangerPlus] looks on demand: " .. count .. " guns of mass-made weapon sets get their looks when first"
     .. " opened (not at game start); " .. #list .. " remembered, " .. made .. " looks made again")
   return true
 end
@@ -108,7 +114,7 @@ function OnDemand.remember(recordId)
   end
   f = io.open(FILE, "w")
   if not f then
-    print("[SkinChangerPlus] looks on demand: could not write " .. FILE .. " - " .. gun .. " may lose its look after a restart")
+    warn("[SkinChangerPlus] looks on demand: could not write " .. FILE .. " - " .. gun .. " may lose its look after a restart")
     return
   end
   f:write(table.concat(list, "\n") .. "\n")

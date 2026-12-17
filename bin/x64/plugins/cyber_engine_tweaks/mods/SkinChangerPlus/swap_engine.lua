@@ -7,7 +7,13 @@
 -- orchestration; this file only knows how to execute one swap.
 -- ============================================================
 
-return function(utils, weaponData)
+return function(utils, weaponData, logger)
+  local function trace(message)
+    if logger then logger.trace("legacy",message) else print(message) end
+  end
+  local function warn(message)
+    if logger then logger.warn("legacy",message) else print(message) end
+  end
   local SwapEngine = {}
 
   -- ORDER MATTERS. An iconic's Quality is not a fixed number: IconicQualityRandomization makes it from
@@ -218,7 +224,7 @@ return function(utils, weaponData)
       es:QueueRequest(req)
     end)
     if not ok then
-      print("[SkinChangerPlus] equip: could not queue an equip request: " .. tostring(err))
+      warn("[SkinChangerPlus] equip: could not queue an equip request: " .. tostring(err))
     end
     return ok
   end
@@ -236,7 +242,7 @@ return function(utils, weaponData)
         end
       end
       if queue_equip_request(itemID, slotIndex) then
-        print("[SkinChangerPlus] equip: queued an equip request for weapon slot " .. tostring(slotIndex))
+        trace("[SkinChangerPlus] equip: queued an equip request for weapon slot " .. tostring(slotIndex))
         return true
       end
     end
@@ -312,7 +318,7 @@ return function(utils, weaponData)
             try_unequip_item(ctx.pd, wanted)
           end
         end
-        print("[SkinChangerPlus] weapon slots: putting a gun back into slot " .. tostring(slotIndex)
+        trace("[SkinChangerPlus] weapon slots: putting a gun back into slot " .. tostring(slotIndex)
           .. " (round " .. tostring(job.round + 1) .. ")")
         queue_equip_request(wanted, slotIndex)
       end
@@ -321,7 +327,7 @@ return function(utils, weaponData)
     job.round = job.round + 1
     if wrong == 0 or job.round >= 4 then
       if wrong > 0 then
-        print("[SkinChangerPlus] weapon slots: " .. tostring(wrong) .. " gun(s) still not in their old slot")
+        warn("[SkinChangerPlus] weapon slots: " .. tostring(wrong) .. " gun(s) still not in their old slot")
       end
       SwapEngine.pendingLayout = nil
     else
@@ -416,7 +422,7 @@ return function(utils, weaponData)
       if okMarker then
         correct_stat_after_apply(ctx, statsObjectId, statName, value)
       else
-        print("[SkinChangerPlus] could not copy " .. statName .. " to the new item")
+        warn("[SkinChangerPlus] could not copy " .. statName .. " to the new item")
       end
     end
 
@@ -656,7 +662,7 @@ return function(utils, weaponData)
     for _, p in ipairs(weaponData.inspect_weapon_parts(itemData).internalParts) do
       if p.baseId == "Items.Rook_Silencer" then
         local ok = destroy_part(ctx, weaponID, p)
-        print("[SkinChangerPlus] Rook silencer: " .. name .. " is not the Rook look - built-in silencer "
+        trace("[SkinChangerPlus] Rook silencer: " .. name .. " is not the Rook look - built-in silencer "
           .. (ok and "removed, the muzzle slot is free" or "could NOT be removed"))
         return ok
       end
@@ -769,7 +775,7 @@ return function(utils, weaponData)
       ui:QueueRequest(drop)
     end)
     if not ok then
-      print("[SkinChangerPlus] could not carry the favourite mark: " .. tostring(err))
+      warn("[SkinChangerPlus] could not carry the favourite mark: " .. tostring(err))
     end
   end
 
@@ -787,7 +793,7 @@ return function(utils, weaponData)
       end
     end)
     if not ok then
-      print("[SkinChangerPlus] could not carry the Enhanced Craft name: " .. tostring(err))
+      warn("[SkinChangerPlus] could not carry the Enhanced Craft name: " .. tostring(err))
     end
   end
 
@@ -817,7 +823,7 @@ return function(utils, weaponData)
 
       local builtIn = builtInSlots[attachmentInfo.slotLabel or ""]
       if builtIn then
-        print("[SkinChangerPlus] " .. tostring(attachmentInfo.baseId) .. " moved to the backpack - the new gun has its own "
+        trace("[SkinChangerPlus] " .. tostring(attachmentInfo.baseId) .. " moved to the backpack - the new gun has its own "
           .. tostring(builtIn) .. " in " .. tostring(attachmentInfo.slotLabel))
         movedToBackpackBuiltIn = true
         utils.push(warnings, attachmentInfo.label)
@@ -968,12 +974,12 @@ return function(utils, weaponData)
     if want == "" then
       local own = own_preset_sight(recordId)
       if own then
-        print("[SkinChangerPlus] built-in sight: " .. tostring(recordId) .. " - the reds check found none, its own preset fits "
+        trace("[SkinChangerPlus] built-in sight: " .. tostring(recordId) .. " - the reds check found none, its own preset fits "
           .. own .. " - using that")
         want = own
       end
     end
-    print("[SkinChangerPlus] built-in sight check: " .. tostring(recordId) .. " needs " .. (want ~= "" and want or "no hidden sight"))
+    trace("[SkinChangerPlus] built-in sight check: " .. tostring(recordId) .. " needs " .. (want ~= "" and want or "no hidden sight"))
     local itemData = ctx.ts:GetItemData(ctx.player, weaponID)
     if not itemData then
       return "could not read the gun"
@@ -1087,7 +1093,7 @@ return function(utils, weaponData)
     if newData then
       local okStats, statsErr = apply_stats(ctx, newData, statsSnapshot)
       if not okStats then
-        print("[SkinChangerPlus] uninstall: tier not copied to " .. tostring(targetId) .. ": " .. tostring(statsErr))
+        warn("[SkinChangerPlus] uninstall: tier not copied to " .. tostring(targetId) .. ": " .. tostring(statsErr))
       end
     end
     remove_item(ctx, itemID)
@@ -1266,7 +1272,7 @@ return function(utils, weaponData)
     end
 
     if removedAttachmentCount > 0 then
-      print("[SkinChanger] removed " .. tostring(removedAttachmentCount) .. " baked attachment(s) from target preset " .. targetVariantId .. ".")
+      trace("[SkinChanger] removed " .. tostring(removedAttachmentCount) .. " baked attachment(s) from target preset " .. targetVariantId .. ".")
     end
 
     -- 1.7.8-test8 ROOK SILENCER (Gary's test7): the built-in silencer belongs to the Rook LOOK only.
@@ -1290,7 +1296,7 @@ return function(utils, weaponData)
       local count = math.floor(statsSnapshot.Quality + 0.5) * 2 + math.floor((statsSnapshot.IsItemPlus or 0) + 0.5)
       count = math.max(0, math.min(10, count))
       if count >= 1 then
-        print("[SkinChangerPlus] iconic without an upgrade count: count set to " .. tostring(count) .. " (its tier) so the game's pick-up fixer leaves it alone")
+        trace("[SkinChangerPlus] iconic without an upgrade count: count set to " .. tostring(count) .. " (its tier) so the game's pick-up fixer leaves it alone")
         statsSnapshot.WasItemUpgraded = count
       end
     end
@@ -1320,7 +1326,7 @@ return function(utils, weaponData)
     for _, modInfo in ipairs(parts.weaponMods) do
       local iconicSlot = string.find(string.lower(modInfo.slotLabel or ""), "iconic", 1, true) ~= nil
       if iconicSlot and newSlotsFilled[modInfo.slotLabel or ""] then
-        print("[SkinChanger] kept the new gun's own iconic mod in " .. tostring(modInfo.slotLabel) .. "; the old one goes with the old gun.")
+        trace("[SkinChanger] kept the new gun's own iconic mod in " .. tostring(modInfo.slotLabel) .. "; the old one goes with the old gun.")
       else
         if not detach_part(ctx, weapon.itemID, modInfo) then
           rollback_new_weapon(ctx, weapon.itemID, newWeaponID, movedParts)
@@ -1349,7 +1355,7 @@ return function(utils, weaponData)
           local want = statsSnapshot[statName]
           local now = ctx.ss:GetStatValue(sid, statName)
           if want ~= nil and now ~= nil and math.abs(now - want) > 0.001 then
-            print("[SkinChangerPlus] tier drifted on the new gun: " .. statName .. " " .. tostring(now) .. ", was " .. tostring(want))
+            warn("[SkinChangerPlus] tier drifted on the new gun: " .. statName .. " " .. tostring(now) .. ", was " .. tostring(want))
             drift = true
           end
         end
@@ -1361,7 +1367,7 @@ return function(utils, weaponData)
               correct_stat_after_apply(ctx, sid, statName, want)
             end
           end
-          print("[SkinChangerPlus] tier pinned again on the new gun")
+          trace("[SkinChangerPlus] tier pinned again on the new gun")
         end
       end)
     end
@@ -1394,7 +1400,7 @@ return function(utils, weaponData)
       end
     end)
     if not okRekey then
-      print("[SkinChangerPlus] could not carry the gameplay extras across: " .. tostring(rekeyErr))
+      warn("[SkinChangerPlus] could not carry the gameplay extras across: " .. tostring(rekeyErr))
     end
     -- ORIGINAL LOOK (1.6.0): the look this gun wore before its first skin change is saved with the game, so RESTORE
     -- DEFAULT can put it back (SCPExtrasSystem.NoteSwap). Record + seed pin a look.
@@ -1424,10 +1430,10 @@ return function(utils, weaponData)
       end
     end)
     if not okAfter then
-      print("[SkinChangerPlus] could not refresh the new gun's inventory data: " .. tostring(afterErr))
+      warn("[SkinChangerPlus] could not refresh the new gun's inventory data: " .. tostring(afterErr))
     end
     if not okLook then
-      print("[SkinChangerPlus] could not note the original look: " .. tostring(lookErr))
+      warn("[SkinChangerPlus] could not note the original look: " .. tostring(lookErr))
     end
 
     -- 1.7.7 BUILT-IN SIGHTS: the new gun's Scope slot gets the game's hidden sight part its look needs, or loses one it
@@ -1438,9 +1444,9 @@ return function(utils, weaponData)
     end
     local okSight, sightNote = pcall(sync_hidden_sight, ctx, newWeaponID, sightRecord, weapon.quietSight)
     if not okSight then
-      print("[SkinChangerPlus] built-in sight: " .. tostring(sightNote))
+      trace("[SkinChangerPlus] built-in sight: " .. tostring(sightNote))
     elseif sightNote then
-      print("[SkinChangerPlus] built-in sight (" .. tostring(targetVariantId) .. "): " .. sightNote)
+      trace("[SkinChangerPlus] built-in sight (" .. tostring(targetVariantId) .. "): " .. sightNote)
     end
     -- 1.7.7-test2: say it on screen (picker status line) - not during Prepare to uninstall, which has its own report
     if okSight and movedScope and not weapon.quietSight then
@@ -1481,7 +1487,7 @@ return function(utils, weaponData)
     if SwapEngine.signal then
       local okSignal, signalErr = pcall(SwapEngine.signal.weapon_replaced, weapon.itemID, newWeaponID, signalReason)
       if not okSignal then
-        print("[SkinChangerPlus] api: weapon signal failed: " .. tostring(signalErr))
+        warn("[SkinChangerPlus] api: weapon signal failed: " .. tostring(signalErr))
       end
     end
     local newWeaponKey = utils.item_instance_key(newWeaponID)
@@ -1622,7 +1628,7 @@ return function(utils, weaponData)
       SwapEngine.remove_preview_items(items)
       return nil, "Could not fit the preview scope."
     end
-    print("[SkinChanger] scope preview: made a temporary " .. weapon.baseId .. " wearing " .. scopeVariantId)
+    trace("[SkinChanger] scope preview: made a temporary " .. weapon.baseId .. " wearing " .. scopeVariantId)
     return items
   end
 
@@ -1641,7 +1647,7 @@ return function(utils, weaponData)
         removed = removed + 1
       end
     end
-    print("[SkinChanger] scope preview: removed " .. removed .. " of " .. #items.created .. " temporary items")
+    trace("[SkinChanger] scope preview: removed " .. removed .. " of " .. #items.created .. " temporary items")
     return removed
   end
 
@@ -1713,7 +1719,7 @@ return function(utils, weaponData)
 
     local lookName = (lookLabel and lookLabel ~= "") and lookLabel or utils.get_display_name(scopeVariantId)
     -- so the log can answer "what was on the gun before?" (it could not, 27 Sep)
-    print("[SkinChanger] scope swap: " .. tostring(scope.baseId) .. " -> " .. tostring(scopeVariantId))
+    trace("[SkinChanger] scope swap: " .. tostring(scope.baseId) .. " -> " .. tostring(scopeVariantId))
 
     if scope.baseId == scopeVariantId and not opts.retier then
       return {
@@ -1803,12 +1809,12 @@ return function(utils, weaponData)
           end)
           if okRead then after = value end
         end
-        print("[SkinChanger] scope stat " .. statName
+        trace("[SkinChanger] scope stat " .. statName
           .. ": old=" .. tostring(statsSnapshot[statName])
           .. " new=" .. tostring(after))
       end
     else
-      print("[SkinChanger] scope stats could not be read even after detaching - tier will not carry over.")
+      warn("[SkinChanger] scope stats could not be read even after detaching - tier will not carry over.")
     end
 
     local newPart = {
@@ -1833,7 +1839,7 @@ return function(utils, weaponData)
       local okSignal, signalErr = pcall(SwapEngine.signal.part_replaced, weapon.itemID, scope.itemID, newScopeID,
         scope.slotLabel or "", opts.reason or "scope_look")
       if not okSignal then
-        print("[SkinChangerPlus] api: part signal failed: " .. tostring(signalErr))
+        warn("[SkinChangerPlus] api: part signal failed: " .. tostring(signalErr))
       end
     end
 
@@ -1982,7 +1988,7 @@ return function(utils, weaponData)
         if direction == "up" then
           local target, why = tier5_target(part.baseId)
           if why == "retier" then
-            print("[SkinChanger] tier 5 " .. kind .. ": " .. tostring(part.baseId) .. " fitted tier read as " .. tostring(part.quality))
+            trace("[SkinChanger] tier 5 " .. kind .. ": " .. tostring(part.baseId) .. " fitted tier read as " .. tostring(part.quality))
             if part.quality and part.quality >= 3.99 then
               target, why = nil, "already"          -- already Tier 5: don't take it off and rebuild it
             end
@@ -2000,16 +2006,16 @@ return function(utils, weaponData)
               local p = (swap.origTier and swap.origTier.plus) or 0
               pcall(function() extras:TrackPart(weapon.itemID, swap.newPartId, q, p) end)
               result.reequip = swap.reequip or result.reequip
-              print("[SkinChanger] tier 5 " .. kind .. ": " .. tostring(part.baseId) .. " -> " .. target)
+              trace("[SkinChanger] tier 5 " .. kind .. ": " .. tostring(part.baseId) .. " -> " .. target)
             else
               result.failed = result.failed + 1
-              print("[SkinChanger] tier 5 " .. kind .. " failed: " .. tostring(swap.message))
+              warn("[SkinChanger] tier 5 " .. kind .. " failed: " .. tostring(swap.message))
             end
           elseif why == "already" then
             result.already = result.already + 1
           else
             result.none = result.none + 1
-            print("[SkinChanger] tier 5 " .. kind .. ": " .. tostring(part.baseId) .. " has no Tier 5 version")
+            trace("[SkinChanger] tier 5 " .. kind .. ": " .. tostring(part.baseId) .. " has no Tier 5 version")
           end
         else
           local tracked = false
@@ -2030,10 +2036,10 @@ return function(utils, weaponData)
               result.down = result.down + 1
               pcall(function() extras:UntrackPart(swap.newPartId) end)
               result.reequip = swap.reequip or result.reequip
-              print("[SkinChanger] restore " .. kind .. ": " .. tostring(part.baseId) .. " -> " .. target)
+              trace("[SkinChanger] restore " .. kind .. ": " .. tostring(part.baseId) .. " -> " .. target)
             else
               result.failed = result.failed + 1
-              print("[SkinChanger] restore " .. kind .. " failed: " .. tostring(swap.message))
+              warn("[SkinChanger] restore " .. kind .. " failed: " .. tostring(swap.message))
             end
           end
         end
@@ -2134,10 +2140,10 @@ return function(utils, weaponData)
               result.up = result.up + 1
               pcall(function() extras:TrackMod(weapon.itemID, swap.newPartId, part.baseId) end)
               result.reequip = swap.reequip or result.reequip
-              print("[SkinChanger] mod to max: " .. tostring(part.baseId) .. " -> " .. target)
+              trace("[SkinChanger] mod to max: " .. tostring(part.baseId) .. " -> " .. target)
             else
               result.failed = result.failed + 1
-              print("[SkinChanger] mod to max failed: " .. tostring(swap.message))
+              warn("[SkinChanger] mod to max failed: " .. tostring(swap.message))
             end
           elseif why == "already" then
             result.already = result.already + 1
@@ -2158,10 +2164,10 @@ return function(utils, weaponData)
               result.down = result.down + 1
               pcall(function() extras:UntrackMod(swap.newPartId) end)
               result.reequip = swap.reequip or result.reequip
-              print("[SkinChanger] restore mod: " .. tostring(part.baseId) .. " -> " .. from)
+              trace("[SkinChanger] restore mod: " .. tostring(part.baseId) .. " -> " .. from)
             else
               result.failed = result.failed + 1
-              print("[SkinChanger] restore mod failed: " .. tostring(swap.message))
+              warn("[SkinChanger] restore mod failed: " .. tostring(swap.message))
             end
           end
         end
@@ -2240,7 +2246,7 @@ return function(utils, weaponData)
   local REEQUIP_STEP_TIMEOUT = 2.0
 
   local function rlog(msg)
-    print("[SkinChangerPlus] re-equip: " .. msg)
+    trace("[SkinChangerPlus] re-equip: " .. msg)
   end
 
   local function secs(t)

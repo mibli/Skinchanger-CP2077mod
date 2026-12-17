@@ -4,7 +4,7 @@
 -- this file decides what happens to selection/status after a swap.
 -- ============================================================
 
-return function(utils, weaponData, swapEngine)
+return function(utils, weaponData, swapEngine, logger)
   local InventoryUI = {}
 
   local MOD_NAME = "SkinChangerPlus"
@@ -21,7 +21,11 @@ return function(utils, weaponData, swapEngine)
     state.statusLevel = level or "info"
     state.status = message or ""
     if level == "error" or level == "warn" or level == "ok" then
-      print("[" .. MOD_NAME .. "] " .. state.status)
+      if logger then
+        if level=="error" then logger.error("inventory",state.status)
+        elseif level=="warn" then logger.warn("inventory",state.status)
+        else logger.trace("inventory",state.status) end
+      else print("[" .. MOD_NAME .. "] " .. state.status) end
     end
   end
   InventoryUI.set_status = set_status
@@ -135,7 +139,7 @@ return function(utils, weaponData, swapEngine)
       Game.GetScriptableServiceContainer():GetService(CName.new("SCPBridgeStateService")):NotifySwapFinished()
     end)
     if not ok then
-      print("[SkinChanger] " .. why .. ": could not ask the inventory to refresh: " .. tostring(err))
+      if logger then logger.warn("inventory", "" .. why .. ": could not ask the inventory to refresh: " .. tostring(err)) else print("[SkinChangerPlus] " .. why .. ": could not ask the inventory to refresh: " .. tostring(err)) end
     end
   end
 
@@ -210,7 +214,7 @@ return function(utils, weaponData, swapEngine)
       scp_bridge():SetSkinHistory(#h.undo, #h.redo)
     end)
     if not ok then
-      print("[SkinChanger] " .. why .. ": could not tell the picker the undo count: " .. tostring(err))
+      if logger then logger.warn("inventory", "" .. why .. ": could not tell the picker the undo count: " .. tostring(err)) else print("[SkinChangerPlus] " .. why .. ": could not tell the picker the undo count: " .. tostring(err)) end
     end
   end
 
@@ -455,7 +459,7 @@ return function(utils, weaponData, swapEngine)
       set_status("warn", err)
     end
     if not ok then
-      print("[SkinChanger] scope preview: could not reach the inventory: " .. tostring(e))
+      if logger then logger.warn("inventory", "scope preview: could not reach the inventory: " .. tostring(e)) else print("[SkinChanger] scope preview: could not reach the inventory: " .. tostring(e)) end
       InventoryUI.cleanup_preview()
     end
   end
@@ -477,7 +481,7 @@ return function(utils, weaponData, swapEngine)
       local okFix, fixErr = pcall(swapEngine.fix_weapon_layout, deltaTime)
       if not okFix then
         swapEngine.pendingLayout = nil
-        print("[SkinChangerPlus] weapon slots check failed: " .. tostring(fixErr))
+        if logger then logger.warn("inventory", "weapon slots check failed: " .. tostring(fixErr)) else print("[SkinChangerPlus] weapon slots check failed: " .. tostring(fixErr)) end
       end
     end
     -- queued re-checks after a gun swap run in the menu too - that is where the button lives
@@ -515,7 +519,7 @@ return function(utils, weaponData, swapEngine)
       local okR, errR = pcall(swapEngine.reequip_tick, deltaTime, in_menu())
       if not okR then
         swapEngine.reequipJob = nil
-        print("[SkinChangerPlus] re-equip: step failed: " .. tostring(errR))
+        if logger then logger.warn("inventory", "re-equip: step failed: " .. tostring(errR)) else print("[SkinChangerPlus] re-equip: step failed: " .. tostring(errR)) end
       end
     end
   end

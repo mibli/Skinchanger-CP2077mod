@@ -63,3 +63,20 @@ assert(g.enable(false)==false)
 g.reconcile(live,"special");g.reconcile(preview,"special")
 assert(hash(live,"muzzle_brake78")=="3" and hash(preview,"muzzle_brake78")=="3")
 print("Geometry reconciliation tests passed")
+
+-- Native additions are intentionally excluded from replacement matching.
+-- Diagnostic logs must not claim they are absent if the entity has them.
+do
+  local records={}
+  local logger={isEnabled=function()return true end,trace=function(_,line)records[#records+1]=line end,warn=function(_,line)records[#records+1]=line end}
+  local w=weapon("with_addition")
+  local n=prefix.."silencer_decal45"
+  w.components[#w.components+1]={name=n,hash="6",look="default"}
+  local runtime={current=function()return "special"end,decals={filterSource=function(_,source)source[n]=nil;return source end}}
+  local geom=G.new(resolver,runtime,{item_instance_key=function(x)return x end},logger)
+  geom.enable(true);geom.reconcile(w,"special");geom.reconcile(w,"special")
+  local logs=table.concat(records,"\n")
+  assert(logs:find("target already present (excluded from replacements): "..n,1,true))
+  assert(not logs:find("unmatched target (not added)",1,true))
+end
+print("Native additions reported as present, not falsely missing")

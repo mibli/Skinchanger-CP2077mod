@@ -14,7 +14,7 @@
 -- which lists variants independently for manual testing.
 -- ============================================================
 
-return function(utils)
+return function(utils, logger)
   local WeaponData = {}
 
   local MOD_NAME = "SkinChangerPlus"
@@ -354,11 +354,11 @@ return function(utils)
     local ok, result = pcall(dofile, "variants.lua")
     if ok and type(result) == "table" and type(result.models) == "table" then
       variants = result
-      print("[" .. MOD_NAME .. "] variants.lua loaded.")
+      if logger then logger.trace("catalogue","variants.lua loaded") else print("[" .. MOD_NAME .. "] variants.lua loaded.") end
       return
     end
 
-    print("[" .. MOD_NAME .. "] failed to load variants.lua: " .. tostring(result))
+    if logger then logger.warn("catalogue","failed to load variants.lua: "..tostring(result)) else print("[" .. MOD_NAME .. "] failed to load variants.lua: " .. tostring(result)) end
   end
 
   load_variants()
@@ -482,7 +482,7 @@ return function(utils)
           })
 
           DYNAMIC_MODEL_CACHE[candidateFamilyId] = modelKey
-          print("[" .. MOD_NAME .. "] discovered model family " .. candidateFamilyId .. " with " .. tostring(#discoveredVariants) .. " variants.")
+          if logger then logger.trace("catalogue","discovered model family "..candidateFamilyId.." with "..tostring(#discoveredVariants).." variants") else print("[" .. MOD_NAME .. "] discovered model family " .. candidateFamilyId .. " with " .. tostring(#discoveredVariants) .. " variants.") end
           return modelKey
         end
       end

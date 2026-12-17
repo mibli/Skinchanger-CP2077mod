@@ -20,7 +20,7 @@
 -- and anything listed there is deleted - its CWC rows first - the next time a save is played outside a menu.
 -- ============================================================
 
-return function(utils, swapEngine, inventoryUI, Paint)
+return function(utils, swapEngine, inventoryUI, Paint, logger)
   local CP = {
     mode = "wardrobe",   -- PREVIEW button view: "wardrobe" (V holds it) or "inspect" (item inspection)
     assist = nil,        -- PREVIEW paint help: nil = default for the view, "off", "known" (ApplyKnown), "direct" (ApplyTo)
@@ -37,11 +37,11 @@ return function(utils, swapEngine, inventoryUI, Paint)
   local function log(text)
     local line = "[colour preview] " .. text
     pcall(function() SCPExtras.Log(line) end)
-    print("[SkinChangerPlus] " .. line)
+    if logger then logger.trace("colour",line) else print("[SkinChangerPlus] " .. line) end
   end
 
   local function say(text)
-    print("[SkinChangerPlus] " .. text)
+    if logger then logger.manual("colour",text) else print("[SkinChangerPlus] " .. text) end
   end
 
   local function fmt(t)

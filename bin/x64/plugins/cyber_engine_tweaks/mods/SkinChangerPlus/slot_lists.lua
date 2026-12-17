@@ -17,6 +17,12 @@
 -- ============================================================
 
 local SlotLists = {}
+local function trace(message)
+  if SlotLists.logger then SlotLists.logger.trace("catalogue",message) else print(message) end
+end
+local function warn(message)
+  if SlotLists.logger then SlotLists.logger.warn("catalogue",message) else print(message) end
+end
 
 local function same_list(a, b)
   if type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then
@@ -101,10 +107,10 @@ function SlotLists.mirror(utils)
     end
   end)
   if ok then
-    print("[Weapon Skin Changer] attachment lists: " .. checked .. " skin records checked, " .. changed
+    trace("[Weapon Skin Changer] attachment lists: " .. checked .. " skin records checked, " .. changed
       .. " now follow their vanilla gun (another mod changed it), " .. noVanilla .. " without a vanilla gun")
   else
-    print("[Weapon Skin Changer] attachment lists: could not check (" .. tostring(err) .. ")")
+    warn("[Weapon Skin Changer] attachment lists: could not check (" .. tostring(err) .. ")")
   end
 end
 

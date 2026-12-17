@@ -1,7 +1,6 @@
 -- Opt-in, one selected item at a time; arm before its next assembly.
 -- Resource hashes are read from the resolved preview; never converted to Lua numbers.
 local Decals = {}
-local function log(s) print("[SkinChangerPlus] Decals: "..s) end
 local function name_of(c)
   local n=c:GetName()
   if type(n)=="string" then return n end
@@ -70,7 +69,12 @@ function Decals.plan(source,target,prototypes,geometry,recipes)
   return result
 end
 
-function Decals.new(resolver,runtime,utils,geometry)
+function Decals.new(resolver,runtime,utils,geometry,logger)
+  local function log(s, warning)
+    if logger then
+      if warning then logger.warn("assembly",s) else logger.trace("assembly",s) end
+    else print("[SkinChangerPlus] Decals: "..s) end
+  end
   local active, pending, enabled, elapsed = nil, nil, false, 0
   local resume, prewarmDone = false, false
   local probeKey -- explicit opt-in isolation from the normal visibility worker
@@ -395,7 +399,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     local saved=false
     local ok,result=pcall(save_recipe,id,variant,source,target,plan,nativeOnly)
     if ok then saved=result==true
-    else log("save reconstruction unavailable: "..tostring(result)) end
+    else log("save reconstruction unavailable: "..tostring(result),true) end
     if #plan==0 then return 0,{} end
     if #plan>8 then log("too many additions; refusing assembly"); return false end
     -- A new additive native plan must not be forced back into the old clone
@@ -611,14 +615,14 @@ function Decals.new(resolver,runtime,utils,geometry)
         end)
         if ok and result then
           log("loaded "..name.." | entity "..tostring(w:GetEntityID().hash))
-        else log("resource load failed: "..name); clear(); return end
+        else log("resource load failed: "..name,true); clear(); return end
       elseif #list==1 and hash_of(list[1])==entry.hashKey then
         local known=ownership(utils.item_instance_key(w:GetItemID()),false) or {}
         if known[decal_key(name,entry.hashKey)] then
           local c=list[1]
           if not (tostring(c.meshAppearance):find("[[ "..entry.look.." --]]",1,true) or c.meshAppearance==entry.look) then
             local ok,result=pcall(function() return c:ChangeAppearance(CName.new(entry.look),true) end)
-            if not ok or not result then log("could not restore cached "..name);clear();return end
+            if not ok or not result then log("could not restore cached "..name,true);clear();return end
           end
         end
       end

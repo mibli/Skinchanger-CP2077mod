@@ -259,7 +259,7 @@ function Localization.sync()
       effectiveLocale = service:GetResolvedLocaleForSync()
     end
     syncedLocale = effectiveLocale
-    print("[SkinChangerPlus] text language: " .. tostring(effectiveLocale))
+    if Localization.logger then Localization.logger.trace("lifecycle","text language: "..tostring(effectiveLocale)) else print("[SkinChangerPlus] text language: " .. tostring(effectiveLocale)) end
 
     -- English always; then the two-letter file and the exact one, if the player's language has them
     -- ("zh.json" and "zh-cn.json"). The service looks up the exact code first, then the two letters.

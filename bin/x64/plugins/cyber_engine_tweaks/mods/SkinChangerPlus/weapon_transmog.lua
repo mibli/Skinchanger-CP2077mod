@@ -40,17 +40,19 @@ local function catalogue_contains(baseId, target)
   return false
 end
 
-return function(utils, weaponData, resolver)
+return function(utils, weaponData, resolver, logger)
   local Runtime = {}
   local elapsed = 0
   local cache, cacheCount, sequence = {}, 0, 0
   local reported = {}
   local variantKeys, variantLabels = {}, {}
 
-  local function report_once(message)
+  local function report_once(message, warning)
     if not reported[message] then
       reported[message] = true
-      print("[SkinChangerPlus] Weapon transmog: " .. message)
+      if logger then
+        if warning then logger.warn("weapon",message) else logger.trace("weapon",message) end
+      else print("[SkinChangerPlus] Weapon transmog: " .. message) end
     end
   end
 
@@ -123,7 +125,7 @@ return function(utils, weaponData, resolver)
           compatible = compatible + 1
           if change and name_string(component.meshAppearance) ~= target then
             if not component:ChangeAppearance(CName.new(target), true) then
-              report_once("mesh refused " .. target .. " on " .. key)
+              report_once("mesh refused " .. target .. " on " .. key, true)
             end
           end
         end
@@ -313,15 +315,15 @@ return function(utils, weaponData, resolver)
     end
     if Runtime.decals and Runtime.decals.prewarm then
       local ok, err = pcall(Runtime.decals.prewarm)
-      if not ok then report_once("equipped prewarm unavailable: " .. tostring(err)) end
+      if not ok then report_once("equipped prewarm unavailable: " .. tostring(err), true) end
     end
     local resolveOk, resolveErr = pcall(resolver.tick, step)
     if not resolveOk then
       resolver.shutdown()
-      report_once(tostring(resolveErr))
+      report_once(tostring(resolveErr), true)
     end
     local ok, err = pcall(refresh)
-    if not ok then report_once(tostring(err)) end
+    if not ok then report_once(tostring(err), true) end
   end
 
   function Runtime.current(weaponID)
@@ -424,14 +426,17 @@ return function(utils, weaponData, resolver)
   end
 
   function Runtime.debug_drawn()
+    local function out(message)
+      if logger then logger.manual("diagnostic",message) else print(message) end
+    end
     local player = Game.GetPlayer()
     local weapon = player and player:GetWeaponRight()
-    if not weapon or not weapon:IsAttached() then print("[SkinChangerPlus] Draw the weapon first."); return false end
+    if not weapon or not weapon:IsAttached() then out("[SkinChangerPlus] Draw the weapon first."); return false end
     local id = weapon:GetItemID()
     local variant = Runtime.current(id)
-    print("[SkinChangerPlus] Drawn record: " .. utils.base_id_from_item_id(id) .. " | key: " .. utils.item_instance_key(id) .. " | selected: " .. tostring(variant))
+    out("[SkinChangerPlus] Drawn record: " .. utils.base_id_from_item_id(id) .. " | key: " .. utils.item_instance_key(id) .. " | selected: " .. tostring(variant))
     local map = resolver.get(variant)
-    if not map then print("[SkinChangerPlus] No resolved map for drawn instance."); return false end
+    if not map then out("[SkinChangerPlus] No resolved map for drawn instance."); return false end
     local matched, visited = {}, {}
     local exact, different, missing = 0, 0, 0
     for _, component in ipairs(weapon:GetComponents()) do
@@ -444,16 +449,16 @@ return function(utils, weaponData, resolver)
           matched[key] = true; exact = exact + 1
           if desired ~= actual then different = different + 1 end
           local names = appearances(component.mesh.hash)
-          print("[SCP] " .. key .. " | current=" .. actual .. " target=" .. desired .. " supported=" .. tostring(names and names[desired]))
+          out("[SCP] " .. key .. " | current=" .. actual .. " target=" .. desired .. " supported=" .. tostring(names and names[desired]))
         else
-          print("[SCP] source-only " .. key .. " | current=" .. actual)
+          out("[SCP] source-only " .. key .. " | current=" .. actual)
         end
       end
     end
     for key, desired in pairs(map) do
-      if not matched[key] then missing = missing+1; print("[SCP] target-only " .. key .. " | target=" .. desired) end
+      if not matched[key] then missing = missing+1; out("[SCP] target-only " .. key .. " | target=" .. desired) end
     end
-    print("[SkinChangerPlus] Exact: " .. exact .. " | wrong material: " .. different .. " | target-only: " .. missing)
+    out("[SkinChangerPlus] Exact: " .. exact .. " | wrong material: " .. different .. " | target-only: " .. missing)
     return true
   end
 
@@ -474,7 +479,7 @@ return function(utils, weaponData, resolver)
           report_once("missing iconPath for " .. variant)
         end
       end)
-      if not ok then report_once(tostring(err)) end
+      if not ok then report_once(tostring(err), true) end
     end)
   end
 

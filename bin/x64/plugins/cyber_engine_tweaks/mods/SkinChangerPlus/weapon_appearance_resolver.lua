@@ -118,7 +118,7 @@ local function menu_open()
   return Game.GetPlayer() and board and board:GetBool(ui.IsInMenu)
 end
 
-function Resolver.new()
+function Resolver.new(logger)
   local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {}, decalCapture = false, decalCache = {}, recipeCache = {}, recipeRejections = {} }
 
   -- Debug TDBID strings are not record paths after a cold start. Keep the
@@ -136,8 +136,10 @@ function Resolver.new()
     return recordIds[key] or TweakDBID.new(key)
   end
 
-  local function report(message)
-    print("[SkinChangerPlus] Weapon resolver: " .. message)
+  local function report(message, warning)
+    if logger then
+      if warning then logger.warn("resolver",message) else logger.trace("resolver",message) end
+    else print("[SkinChangerPlus] Weapon resolver: " .. message) end
   end
 
   local function hide(controller)
@@ -165,7 +167,7 @@ function Resolver.new()
       local ok, err = pcall(action)
       if not ok then
         self.blocked = true
-        report(label .. " failed; background worker disabled: " .. tostring(err))
+        report(label .. " failed; background worker disabled: " .. tostring(err), true)
       end
     end
     local hadToken = job.token ~= nil
@@ -366,7 +368,7 @@ function Resolver.new()
         local closeLimit = closing.hostKind == "notification" and not closing.initialized and LOAD_INIT_WAIT or MAX_WAIT
         if closing.closeElapsed >= closeLimit and not self.blocked then
           self.blocked = true
-          report("notification close not observed; no further background workers this session")
+          report("notification close not observed; no further background workers this session", true)
         end
         return
       end
@@ -397,7 +399,7 @@ function Resolver.new()
     if latest and latest == job.previous then
       if self.inspectNext then
         local ok, matched = pcall(self.inspectNext, latestEntity, job.variant)
-        if not ok then report("component inspection failed: " .. tostring(matched)) end
+        if not ok then report("component inspection failed: " .. tostring(matched), true) end
         if not ok or matched then self.inspectNext = nil end
       end
       local sys = state()
@@ -458,7 +460,7 @@ function Resolver.new()
               end
             end)
             if captureOk then self.decalCache[job.variant], self.recipeCache[job.variant], self.recipeRejections[job.variant] = captured, recipes, rejections
-            else report("decal capture failed: " .. tostring(captureError)) end
+            else report("decal capture failed: " .. tostring(captureError), true) end
           end
         end
         -- Do not retain the entity across finish()'s garbage collection.
@@ -466,7 +468,7 @@ function Resolver.new()
         report("resolved " .. job.variant)
       else
         self.failed[job.variant] = true
-        report("could not store resolved component map")
+        report("could not store resolved component map", true)
       end
       finish(job)
     else

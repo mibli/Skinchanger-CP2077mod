@@ -1,12 +1,16 @@
 -- Experimental, opt-in. Rebuild only the selected equipped item, once per
 -- selection. Never remove/give inventory items or release a held object.
 local M={}
-function M.new(runtime,utils)
+function M.new(runtime,utils,logger)
   local enabled,job,elapsed=false,nil,0
   local waiting,sequence={},0 -- exact item keys; one active transition at a time
   local animation,lastGameplay="instant",nil
   local fastFor=0
-  local function log(s) print("[SkinChangerPlus] Weapon refresh: "..s) end
+  local function log(s, warning)
+    if logger then
+      if warning then logger.warn("refresh",s) else logger.trace("refresh",s) end
+    else print("[SkinChangerPlus] Weapon refresh: "..s) end
+  end
   local function key(id)
     return id and ItemID.IsValid(id) and utils.item_instance_key(id) or ""
   end
@@ -212,7 +216,7 @@ function M.new(runtime,utils)
     -- The weapon stays in its loadout; no RemoveItem/UnequipRequest.
     local ok,err=pcall(function() e:EquipItem(job.id,job.slot,true,false) end)
     if ok then log("rebuilt original item in slot "..job.slot)
-    else log("in-place rebuild failed: "..tostring(err)) end
+    else log("in-place rebuild failed: "..tostring(err),true) end
     job.stage="rebuilding";job.age=0;job.settleFrames=0
   end
   local function draw(p,es)
@@ -347,7 +351,7 @@ function M.new(runtime,utils)
       if type(inMenu)~="boolean" and type(controller)=="boolean" then inMenu=controller end
       if type(inMenu)~="boolean" then return end
       local ok,err=pcall(self.menuUpdate,inMenu)
-      if not ok then log("menu exit callback failed: "..tostring(err)) end
+      if not ok then log("menu exit callback failed: "..tostring(err),true) end
     end)
   end
   return self

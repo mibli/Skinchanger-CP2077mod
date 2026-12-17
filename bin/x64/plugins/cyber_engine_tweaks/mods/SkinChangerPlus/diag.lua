@@ -13,6 +13,9 @@
 -- ============================================================
 
 local Diag = {}
+local function manual(message)
+  if Diag.logger then Diag.logger.manual("diagnostic",message) else print(message) end
+end
 
 local function s(v)
   if v == nil then return "nil" end
@@ -36,7 +39,7 @@ end
 
 function Diag.run(label)
   local lines = {}
-  local function out(t) lines[#lines + 1] = t; print("[SCP diag] " .. t) end
+  local function out(t) lines[#lines + 1] = t; manual("[SCP diag] " .. t) end
   out("===== " .. tostring(label or "") .. "  " .. os.date("%Y-%m-%d %H:%M:%S") .. " =====")
   local player = Game.GetPlayer()
   local ts = Game.GetTransactionSystem()
@@ -90,7 +93,7 @@ function Diag.run(label)
   if f then
     f:write(table.concat(lines, "\n") .. "\n\n")
     f:close()
-    print("[SCP diag] written to scp-diag.txt")
+    manual("[SCP diag] written to scp-diag.txt")
   end
 end
 

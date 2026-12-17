@@ -28,6 +28,12 @@
 -- ============================================================
 
 local LookTagFallback = {}
+local function trace(message)
+  if LookTagFallback.logger then LookTagFallback.logger.trace("lifecycle",message) else print(message) end
+end
+local function warn(message)
+  if LookTagFallback.logger then LookTagFallback.logger.warn("lifecycle",message) else print(message) end
+end
 
 local MIN_ARCHIVEXL = "1.28.0"
 
@@ -52,12 +58,12 @@ end
 function LookTagFallback.apply()
   local version, ok = archivexl_state()
   if ok then
-    print("[Weapon Skin Changer] ArchiveXL " .. version .. " found - katana look tags and secret looks come from its patches")
+    trace("[Weapon Skin Changer] ArchiveXL " .. version .. " found - katana look tags and secret looks come from its patches")
     return true
   end
   local okLoad, data = pcall(function() return dofile("look_tag_fallback_data.lua") end)
   if not okLoad or type(data) ~= "table" then
-    print("[Weapon Skin Changer] ArchiveXL missing and the look tag table could not be read: " .. tostring(data))
+    warn("[Weapon Skin Changer] ArchiveXL missing and the look tag table could not be read: " .. tostring(data))
     return false
   end
   local changed, failed = 0, 0
@@ -84,7 +90,7 @@ function LookTagFallback.apply()
       failed = failed + 1
     end
   end
-  print("[Weapon Skin Changer] WARNING: ArchiveXL " .. (version and (version .. " is older than " .. MIN_ARCHIVEXL)
+  warn("[Weapon Skin Changer] WARNING: ArchiveXL " .. (version and (version .. " is older than " .. MIN_ARCHIVEXL)
     or "is not running") .. " - " .. changed .. " katana and secret look records set back to their vanilla look so they stay"
     .. " visible (" .. failed .. " failed). Install/update ArchiveXL for exact katana and secret looks.")
   return false

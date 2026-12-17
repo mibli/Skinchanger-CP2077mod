@@ -5,7 +5,16 @@ local mod = {
   version = "1.7.10",
 }
 
-print("[" .. MOD_NAME .. "] loading...")
+local logging = dofile("debug_logging.lua").new(function(level, message)
+  if not spdlog then return false end
+  local writer = (level == "warn" or level == "error") and spdlog[level] or spdlog.info
+  if not writer then return false end
+  writer(message)
+  return true
+end, "debug-settings.txt")
+mod.debug_mode = logging.configure
+mod.debug_status = logging.status
+logging.trace("lifecycle", "loading "..MOD_NAME)
 
 -- ============================================================
 -- Module wiring. Each file is dofile()'d exactly once, here.
@@ -26,25 +35,27 @@ print("[" .. MOD_NAME .. "] loading...")
 local utils = dofile("utils.lua")
 local localization = dofile("localization.lua")
 local nativeBridge = dofile("native_bridge.lua")
-local weaponData = dofile("weapon_data.lua")(utils)
-local swapEngine = dofile("swap_engine.lua")(utils, weaponData)
-local inventoryUI = dofile("inventory_ui.lua")(utils, weaponData, swapEngine)
-local scopeTransmog = dofile("scope_transmog.lua")(utils, weaponData, swapEngine)
+localization.logger = logging
+nativeBridge.logger = logging
+local weaponData = dofile("weapon_data.lua")(utils, logging)
+local swapEngine = dofile("swap_engine.lua")(utils, weaponData, logging)
+local inventoryUI = dofile("inventory_ui.lua")(utils, weaponData, swapEngine, logging)
+local scopeTransmog = dofile("scope_transmog.lua")(utils, weaponData, swapEngine, logging)
 inventoryUI.scopeTransmog = scopeTransmog
-local weaponResolver = dofile("weapon_appearance_resolver.lua").new()
-local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver)
+local weaponResolver = dofile("weapon_appearance_resolver.lua").new(logging)
+local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver, logging)
 inventoryUI.weaponTransmog = weaponTransmog
 mod.weapon_transmog_debug = function() return weaponTransmog.debug_drawn() end
 local weaponGeometryModule = dofile("weapon_geometry.lua")
-local weaponGeometry = weaponGeometryModule.new(weaponResolver, weaponTransmog, utils)
+local weaponGeometry = weaponGeometryModule.new(weaponResolver, weaponTransmog, utils, logging)
 weaponTransmog.geometry = weaponGeometry
 mod.weapon_geometry_enable = function(value)
   if value ~= false and not weaponResolver.enable(true) then return false end
   return weaponGeometry.enable(value ~= false)
 end
-local weaponDecals = dofile("weapon_decals.lua").new(weaponResolver, weaponTransmog, utils, weaponGeometryModule)
+local weaponDecals = dofile("weapon_decals.lua").new(weaponResolver, weaponTransmog, utils, weaponGeometryModule, logging)
 weaponTransmog.decals = weaponDecals
-local weaponRefresh = dofile("weapon_refresh.lua").new(weaponTransmog, utils)
+local weaponRefresh = dofile("weapon_refresh.lua").new(weaponTransmog, utils, logging)
 weaponTransmog.refreshBridge = weaponRefresh
 mod.weapon_refresh_enable = function(value) return weaponRefresh.enable(value == true) end
 mod.weapon_refresh_animation = function(mode) return weaponRefresh.animation(mode) end
@@ -99,7 +110,7 @@ mod.weapon_reconstruction_debug = function()
       local name=names[i]
       local entry=entries[name]
       local status=""
-      if label=="UNMATCHED TARGET" and name:lower():find("decal",1,true) then
+      if label=="UNMATCHED TARGET" then
         local reason=weaponResolver.recipe_rejection(variant,name)
         status=" | recipe="..(recipes[name] and "captured" or (reason or "not captured"))
         if raw[name] and raw[name].hashKey==entry.hashKey then status=status.." | present on held entity" end
@@ -115,7 +126,9 @@ mod.weapon_reconstruction_debug = function()
   end
   rows("UNMATCHED SOURCE",unmatchedSource)
   rows("UNMATCHED TARGET",unmatchedTarget)
-  return table.concat(lines,"\n")
+  local result=table.concat(lines,"\n")
+  logging.manual("diagnostic",result)
+  return result
 end
 -- Manual cold-load proof only. No preview entity or persisted cache is used;
 -- the Dex record and resource were obtained from the in-game diagnostic.
@@ -158,8 +171,7 @@ end
 -- RTTI and load snapshots go to the mod's CET log rather than flooding the
 -- overlay. These probes are read-only and can be called behind the loading screen.
 local function weapon_diag_log(message)
-  if spdlog and spdlog.info then spdlog.info("[Weapon diagnostic] " .. message)
-  else print("[Weapon diagnostic] " .. message) end
+  return logging.manual("diagnostic", message)
 end
 -- Explicit file sink for interactive CET console commands. Never call print
 -- here: the console may have replaced print with a wrapper around this sink.
@@ -174,12 +186,12 @@ mod.debug_log = function(...)
 end
 mod.weapon_dump_rtti = function(...)
   local names = {...}
-  if #names == 0 then names = {"UIInGameNotificationQueue", "inkInitialLoadingControllerSupervisor", "inkInitialLoadingScreenLogicController"} end
+  if #names == 0 then return false, "specify an RTTI type explicitly" end
   for _, name in ipairs(names) do
     local ok, result = pcall(function() return tostring(DumpType(name, true)) end)
     weapon_diag_log("RTTI " .. tostring(name) .. "\n" .. (ok and result or ("ERROR: " .. tostring(result))))
   end
-  print("[SkinChangerPlus] RTTI dumps written to SkinChangerPlus.log (or console if logger unavailable)")
+  return true
 end
 -- Inspect the real target component before Clone() discards native resource
 -- state. The callback is one-shot and retains no entity or component handles.
@@ -217,7 +229,6 @@ mod.weapon_decal_dump = function(mode, needle, verbose)
           " | meshAppearance=" .. read(function() return c.meshAppearance end) ..
           " | ID=" .. read(function() return c.id end) .. " | " .. name
         weapon_diag_log(summary)
-        print("[SkinChangerPlus] " .. summary)
         if verbose ~= true then return true end
         weapon_diag_log("Decal inspection " .. tostring(label) .. ": " .. name)
         properties(c, "entSkinnedMeshComponent", "component")
@@ -279,8 +290,8 @@ mod.weapon_assembly_probe = function(mode, needle)
     end
     if #rows==0 then return false end
     table.sort(rows)
-    print("[SkinChangerPlus] Assembly probe: "..tostring(label).." | "..#rows.." matching components")
-    for i=1,math.min(#rows,40) do print(rows[i]) end
+    weapon_diag_log("Assembly probe: "..tostring(label).." | "..#rows.." matching components")
+    for i=1,math.min(#rows,40) do weapon_diag_log(rows[i]) end
     return true
   end
   if mode=="target" then weaponResolver.inspectNext=inspect;return true end
@@ -312,7 +323,7 @@ mod.weapon_load_diagnostics = function()
       return table.concat(list, ", ")
     end)
   end
-  print("[SkinChangerPlus] Load diagnostics written to SkinChangerPlus.log (or console if logger unavailable)")
+  return true
 end
 mod.weapon_transmog_clear = function()
   local player = Game.GetPlayer()
@@ -326,24 +337,31 @@ mod.scope_transmog_clear = function()
   if not weapon then return false end
   return scopeTransmog.forget(weapon:GetItemID())
 end
-local uninstall = dofile("uninstall.lua")(utils, weaponData, swapEngine, inventoryUI)   -- 1.7.5 PREPARE TO UNINSTALL
+local uninstall = dofile("uninstall.lua")(utils, weaponData, swapEngine, inventoryUI, logging)   -- 1.7.5 PREPARE TO UNINSTALL
 local slotLists = dofile("slot_lists.lua")
+slotLists.logger = logging
 local slotListsDone = false
 local cetCheckedIn = false
 local lookTagFallback = dofile("look_tag_fallback.lua")
+lookTagFallback.logger = logging
 local axlNotice = dofile("axl_notice.lua")   -- 1.7.10-test6: one in-game notice when ArchiveXL is not running
+axlNotice.logger = logging
 local diag = dofile("diag.lua")   -- 1.7.8.1-test2: GetMod("SkinChangerPlus").diag("label") prints what the game built for the gun in hand
+diag.logger = logging
 local onDemand = dofile("on_demand.lua")      -- 1.7.8-test3 looks on demand (mass-made weapon sets)
+onDemand.logger = logging
 local onDemandDone = false
 swapEngine.onGive = onDemand.remember
 -- 1.7.8-cwc-test1 PUBLIC SIGNAL (docs\PUBLIC-API.md): SCP tells other mods when it replaces a gun / part with a new item.
 -- CET mods: GetMod("SkinChangerPlus").api.on_weapon_replaced(fn); redscript mods: SkinChangerPlus.Api.SCPSwapEvents.
 local swapSignal = dofile("swap_signal.lua")
+swapSignal.logger = logging
+if swapSignal.loadError then logging.warn("api",swapSignal.loadError) end
 swapEngine.signal = swapSignal
 mod.api = swapSignal.public_table()
 -- 1.7.10-test2 MEASURE build: 3D preview of Custom Weapon Colours presets + console probes M1-M4
 -- (docs\RESEARCH-1.7.10-preview-icons.md A; console lines: docs\1.7.10-test2-console-lines.txt)
-local colourPreview = dofile("colour_preview.lua")(utils, swapEngine, inventoryUI, swapSignal.cwc)
+local colourPreview = dofile("colour_preview.lua")(utils, swapEngine, inventoryUI, swapSignal.cwc, logging)
 inventoryUI.colourPreview = colourPreview
 mod.pp = colourPreview.console
 
@@ -381,7 +399,7 @@ local function on_native_command(action, weaponKey, baseId, targetVariantId, tar
   -- 1.7.10-test2 COLOURS tab PREVIEW (a temporary copy of the gun painted with the preset, colour_preview.lua) does not
   -- ship in 1.7.10 (test13): the picker shows the old note instead and never sends this; a stale command is ignored.
   if action == "previewcolour" then
-    print("[SkinChangerPlus] previewcolour ignored (COLOURS 3D preview is off in this version)")
+    logging.trace("inventory", "previewcolour ignored (COLOURS 3D preview is off in this version)")
     return
   end
 
@@ -450,7 +468,7 @@ registerForEvent("onUpdate", function(deltaTime)
     local okOd, doneOd = pcall(onDemand.startup)
     onDemandDone = (not okOd) or doneOd == true
     if not okOd then
-      print("[SkinChangerPlus] looks on demand: start-up step failed: " .. tostring(doneOd))
+      logging.warn("lifecycle", "looks on demand: start-up step failed: " .. tostring(doneOd))
     end
   end
   -- once, after EVERY CET mod's onInit (Unlocked Attachments sets its lists there - see slot_lists.lua)
@@ -466,7 +484,7 @@ registerForEvent("onUpdate", function(deltaTime)
   picker_guard_tick(deltaTime)
   local okAxl, axlErr = pcall(axlNotice.tick, deltaTime)
   if not okAxl then
-    print("[SkinChangerPlus] ArchiveXL notice step failed: " .. tostring(axlErr))
+    logging.warn("lifecycle", "ArchiveXL notice step failed: " .. tostring(axlErr))
   end
   nativeBridge.poll(deltaTime, on_native_command, on_native_error)
   localization.tick(deltaTime)
@@ -474,24 +492,24 @@ registerForEvent("onUpdate", function(deltaTime)
   scopeTransmog.tick(deltaTime)
   local hideOk, hideErr = pcall(weaponResolver.hide_worker)
   if not hideOk then
-    print("[SkinChangerPlus] Weapon resolver visibility failed: " .. tostring(hideErr))
+    logging.warn("lifecycle", "Weapon resolver visibility failed: " .. tostring(hideErr))
     weaponResolver.enable(false)
   end
   weaponTransmog.tick(deltaTime)
   local decalOK, decalError = pcall(weaponDecals.tick, deltaTime)
   if not decalOK then
-    print("[SkinChangerPlus] Decal test failed: " .. tostring(decalError))
+    logging.warn("lifecycle", "Decal test failed: " .. tostring(decalError))
     pcall(weaponDecals.clear)
   end
   local refreshOK, refreshErr = pcall(weaponRefresh.tick, deltaTime)
-  if not refreshOK then print("[SkinChangerPlus] Weapon refresh failed: " .. tostring(refreshErr)) end
+  if not refreshOK then logging.warn("lifecycle", "Weapon refresh failed: " .. tostring(refreshErr)) end
   local okCp, cpErr = pcall(colourPreview.tick, deltaTime)
   if not okCp then
-    print("[SkinChangerPlus] colour preview step failed: " .. tostring(cpErr))
+    logging.warn("lifecycle", "colour preview step failed: " .. tostring(cpErr))
   end
   local okUninstall, uninstallErr = pcall(uninstall.tick, deltaTime)
   if not okUninstall then
-    print("[SkinChangerPlus] uninstall step failed: " .. tostring(uninstallErr))
+    logging.warn("lifecycle", "uninstall step failed: " .. tostring(uninstallErr))
   end
 end)
 
@@ -502,19 +520,19 @@ end)
 
 registerForEvent("onInit", function()
   local okRefresh, refreshErr = pcall(weaponRefresh.install_hooks)
-  if not okRefresh then print("[SkinChangerPlus] Weapon refresh exit hook unavailable: " .. tostring(refreshErr)) end
+  if not okRefresh then logging.warn("lifecycle", "Weapon refresh exit hook unavailable: " .. tostring(refreshErr)) end
   local okResolver, resolverErr = pcall(weaponResolver.install_hooks)
   if not okResolver then
-    print("[SkinChangerPlus] Weapon resolver hooks unavailable: " .. tostring(resolverErr))
+    logging.warn("lifecycle", "Weapon resolver hooks unavailable: " .. tostring(resolverErr))
   end
   -- Enable the complete runtime finish pipeline after its hooks are registered.
   -- The console switches remain available to isolate cold-load/assembly issues.
   local okDefaults, defaults = pcall(mod.weapon_decals_enable, true)
   if okDefaults and defaults then
     mod.weapon_refresh_enable(true)
-    print("[SkinChangerPlus] Weapon decals and automatic refresh enabled (instant draw)")
+    logging.trace("lifecycle", "Weapon decals and automatic refresh enabled (instant draw)")
   else
-    print("[SkinChangerPlus] Weapon finish defaults unavailable: " .. tostring(defaults))
+    logging.warn("lifecycle", "Weapon finish defaults unavailable: " .. tostring(defaults))
   end
   localization.reset_sync_state()
   localization.sync()
@@ -528,11 +546,11 @@ registerForEvent("onInit", function()
   if swapSignal.register_cwc_overrides then pcall(swapSignal.register_cwc_overrides) end
   local okIcon, iconErr = pcall(scopeTransmog.install_icon_hook)
   if not okIcon then
-    print("[SkinChangerPlus] Scope transmog icon hook unavailable: " .. tostring(iconErr))
+    logging.warn("lifecycle", "Scope transmog icon hook unavailable: " .. tostring(iconErr))
   end
   local okWeaponIcon, weaponIconErr = pcall(weaponTransmog.install_icon_hook)
   if not okWeaponIcon then
-    print("[SkinChangerPlus] Weapon transmog icon hook unavailable: " .. tostring(weaponIconErr))
+    logging.warn("lifecycle", "Weapon transmog icon hook unavailable: " .. tostring(weaponIconErr))
   end
   mod.ready = true
   inventoryUI.set_status("info", "Weapon Skin Changer ready.")

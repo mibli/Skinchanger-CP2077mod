@@ -15,6 +15,15 @@
 -- ============================================================
 
 local Notice = {}
+local function trace(message)
+  if Notice.logger then Notice.logger.trace("lifecycle",message) else print(message) end
+end
+local function warn(message)
+  if Notice.logger then Notice.logger.warn("lifecycle",message) else print(message) end
+end
+local function manual(message)
+  if Notice.logger then Notice.logger.manual("lifecycle",message) else print(message) end
+end
 
 local WAIT_SECONDS = 5.0     -- free play this long without a break before the notice shows
 local pending = false
@@ -83,7 +92,7 @@ function Notice.force()
   forced = true
   calm = 0.0
   tries = 0
-  print("[SkinChangerPlus] test_axl_notice: the ArchiveXL notice will show after " .. WAIT_SECONDS
+  manual("[SkinChangerPlus] test_axl_notice: the ArchiveXL notice will show after " .. WAIT_SECONDS
     .. " s of free play (save loaded, no menu, no scene)")
 end
 
@@ -113,14 +122,14 @@ function Notice.tick(deltaTime)
   startStamp = nil
   if show() then
     pending = false
-    print("[SkinChangerPlus] ArchiveXL notice shown in game" .. (forced and " (console test)" or ""))
+    trace("[SkinChangerPlus] ArchiveXL notice shown in game" .. (forced and " (console test)" or ""))
     forced = false
     return
   end
   tries = tries + 1
   if tries >= 3 then
     pending = false
-    print("[SkinChangerPlus] ArchiveXL notice could not be shown (notice service not found) - see the WARNING line above")
+    warn("[SkinChangerPlus] ArchiveXL notice could not be shown (notice service not found) - see the WARNING line above")
   end
 end
 
