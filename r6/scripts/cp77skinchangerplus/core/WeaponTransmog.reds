@@ -529,7 +529,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   }
 
   public func ArmFreshDex(item: ItemID, variant: TweakDBID, resourceHash: Uint64, chunkMask: Uint64) -> Bool {
-    if variant != t"Items.SCP_Preset_Liberty_Default__dex" || resourceHash == 0u { return false; };
+    if variant != t"Items.SCP_Preset_Liberty_Default__dex" || resourceHash == Cast<Uint64>(0u) { return false; };
     if !this.Arm(item, variant) { return false; };
     this.m_freshDex = true;
     this.m_freshHash = resourceHash;
