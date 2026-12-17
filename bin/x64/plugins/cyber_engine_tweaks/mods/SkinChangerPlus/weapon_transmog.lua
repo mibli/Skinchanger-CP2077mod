@@ -226,12 +226,43 @@ return function(utils, weaponData, resolver)
     apply(preview, data, variant)
   end
 
+  -- Read the real equipped slots before the rendered weapon is attached. This
+  -- only requests target previews; it never changes the loadout or arms decals.
+  function Runtime.equippedFinishes()
+    local player, system = Game.GetPlayer(), state()
+    if not player or not system or not system:HasPreferences() then return nil end
+    local container, ts = Game.GetScriptableSystemsContainer(), Game.GetTransactionSystem()
+    local es = container and container:Get("EquipmentSystem")
+    local equipment = es and es:GetPlayerData(player)
+    if not equipment or not ts then return nil end
+    local result, seen, found = {}, {}, false
+    local function add(id)
+      if not id or not ItemID.IsValid(id) or not ts:HasItem(player,id) then return end
+      found = true
+      local variant = Runtime.current(id)
+      if variant ~= "" and not seen[variant] then
+        seen[variant] = true
+        result[#result+1] = variant
+      end
+    end
+    local held = player:GetWeaponRight()
+    if held then add(held:GetItemID()) end
+    for slot = 0, 2 do add(equipment:GetItemInEquipSlot(gamedataEquipmentArea.Weapon,slot)) end
+    if not found then return nil end
+    return result, held and held:IsAttached() or false
+  end
+
   function Runtime.tick(dt)
     elapsed = elapsed + (dt or 0)
-    local fast=Runtime.refreshBridge and Runtime.refreshBridge.isFast and Runtime.refreshBridge.isFast()
+    local fast=(Runtime.refreshBridge and Runtime.refreshBridge.isFast and Runtime.refreshBridge.isFast())
+      or (resolver.isBackgroundWorking and resolver.isBackgroundWorking())
     if elapsed < (fast and .05 or POLL_INTERVAL) then return end
     local step = elapsed
     elapsed = 0
+    if Runtime.decals and Runtime.decals.prewarm then
+      local ok, err = pcall(Runtime.decals.prewarm)
+      if not ok then report_once("equipped prewarm unavailable: " .. tostring(err)) end
+    end
     local resolveOk, resolveErr = pcall(resolver.tick, step)
     if not resolveOk then
       resolver.shutdown()

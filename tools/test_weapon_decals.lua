@@ -136,3 +136,14 @@ recovered.tick(.25);assert(s.armed)
 recovered.clear();assert(not s.armed)
 recovered.tick(.25);assert(not s.armed) -- explicit clear is respected
 print("Saved visible-item selection is re-queued automatically after enable")
+-- Prewarm is only a target preview request, not an equip or an attempt to
+-- inject decals into an unassembled source weapon.
+local requests=0
+local warmResolver={enable_decal_capture=function() end,geometry=function() return nil end,decal_prototypes=function()return nil end,
+  request=function(variant,retry,background)assert(variant=="special" and retry and background);requests=requests+1 end}
+local warmRuntime={equippedFinishes=function()return {"special"},false end}
+held=nil
+local warm=D.new(warmResolver,warmRuntime,{item_instance_key=function(x)return x end},G)
+warm.enable(true);warm.prewarm();warm.prewarm()
+assert(requests==1 and not s.armed)
+print("Holstered load prewarm queues once and never arms or equips passed")

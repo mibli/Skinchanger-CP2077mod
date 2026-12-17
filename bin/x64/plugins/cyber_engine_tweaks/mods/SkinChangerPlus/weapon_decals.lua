@@ -35,7 +35,7 @@ end
 
 function Decals.new(resolver,runtime,utils,geometry)
   local active, pending, enabled, elapsed = nil, nil, false, 0
-  local resume = false
+  local resume, prewarmDone = false, false
   -- Remember injected resources by exact inventory instance, not transient
   -- entity ID. The engine can move/re-enable cached components on redraw.
   local owned, ownedCount = {}, 0
@@ -102,7 +102,7 @@ function Decals.new(resolver,runtime,utils,geometry)
   function self.enable(value)
     enabled=value==true
     resolver.enable_decal_capture(enabled)
-    if not enabled then clear() else resume=true end
+    if not enabled then clear() else resume=true;prewarmDone=false end
     return enabled
   end
   local function prepare(w,id,variant,apply,quiet)
@@ -262,6 +262,18 @@ function Decals.new(resolver,runtime,utils,geometry)
       end
     end
   end
+  function self.prewarm()
+    if not enabled or not resume or prewarmDone or not runtime.equippedFinishes then return end
+    local variants, attached = runtime.equippedFinishes()
+    if not variants then return end
+    prewarmDone = true
+    for _,variant in ipairs(variants) do
+      if not resolver.geometry(variant) or not resolver.decal_prototypes(variant) then
+        resolver.request(variant,true,true)
+        log("prewarming equipped finish (weapon attached: "..tostring(attached).."): "..variant)
+      end
+    end
+  end
   local function recover_saved(live,preview)
     if not enabled or not resume or pending then return end
     if active then
@@ -296,11 +308,14 @@ function Decals.new(resolver,runtime,utils,geometry)
   function self.tick(dt)
     if not resume and not pending and not active and next(owned)==nil then return end
     elapsed=elapsed+(dt or 0)
-    local fast=runtime.refreshBridge and runtime.refreshBridge.isFast and runtime.refreshBridge.isFast()
+    local fast=(runtime.refreshBridge and runtime.refreshBridge.isFast and runtime.refreshBridge.isFast())
+      or (resolver.isBackgroundWorking and resolver.isBackgroundWorking())
+      or (pending and pending.origin=="restore" and resolver.geometry(pending.variant)~=nil)
     if elapsed<(fast and .05 or .25) then return end
     elapsed=0
     if runtime.ready and not runtime.ready() then
       if enabled then resume=true end
+      if not Game.GetPlayer() then prewarmDone=false end
       return
     end
     if active and runtime.current(active.id)~=active.variant then

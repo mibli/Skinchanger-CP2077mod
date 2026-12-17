@@ -284,3 +284,19 @@ assert(unknown=="<TDBID:56B2B254:2A>" and bound.id.name==memory.gun.variant)
 debugUnknown=false
 assert(cold.current("gun")==unknown, "do not change a pending job's key on name registration")
 print("Cold-start native ID recovery passed")
+-- Equipped slot enumeration must not need a drawn weapon or UI blackboard.
+local originalContainer, originalWeapon = Game.GetScriptableSystemsContainer, weapon
+weapon=nil
+memory.gun={look="pimp1",variant=gold}
+ItemID={IsValid=function(id)return id=="gun" or id=="other" end}
+gamedataEquipmentArea={Weapon="Weapon"}
+ts.HasItem=function(_,p,id) return p==player and id=="gun" end
+local equipment={GetItemInEquipSlot=function(_,area,slot) assert(area=="Weapon");return slot==0 and "gun" or slot==1 and "other" or nil end}
+Game.GetScriptableSystemsContainer=function()return {Get=function(_,name)
+  if name=="EquipmentSystem" then return {GetPlayerData=function(_,p) assert(p==player);return equipment end} end
+  return state
+end}end
+local variants,attached=cold.equippedFinishes()
+assert(#variants==1 and variants[1]==gold and not attached)
+Game.GetScriptableSystemsContainer=originalContainer;weapon=originalWeapon
+print("Equipped finish discovery before drawing passed")

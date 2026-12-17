@@ -102,6 +102,10 @@ function Resolver.new()
   -- native value supplied by the save, never hash its printed representation.
   local recordIds = {}
   local background, retryAfter, clock = {}, {}, 0
+  function self.isBackgroundWorking()
+    local job = self.active or self.closing
+    return job ~= nil and job.hostKind == "notification"
+  end
   function self.bind_id(key, id)
     if key and key ~= "" and id then recordIds[key] = id end
   end
