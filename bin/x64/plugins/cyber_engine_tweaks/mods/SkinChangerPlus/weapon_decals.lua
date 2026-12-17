@@ -68,8 +68,11 @@ function Decals.new(resolver,runtime,utils,geometry)
     if type(r.componentName)=="string" then return r.componentName end
     return tostring(r.componentName):match("%[%[%s*(.-)%s*%-%-%]%]") or r.componentName.value
   end
+  local function original_id(w)
+    return runtime.previewOriginalID and runtime.previewOriginalID(w) or w:GetItemID()
+  end
   local function want(w,name,hash)
-    local id = w:GetItemID()
+    local id = original_id(w)
     local entry=active and active.key==utils.item_instance_key(id) and active.expected[name]
     if entry and entry.hashKey==hash then return true end
     local sys = enabled and saved_state and saved_state()
@@ -219,7 +222,7 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   local function adopt_saved(w)
     if not w or not w:IsAttached() then return end
-    local id = w:GetItemID()
+    local id = original_id(w)
     local sys = saved_state()
     local finish = sys and sys.IsSavedAssembly and sys:IsSavedAssembly(id) and sys:SavedFinish(id)
     if not finish then return end
@@ -229,7 +232,7 @@ function Decals.new(resolver,runtime,utils,geometry)
         if name_of(c)==name and hash_of(c)==hash then
           local ok,cruid = pcall(function() return Game.CRUIDToHash(c.id) end)
           if ok and tostring(cruid):gsub("[Uu][Ll][Ll]$","")==tostring(r.componentHash):gsub("[Uu][Ll][Ll]$","") then
-            local entries=ownership(utils.item_instance_key(id),true)
+            local entries=ownership(utils.item_instance_key(w:GetItemID()),true)
             if entries then entries[decal_key(name,hash)] = entries[decal_key(name,hash)] or {} end
           end
         end
@@ -244,15 +247,40 @@ function Decals.new(resolver,runtime,utils,geometry)
     local found = {}
     for _,c in ipairs(w:GetComponents()) do
       local n,h = name_of(c),hash_of(c)
-      if found[n]~=nil then found[n]=false else found[n]=h end
+      if found[n]~=nil then found[n]=false else
+        local ok,cruid=pcall(function() return Game.CRUIDToHash(c.id) end)
+        found[n]={hash=h,id=ok and tostring(cruid):gsub("[Uu][Ll][Ll]$","") or nil}
+      end
     end
     for _,r in ipairs(finish.decals) do
       local n = recipe_name(r)
-      if found[n] ~= tostring(r.meshHash):gsub("[Uu][Ll][Ll]$", "") then return false end
+      if not found[n] or found[n].hash ~= tostring(r.meshHash):gsub("[Uu][Ll][Ll]$", "") or found[n].id ~= tostring(r.componentHash):gsub("[Uu][Ll][Ll]$","") then return false end
     end
     return true
   end
-  local function prepare(w,id,variant,apply,quiet)
+  local function arm_clone(id,variant,plan,prototypes)
+    local key=utils.item_instance_key(id)
+    if #plan>8 then log("too many additions; refusing experimental assembly"); return false end
+    if not ownership(key,true) then log("session decal ownership limit reached"); return false end
+    if active then
+      if active.key==key and active.variant==variant then
+        log("already armed for this item")
+        return active.count,active.expected
+      end
+      clear()
+    end
+    local sys=service()
+    if not sys or not sys:Arm(id,resolver.record_id and resolver.record_id(variant) or TweakDBID.new(variant)) then log("assembly bridge refused item"); return false end
+    for _,entry in ipairs(plan) do
+      if not sys:AddPrototype(prototypes[entry.name]) then sys:Clear();log("prototype refused: "..entry.name);return false end
+    end
+    local expected={}
+    for _,entry in ipairs(plan) do expected[entry.name]=entry end
+    active={id=id,key=key,variant=variant,expected=expected,count=#plan,polls={},pollClock=0}
+    log("armed "..#plan.." decal(s); cached components can be re-enabled immediately")
+    return #plan,expected
+  end
+  local function prepare(w,id,variant,apply,quiet,forceClone)
     if not w or not w:IsAttached() then return false end
     local key=utils.item_instance_key(id)
     if key=="" or runtime.current(id)~=variant or variant=="" then return false end
@@ -267,7 +295,9 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
     local source={}
     for name,entry in pairs(resolver.geometry_snapshot(w)) do source[name]=entry end
-    local known=ownership(key,false) or {}
+    local known={}
+    for k,v in pairs(ownership(key,false) or {}) do known[k]=v end
+    for k,v in pairs(ownership(utils.item_instance_key(w:GetItemID()),false) or {}) do known[k]=v end
     local cached={}
     for name,entry in pairs(source) do
       if known[decal_key(name,entry.hashKey)] then
@@ -285,40 +315,45 @@ function Decals.new(resolver,runtime,utils,geometry)
     for _,entry in ipairs(plan) do
       log((cached[entry.name] and "cached " or "missing ")..entry.name.." | "..entry.hashKey.." | "..entry.look)
     end
-    if apply then
-      local ok, err=pcall(save_recipe,id,variant,source,target,plan)
-      if not ok then log("save reconstruction unavailable: "..tostring(err)) end
-    end
-    if not apply or #plan==0 then return #plan end
-    if #plan>8 then log("too many additions; refusing experimental assembly"); return false end
-    if not ownership(key,true) then log("session decal ownership limit reached"); return false end
-    if active then
-      if active.key==key and active.variant==variant then
-        log("already armed for this item")
-        return active.count
+    if not apply then return #plan end
+    local saved=false
+    local ok,result=pcall(save_recipe,id,variant,source,target,plan)
+    if ok then saved=result==true
+    else log("save reconstruction unavailable: "..tostring(result)) end
+    if #plan==0 then return 0,{} end
+    if #plan>8 then log("too many additions; refusing assembly"); return false end
+
+    local sys = saved_state()
+    if saved and not forceClone and sys and sys.ArmSavedAssembly then
+      if active then clear() end
+      if sys:ArmSavedAssembly(id) then
+        local expected={}
+        for _,entry in ipairs(plan) do
+          expected[entry.name]={name=entry.name,hash=entry.hash,hashKey=entry.hashKey,look=entry.look}
+        end
+        local finish=sys.SavedFinish and sys:SavedFinish(id)
+        if finish then
+          for _,recipe in ipairs(finish.decals) do
+            local e=expected[recipe_name(recipe)]
+            if e then e.componentHash=recipe.componentHash;e.appearanceHash=recipe.appearanceHash end
+          end
+        end
+        log("armed fresh extraction | "..#plan.." decal(s); waiting for resource tokens")
+        return #plan,expected,"native",plan
       end
-      clear()
+      log("fresh extraction refused; using legacy clone")
     end
-    local sys=service()
-    if not sys or not sys:Arm(id,resolver.record_id and resolver.record_id(variant) or TweakDBID.new(variant)) then log("assembly bridge refused item"); return false end
-    for _,entry in ipairs(plan) do
-      if not sys:AddPrototype(prototypes[entry.name]) then sys:Clear();log("prototype refused: "..entry.name);return false end
-    end
-    local expected={}
-    for _,entry in ipairs(plan) do expected[entry.name]=entry end
-    active={id=id,key=key,variant=variant,expected=expected,count=#plan,polls={},pollClock=0}
-    pending=nil
-    log("armed "..#plan.." decal(s); cached components can be re-enabled immediately")
-    return #plan
+    return arm_clone(id,variant,plan,prototypes)
   end
-  function self.queue(id,variant,origin)
+  function self.queue(id,variant,origin,forceClone)
     if not enabled or not variant or variant=="" then return end
     local key=utils.item_instance_key(id)
     if key=="" then return end
     if active and active.key==key and active.variant==variant then return end
     if active then clear() end
+    savedRefresh[key]=nil
     resume=false
-    pending={id=id,key=key,variant=variant,origin=origin}
+    pending={id=id,key=key,variant=variant,origin=origin,forceClone=forceClone}
     log("queued selected item for automatic decal preparation")
   end
   function self.test(apply)
@@ -328,14 +363,58 @@ function Decals.new(resolver,runtime,utils,geometry)
     local id=w:GetItemID()
     local variant=runtime.current(id)
     if apply then resume=false end
-    return prepare(w,id,variant,apply,false)
+    local result,_,path=prepare(w,id,variant,apply,false)
+    if path=="native" then resume=true end
+    return result
   end
-  local function prepare_pending()
+  local function dispatch_refresh(job,result,expected,path)
+    if result==0 then log("selected finish needs no additional decals")
+    elseif result==false then log("automatic decal plan refused") end
+    if runtime.refreshBridge and type(result)=="number" and
+       (result>0 or next(ownership(job.key,false) or {})) then
+      if runtime.refreshBridge.queue(job.id,job.variant,expected or {},job.origin) then
+        if path=="native" then savedRefresh[job.key]="queued";resume=true end
+      elseif path=="native" then
+        -- A previous refresh may still be completing. Retain the ready job
+        -- without detaching the preview or arming a second bridge.
+        return false
+      end
+    end
+    if path=="native" then resume=true end
+    return true
+  end
+  local function prepare_pending(dt)
     local job=pending
     if not job then return end
     if runtime.current(job.id)~=job.variant then pending=nil;return end
-    -- No visible rebuild just because a saved finish was missing its cache.
-    if job.origin=="restore" and runtime.menuOpen and not runtime.menuOpen() then return end
+    if runtime.menuOpen and not runtime.menuOpen() then
+      if job.native or job.origin=="restore" then return end
+    end
+
+    if job.native then
+      local sys=saved_state()
+      if sys and sys.SavedAssemblyReady and sys:SavedAssemblyReady(job.id) then
+        if not job.readyLogged then log("fresh extraction resources ready");job.readyLogged=true end
+        if dispatch_refresh(job,job.count,job.expected,"native") then pending=nil
+        else
+          job.dispatchWait=(job.dispatchWait or 0)+(dt or 0)
+          if job.dispatchWait>=4 then
+            log("refresh unavailable; keep native plan for next assembly")
+            pending=nil;resume=true
+          end
+        end
+        return
+      end
+      job.wait=(job.wait or 0)+(dt or 0)
+      if job.wait<4 then return end
+      if sys and sys.ReleaseSavedAssembly then sys:ReleaseSavedAssembly(job.id) end
+      log("fresh extraction timed out; using legacy clone")
+      local result,expected=arm_clone(job.id,job.variant,job.plan,resolver.decal_prototypes(job.variant) or {})
+      pending=nil
+      dispatch_refresh(job,result,expected)
+      return
+    end
+
     if not resolver.geometry(job.variant) or not resolver.decal_prototypes(job.variant) then return end
     local w
     if runtime.assemblyFor then w=runtime.assemblyFor(job.id) else w=drawn() end
@@ -346,21 +425,24 @@ function Decals.new(resolver,runtime,utils,geometry)
     table.sort(parts)
     local sig=entity_key(w)..":"..table.concat(parts,"\n")
     if #parts==0 or job.sig~=sig then job.sig=sig;return end
-    -- Exact original inventory ItemID, not the temporary preview ID.
-    local result=prepare(w,job.id,job.variant,true,true)
-    pending=nil
-    if result==0 then log("selected finish needs no additional decals")
-    elseif result==false then log("automatic decal plan refused") end
-    -- Refresh after a successful automatic plan, never before native arming.
-    if runtime.refreshBridge and type(result)=="number" and
-       (result>0 or next(ownership(job.key,false) or {})) then
-      runtime.refreshBridge.queue(job.id,job.variant,result>0 and active and active.expected or {},job.origin)
+    local result,expected,path,plan=prepare(w,job.id,job.variant,true,true,job.forceClone)
+    if path=="native" then
+      job.native,job.count,job.expected,job.plan,job.wait=true,result,expected,plan,0
+      pending=job
+      -- Resources may already be loaded because the target preview resolved
+      -- them. Check now, but never detach while either token is pending.
+      prepare_pending(0)
+      return
     end
+    pending=nil
+    dispatch_refresh(job,result,expected)
   end
   local function reconcile(w)
     if not w or not w:IsAttached() then return end
+    local previewID=runtime.previewOriginalID and runtime.previewOriginalID(w)
+    if previewID and pending and pending.key==utils.item_instance_key(previewID) then return end
     reconcile_visibility(w)
-    if not active or utils.item_instance_key(w:GetItemID())~=active.key then return end
+    if not active or utils.item_instance_key(original_id(w))~=active.key then return end
     local entity=entity_key(w)
     local components=w:GetComponents()
     local sig=tostring(#components)
@@ -394,7 +476,8 @@ function Decals.new(resolver,runtime,utils,geometry)
         local c=list[1]
         local ok,result=pcall(function()
           if not c:ChangeResource(entry.hash,true) then return false end
-          local entries=ownership(active.key,true)
+          local entries=ownership(utils.item_instance_key(w:GetItemID()),true)
+          if not entries then return false end
           entries[decal_key(name,entry.hashKey)]={lastWanted=true}
           c:Toggle(true)
           if tostring(c.meshAppearance):find("[[ "..entry.look.." --]]",1,true) or c.meshAppearance==entry.look then return true end
@@ -404,7 +487,7 @@ function Decals.new(resolver,runtime,utils,geometry)
           log("loaded "..name.." | entity "..tostring(w:GetEntityID().hash))
         else log("resource load failed: "..name); clear(); return end
       elseif #list==1 and hash_of(list[1])==entry.hashKey then
-        local known=ownership(active.key,false) or {}
+        local known=ownership(utils.item_instance_key(w:GetItemID()),false) or {}
         if known[decal_key(name,entry.hashKey)] then
           local c=list[1]
           if not (tostring(c.meshAppearance):find("[[ "..entry.look.." --]]",1,true) or c.meshAppearance==entry.look) then
@@ -449,7 +532,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     local candidates={live or false,preview or false}
     for _,w in ipairs(candidates) do
       if w and w:IsAttached() then
-        local id=w:GetItemID()
+        local id=original_id(w)
         local variant=runtime.current(id)
         -- A preview copy alone is not sufficient proof of inventory ownership.
         if variant~="" and (not runtime.owns or runtime.owns(id)) then
@@ -466,7 +549,7 @@ function Decals.new(resolver,runtime,utils,geometry)
               local expected={}
               for _,r in ipairs(finish.decals) do
                 local n=recipe_name(r)
-                expected[n]={name=n,hash=r.meshHash,hashKey=tostring(r.meshHash):gsub("[Uu][Ll][Ll]$","")}
+                expected[n]={name=n,hash=r.meshHash,hashKey=tostring(r.meshHash):gsub("[Uu][Ll][Ll]$",""),componentHash=r.componentHash,appearanceHash=r.appearanceHash}
               end
               if runtime.refreshBridge.queue(id,variant,expected,"restore") then
                 savedRefresh[key]="queued"
@@ -475,8 +558,9 @@ function Decals.new(resolver,runtime,utils,geometry)
               end
             end
           end
+          local forceClone = sys and sys.IsSavedAssembly and sys:IsSavedAssembly(id)
           if sys and sys.ReleaseSavedAssembly then sys:ReleaseSavedAssembly(id) end
-          self.queue(id,variant,"restore")
+          self.queue(id,variant,"restore",forceClone)
           if pending then
             if (not resolver.geometry(variant) or not resolver.decal_prototypes(variant)) and resolver.request then
               resolver.request(variant,true,true)
@@ -488,6 +572,9 @@ function Decals.new(resolver,runtime,utils,geometry)
       end
     end
   end
+  function self.deferPreview(id,variant)
+    return pending~=nil and pending.variant==variant and pending.key==utils.item_instance_key(id)
+  end
   function self.tick(dt)
     if not resume and not pending and not active and next(owned)==nil then return end
     elapsed=elapsed+(dt or 0)
@@ -495,6 +582,7 @@ function Decals.new(resolver,runtime,utils,geometry)
       or (resolver.isBackgroundWorking and resolver.isBackgroundWorking())
       or (pending and pending.origin=="restore" and resolver.geometry(pending.variant)~=nil)
     if elapsed<(fast and .05 or .25) then return end
+    local step=elapsed
     elapsed=0
     if runtime.ready and not runtime.ready() then
       if enabled then resume=true end
@@ -530,15 +618,15 @@ function Decals.new(resolver,runtime,utils,geometry)
     adopt_saved(live)
     adopt_saved(preview)
     recover_saved(live,preview)
-    if pending then prepare_pending() end
+    if pending then prepare_pending(step) end
     reconcile(live)
     -- Only exact instance keyed native clones are loaded; preview identity
     -- authorization follows the same combined hash as the armed bridge.
     if preview and (not live or entity_key(preview)~=entity_key(live)) then reconcile(preview) end
   end
   function self.filterSource(w,source)
-    local id = w:GetItemID()
-    local known=ownership(utils.item_instance_key(id),false)
+    local id = original_id(w)
+    local known=ownership(utils.item_instance_key(w:GetItemID()),false)
     local sys = saved_state()
     local finish = sys and sys.IsSavedAssembly and sys:IsSavedAssembly(id) and sys:SavedFinish(id)
     if finish then
@@ -561,7 +649,13 @@ function Decals.new(resolver,runtime,utils,geometry)
     active,pending,probeKey,owned,ownedCount,elapsed=nil,nil,nil,{},0,0
     resume,prewarmDone,equipSignature,savedRefresh=enabled,false,nil,{}
   end
-  self.clear=clear
+  self.clear=function()
+    clear()
+    local sys=saved_state()
+    if sys and sys.StopSavedAssembly then sys:StopSavedAssembly() end
+    reconcile_visibility(drawn())
+    if runtime.preview then reconcile_visibility(runtime.preview()) end
+  end
   return self
 end
 return Decals

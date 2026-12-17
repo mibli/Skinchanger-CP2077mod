@@ -177,6 +177,29 @@ return function(utils, weaponData, resolver)
     return ts:GetItemInSlot(puppet, TweakDBID.new("AttachmentSlots.WeaponRight")), puppet
   end
 
+  -- Preview copies can have a different ItemID. Map only the currently
+  -- displayed entity to one unambiguous original equipped inventory instance.
+  function Runtime.previewOriginalID(w)
+    if not w then return nil end
+    local preview=Runtime.preview()
+    if not preview or not preview.GetEntityID or not w.GetEntityID then return nil end
+    local hash=preview:GetEntityID().hash
+    if not hash or tostring(hash):gsub("[Uu][Ll][Ll]$","")=="0" or tostring(hash)~=tostring(w:GetEntityID().hash) then return nil end
+    local id=w:GetItemID()
+    if Runtime.owns(id) then return id end
+    local ts=Game.GetTransactionSystem()
+    local key=utils.item_instance_key(id)
+    if not ts or key=="" then return nil end
+    local original
+    for _,candidate in ipairs(Runtime.equippedIDs() or {}) do
+      if utils.item_instance_key(ts:CreatePreviewItemID(candidate))==key then
+        if original then return nil end
+        original=candidate
+      end
+    end
+    return original
+  end
+
   local function selected_assembly(player, ts, id)
     local key = utils.item_instance_key(id)
     local weapon = player:GetWeaponRight()
@@ -213,16 +236,21 @@ return function(utils, weaponData, resolver)
     local preview, puppet = Runtime.preview()
     if not preview then return end
     local id = preview:GetItemID()
-    local variant = Runtime.current(id)
+    local original = Runtime.previewOriginalID(preview) or id
+    local variant = Runtime.current(original)
     local data = ts:GetItemData(puppet, id) or preview:GetItemData()
     -- Never apply the held gun's skin to an unrelated preview copy.
     if variant == "" and liveID then
       local expected = utils.item_instance_key(ts:CreatePreviewItemID(liveID))
       if expected ~= "" and expected == utils.item_instance_key(id) then
+        original = liveID
         variant = Runtime.current(liveID)
         data = ts:GetItemData(player, liveID)
       end
     end
+    -- Leave the current preview visually intact until the reconstruction
+    -- is armed. The refresh bridge detaches/rebuilds it at that point.
+    if Runtime.decals and Runtime.decals.deferPreview and Runtime.decals.deferPreview(original,variant) then return end
     apply(preview, data, variant)
   end
 

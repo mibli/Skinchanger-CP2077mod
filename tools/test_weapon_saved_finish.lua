@@ -97,3 +97,52 @@ assert(requests==0 and released==0)
 inMenu=true;cold.tick(1)
 assert(refreshes==1 and requests==1 and released==1)
 print("One cache-only menu retry, then preview fallback; no gameplay forced refresh passed")
+
+-- New selections use the same persistent recipe and native extraction bridge.
+-- Never clone or refresh a preview while either token is still loading.
+local ready,armCalls,cloneCalls,refreshCalls=false,0,0,0
+local activeRecipe=false
+id="gun";inMenu=true
+native.ArmSavedAssembly=function(_,v) assert(v=="gun");armCalls=armCalls+1;activeRecipe=true;return true end
+native.IsSavedAssembly=function(_,v)return v=="gun" and activeRecipe end
+native.SavedFinish=function(_,v)if v=="gun" then return written end end
+native.SavedAssemblyReady=function(_,v)return v=="gun" and activeRecipe and ready end
+native.ReleaseSavedAssembly=function(_,v)assert(v=="gun");activeRecipe=false;released=released+1 end
+bridge.Arm=function()cloneCalls=cloneCalls+1;return true end
+local selectedRuntime={current=function()return "finish"end,equippedIDs=function()return equipped end,
+  menuOpen=function()return inMenu end,owns=function()return true end,
+  refreshBridge={queue=function(v,variant,expected,origin)
+    assert(v=="gun" and variant=="finish" and expected[extra].hash==high)
+    refreshCalls=refreshCalls+1;return true
+  end}}
+local unified=Decals.new(fake,selectedRuntime,{item_instance_key=function(x)return x end},Geometry)
+unified.enable(true);unified.queue("gun","finish")
+assert(unified.deferPreview("gun","finish") and not unified.deferPreview("other","finish"))
+unified.tick(.25);unified.tick(.25);unified.tick(.25)
+assert(armCalls==1 and refreshCalls==0 and cloneCalls==0)
+assert(unified.deferPreview("gun","finish"))
+ready=true;unified.tick(.25)
+assert(refreshCalls==1 and cloneCalls==0 and not unified.deferPreview("gun","finish"))
+unified.tick(.25)
+assert(refreshCalls==1 and armCalls==1)
+print("Fresh selection arms native extraction and defers the exact preview until tokens load")
+
+-- A failed assembly after the queued menu refresh must go to the legacy
+-- path on the next visit, rather than endlessly rearming fresh extraction.
+inMenu=false;unified.tick(.25)
+inMenu=true;unified.tick(.25);unified.tick(.25)
+assert(cloneCalls==1 and armCalls==1 and refreshCalls==2)
+print("Missed fresh extraction falls back to clone once, without rearming native")
+
+-- A token timeout preserves the saved recipe but releases the native plan
+-- BEFORE arming a clone. No double insertion from the two native callbacks.
+activeRecipe=false;ready=false
+local timed=Decals.new(fake,selectedRuntime,{item_instance_key=function(x)return x end},Geometry)
+timed.enable(true);timed.queue("gun","finish")
+timed.tick(.25);timed.tick(.25)
+assert(armCalls==2 and cloneCalls==1 and activeRecipe)
+inMenu=false;timed.tick(10)
+assert(cloneCalls==1 and activeRecipe)
+inMenu=true;timed.tick(4.1)
+assert(cloneCalls==2 and not activeRecipe and refreshCalls==3)
+print("Fresh token timeout uses clone fallback only in the menu; native plan released first")

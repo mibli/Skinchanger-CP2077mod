@@ -132,11 +132,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
       if !IsDefined(this.m_equippedFinishes[i]) || this.SameInstance(item, this.m_equippedFinishes[i].item) { ArrayErase(this.m_equippedFinishes, i); };
       i -= 1;
     };
-    i = ArraySize(this.m_restorePlans) - 1;
-    while i >= 0 {
-      if this.SameInstance(item, this.m_restorePlans[i].item) { ArrayErase(this.m_restorePlans, i); };
-      i -= 1;
-    };
+    this.ReleaseSavedAssembly(item);
   }
 
   // Accept the exact class/binding/transform shape from the successful
@@ -170,6 +166,51 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     ArrayClear(this.m_restoreResources);
   }
 
+  // Both a freshly selected finish and a loaded save use the same
+  // request-scoped extraction plan. Keep existing plans for other items.
+  private func EnsureSavedCallbacks() -> Bool {
+    if IsDefined(this.m_restoreExtract) && this.m_restoreExtract.IsRegistered() && IsDefined(this.m_restoreAttach) && this.m_restoreAttach.IsRegistered() { return true; };
+    let callbacks = GameInstance.GetCallbackSystem();
+    if !IsDefined(callbacks) { return false; };
+    if IsDefined(this.m_restoreExtract) { this.m_restoreExtract.Unregister(); };
+    if IsDefined(this.m_restoreAttach) { this.m_restoreAttach.Unregister(); };
+    this.m_restoreExtract = callbacks.RegisterCallback(n"Entity/Extract", this, n"OnSavedExtract");
+    this.m_restoreAttach = callbacks.RegisterCallback(n"Entity/AfterAttach", this, n"OnSavedAttach").AddTarget(EntityTarget.Type(n"WeaponObject"));
+    return IsDefined(this.m_restoreExtract) && this.m_restoreExtract.IsRegistered() && IsDefined(this.m_restoreAttach) && this.m_restoreAttach.IsRegistered();
+  }
+
+  private func ArmStoredFinish(finish: ref<SCPStoredWeaponFinish>) -> Bool {
+    if !IsDefined(finish) || finish.version != 1 || ArraySize(finish.mapBytes) == 0 || ArraySize(finish.mapBytes) > 65536 || ArraySize(finish.decals) > 8 || ArraySize(finish.geometry) > 128 || !TDBID.IsValid(finish.variant) || this.Variant(finish.item) != finish.variant || !IsDefined(TweakDBInterface.GetRecord(finish.variant)) { return false; };
+    this.ReleaseSavedAssembly(finish.item);
+    if ArraySize(this.m_restorePlans) >= 3 { return false; };
+    let depot = GameInstance.GetResourceDepot();
+    if ArraySize(finish.decals) > 0 && (!IsDefined(depot) || !this.EnsureSavedCallbacks()) { return false; };
+    let recipe: ref<SCPStoredWeaponDecal>;
+    let resources: ref<SCPStoredWeaponResources>;
+    ArrayPush(this.m_restorePlans, finish);
+    for recipe in finish.decals {
+      if !IsDefined(recipe) || recipe.componentHash == Cast<Uint64>(0u) || recipe.meshHash == Cast<Uint64>(0u) || recipe.appearanceHash == Cast<Uint64>(0u) {
+        this.ReleaseSavedAssembly(finish.item);
+        return false;
+      };
+      resources = new SCPStoredWeaponResources();
+      resources.recipe = recipe;
+      resources.mesh = depot.LoadResource(ResRef.FromHash(recipe.meshHash));
+      resources.appearance = depot.LoadResource(ResRef.FromHash(recipe.appearanceHash));
+      if !IsDefined(resources.mesh) || !IsDefined(resources.appearance) {
+        this.ReleaseSavedAssembly(finish.item);
+        return false;
+      };
+      ArrayPush(this.m_restoreResources, resources);
+    };
+    return true;
+  }
+
+  public func ArmSavedAssembly(item: ItemID) -> Bool {
+    let finish = this.SavedFinish(item);
+    return IsDefined(finish) && this.ArmStoredFinish(finish);
+  }
+
   public func RestoreEquippedFinishes() -> Void {
     if this.m_restored { return; };
     let callbacks = GameInstance.GetCallbackSystem();
@@ -177,30 +218,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     this.m_restored = true;
     this.StopSavedAssembly();
     let finish: ref<SCPStoredWeaponFinish>;
-    let recipe: ref<SCPStoredWeaponDecal>;
-    let resources: ref<SCPStoredWeaponResources>;
-    let depot = GameInstance.GetResourceDepot();
-    for finish in this.m_equippedFinishes {
-      if IsDefined(finish) && finish.version == 1 && ArraySize(finish.mapBytes) > 0 && ArraySize(finish.mapBytes) <= 65536 && ArraySize(finish.decals) <= 8 && ArraySize(finish.geometry) <= 128 && TDBID.IsValid(finish.variant) && this.Variant(finish.item) == finish.variant && IsDefined(TweakDBInterface.GetRecord(finish.variant)) {
-        ArrayPush(this.m_restorePlans, finish);
-        for recipe in finish.decals {
-          if IsDefined(recipe) && recipe.componentHash != Cast<Uint64>(0u) && recipe.meshHash != Cast<Uint64>(0u) && recipe.appearanceHash != Cast<Uint64>(0u) && IsDefined(depot) {
-            resources = new SCPStoredWeaponResources();
-            resources.recipe = recipe;
-            resources.mesh = depot.LoadResource(ResRef.FromHash(recipe.meshHash));
-            resources.appearance = depot.LoadResource(ResRef.FromHash(recipe.appearanceHash));
-            ArrayPush(this.m_restoreResources, resources);
-          };
-        };
-      };
-    };
-    if ArraySize(this.m_restoreResources) > 0 {
-      this.m_restoreExtract = callbacks.RegisterCallback(n"Entity/Extract", this, n"OnSavedExtract");
-      this.m_restoreAttach = callbacks.RegisterCallback(n"Entity/AfterAttach", this, n"OnSavedAttach").AddTarget(EntityTarget.Type(n"WeaponObject"));
-      if !IsDefined(this.m_restoreExtract) || !this.m_restoreExtract.IsRegistered() || !IsDefined(this.m_restoreAttach) || !this.m_restoreAttach.IsRegistered() {
-        this.StopSavedAssembly();
-      };
-    };
+    for finish in this.m_equippedFinishes { this.ArmStoredFinish(finish); };
   }
 
   public func IsSavedAssembly(item: ItemID) -> Bool {
@@ -231,8 +249,21 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   // A missed/late assembly may fall back to the existing resolver.
   public func ReleaseSavedAssembly(item: ItemID) -> Void {
     let i = ArraySize(this.m_restorePlans) - 1;
+    let j: Int32;
+    let recipe: ref<SCPStoredWeaponDecal>;
     while i >= 0 {
-      if this.SameInstance(item, this.m_restorePlans[i].item) { ArrayErase(this.m_restorePlans, i); };
+      if this.SameInstance(item, this.m_restorePlans[i].item) {
+        // Release only tokens belonging to this plan. Repeated selections
+        // must not accumulate stale resources or disarm another weapon.
+        for recipe in this.m_restorePlans[i].decals {
+          j = ArraySize(this.m_restoreResources) - 1;
+          while j >= 0 {
+            if Equals(this.m_restoreResources[j].recipe, recipe) { ArrayErase(this.m_restoreResources, j); };
+            j -= 1;
+          };
+        };
+        ArrayErase(this.m_restorePlans, i);
+      };
       i -= 1;
     };
   }
@@ -254,7 +285,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     let resource: ref<SCPStoredWeaponResources>;
     for resource in this.m_restoreResources {
       let other = resource.recipe;
-      if IsDefined(other) && this.SavedRecipeActive(other) && Equals(other.marker, recipe.marker) && Equals(other.componentName, recipe.componentName) && (other.componentHash != recipe.componentHash || other.meshHash != recipe.meshHash || other.appearanceHash != recipe.appearanceHash) {
+      if IsDefined(other) && this.SavedRecipeActive(other) && Equals(other.marker, recipe.marker) && Equals(other.componentName, recipe.componentName) && (other.componentHash != recipe.componentHash || other.meshHash != recipe.meshHash || other.appearanceHash != recipe.appearanceHash || other.chunkMask != recipe.chunkMask || !Equals(other.meshLook, recipe.meshLook) || !Equals(other.appearanceName, recipe.appearanceName) || !Equals(other.skinBind, recipe.skinBind) || !Equals(other.parentBind, recipe.parentBind)) {
         return true;
       };
     };

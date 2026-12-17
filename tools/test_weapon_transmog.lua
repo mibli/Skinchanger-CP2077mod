@@ -300,3 +300,30 @@ local variants,attached=cold.equippedFinishes()
 assert(#variants==1 and variants[1]==gold and not attached)
 Game.GetScriptableSystemsContainer=originalContainer;weapon=originalWeapon
 print("Equipped finish discovery before drawing passed")
+
+-- A displayed preview copy can be mapped to an original equipped gun even
+-- while holstered. Ambiguous preview IDs and unrelated entities fail closed.
+weapon=nil
+preview=entity("preview-gun",{previewBody})
+preview.GetEntityID=function()return {hash=123}end
+ts.HasItem=function(_,p,id)return p==player and (id=="gun" or id=="other")end
+Game.GetScriptableSystemsContainer=function()return {Get=function(_,name)
+  if name=="EquipmentSystem" then return {GetPlayerData=function()return equipment end} end
+  return state
+end}end
+assert(cold.previewOriginalID(preview)=="gun")
+local unrelated=entity("preview-gun",{})
+unrelated.GetEntityID=function()return {hash=124}end
+assert(cold.previewOriginalID(unrelated)==nil)
+local oldPreviewID=ts.CreatePreviewItemID
+ts.CreatePreviewItemID=function()return "preview-gun"end
+assert(cold.previewOriginalID(preview)==nil)
+ts.CreatePreviewItemID=oldPreviewID
+cold.decals={deferPreview=function(id,variant)assert(id=="gun" and variant==gold);return true end}
+previewBody.meshAppearance=CName.new("default")
+cold.tick(.25)
+assert(previewBody.meshAppearance.value=="default")
+cold.decals.deferPreview=function()return false end
+cold.tick(.25)
+assert(previewBody.meshAppearance.value=="pimp1")
+print("Holstered preview copy identity, ambiguous rejection and deferred material change passed")

@@ -79,7 +79,18 @@ function M.new(runtime,utils)
       for name,v in pairs(expected) do
         if n==name or n:find("[[ "..name.." --]]",1,true) then
           local ok,h=pcall(function() return c.mesh.hash end)
-          if ok and h and tostring(h):gsub("[Uu][Ll][Ll]$","")==v.hashKey then found[name]=true end
+          if ok and h and tostring(h):gsub("[Uu][Ll][Ll]$","")==v.hashKey then
+            local identityOK=true
+            if v.componentHash then
+              local hasID,actual=pcall(function() return Game.CRUIDToHash(c.id) end)
+              identityOK=hasID and tostring(actual):gsub("[Uu][Ll][Ll]$","")==tostring(v.componentHash):gsub("[Uu][Ll][Ll]$","")
+            end
+            if identityOK and v.appearanceHash then
+              local hasPath,actual=pcall(function() return ResRef.GetHash(c.appearancePath) end)
+              identityOK=hasPath and tostring(actual):gsub("[Uu][Ll][Ll]$","")==tostring(v.appearanceHash):gsub("[Uu][Ll][Ll]$","")
+            end
+            if identityOK then found[name]=true end
+          end
         end
       end
     end
@@ -102,7 +113,9 @@ function M.new(runtime,utils)
     end
     if job.previewDone or not menu or not enabled or runtime.current(job.id)~=job.variant then return end
     local w,puppet=runtime.preview()
-    if not w or not puppet or key(w:GetItemID())~=job.key then return end
+    if not w or not puppet then return end
+    local original=runtime.previewOriginalID and runtime.previewOriginalID(w)
+    if key(w:GetItemID())~=job.key and key(original)~=job.key then return end
     job.previewDone=true
     if not next(job.expected) or not missing(w,job.expected) then return end
     job.previewID=w:GetItemID()
