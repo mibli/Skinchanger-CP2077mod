@@ -23,5 +23,12 @@ local c={mesh={hash="0"},meshAppearance="default",GetName=function()return p.."d
 components={c}
 d.tick(.25);assert(c.mesh.hash=="0")
 d.tick(.25);assert(c.mesh.hash=="3")
+-- A cached entity survives Clear; the hidden clone still has its mesh hash.
+d.clear(); assert(not s.armed and c.enabled==false)
+source[p.."decal_extra"]=entry(p.."decal_extra","3")
+assert(d.test(false)==1 and not s.armed)
+assert(d.test(true)==1 and s.armed)
+d.tick(.25);d.tick(.25)
+assert(c.mesh.hash=="3" and c.enabled==true)
 variant="";d.tick(.25);assert(not s.armed and c.enabled==false)
 print("Generic decal planner and explicit assembly test passed")
