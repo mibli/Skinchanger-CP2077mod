@@ -157,6 +157,11 @@ return function(utils, weaponData, resolver)
     return not not board
   end
 
+  function Runtime.owns(id)
+    local player,ts=Game.GetPlayer(),Game.GetTransactionSystem()
+    return player and ts and ts:HasItem(player,id) or false
+  end
+
   function Runtime.menuOpen()
     local board, ui = ui_board()
     return board and board:GetBool(ui.IsInMenu) == true or false

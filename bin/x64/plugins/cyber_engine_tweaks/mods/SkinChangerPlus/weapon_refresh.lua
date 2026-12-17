@@ -3,6 +3,7 @@
 local M={}
 function M.new(runtime,utils)
   local enabled,job,elapsed=false,nil,0
+  local animation,lastGameplay="instant",nil
   local function log(s) print("[SkinChangerPlus] Weapon refresh: "..s) end
   local function key(id)
     return id and ItemID.IsValid(id) and utils.item_instance_key(id) or ""
@@ -14,7 +15,8 @@ function M.new(runtime,utils)
     local es=c and c:Get("EquipmentSystem")
     local e=p and es and es:GetPlayerData(p)
     local ts=Game.GetTransactionSystem()
-    if p and es and e and ts then return p,es,e,ts end
+    local extras=c and c:Get("SCPExtrasSystem")
+    if p and es and e and ts then return p,es,e,ts,extras end
   end
   local function itemAt(e,s)
     return e:GetItemInEquipSlot(gamedataEquipmentArea.Weapon,s)
@@ -23,15 +25,30 @@ function M.new(runtime,utils)
     if reason then log(reason) end
     job=nil
   end
+  local function hand(p)
+    local w=p:GetWeaponRight()
+    return w and key(w:GetItemID()) or "",w
+  end
+  local function left_hand(p,ts)
+    local w=ts:GetItemInSlot(p,TweakDBID.new("AttachmentSlots.WeaponLeft"))
+    return w and key(w:GetItemID()) or ""
+  end
   local self={}
+  function self.animation(mode)
+    if mode~=nil then
+      if mode~="instant" and mode~="normal" and mode~="first_equip" then return false end
+      animation=mode
+    end
+    return animation
+  end
   function self.enable(value)
     enabled=value==true
-    -- Do not abandon a request after it removed an equipment/preview slot.
+    -- Do not abandon a request after it detached a preview or holstered a weapon.
     if not enabled and job and job.stage=="waiting" and not job.previewPending then finish() end
     return enabled
   end
-  function self.queue(id,variant,expected)
-    if not enabled or not runtime.menuOpen() or key(id)=="" then return false end
+  function self.queue(id,variant,expected,origin)
+    if not enabled or (not runtime.menuOpen() and origin~="restore") or key(id)=="" then return false end
     if job and (job.stage~="waiting" or job.previewPending) then
       log("previous refresh still completing; not starting another")
       return false
@@ -40,7 +57,12 @@ function M.new(runtime,utils)
     if not p or not ts:HasItem(p,id) then return false end
     local s=e:GetSlotIndex(id)
     if type(s)~="number" or s<0 or key(itemAt(e,s))~=key(id) then return false end
-    job={id=id,key=key(id),variant=variant,expected=expected,slot=s,owner=entity(p),stage="waiting",age=0}
+    local prior=runtime.menuOpen() and lastGameplay and lastGameplay.owner==entity(p) and lastGameplay or nil
+    local before=prior and prior.held or hand(p)
+    local leftBefore=prior and prior.left or left_hand(p,ts)
+    job={id=id,key=key(id),variant=variant,expected=expected,slot=s,owner=entity(p),stage="waiting",age=0,
+      wasHeld=before==key(id),heldKnown=prior~=nil or before~="",otherHeld=(before~="" and before~=key(id)) or leftBefore~="",
+      mode=origin=="restore" and "instant" or animation}
     log("queued slot "..s.." for one refresh")
     return true
   end
@@ -86,19 +108,46 @@ function M.new(runtime,utils)
       log("preview detach refused")
     else log("preview detached for rebuild") end
   end
+  local function matching_slot(p,e,ts)
+    return key(itemAt(e,job.slot))==job.key and ts:HasItem(p,job.id)
+  end
+  local function rebuild(p,e,ts)
+    if not matching_slot(p,e,ts) then finish("equipment changed; cancelled");return end
+    -- Proven in-game: same item, same slot, block active-slot changes.
+    -- The weapon stays in its loadout; no RemoveItem/UnequipRequest.
+    local ok,err=pcall(function() e:EquipItem(job.id,job.slot,true,false) end)
+    if ok then log("rebuilt original item in slot "..job.slot)
+    else log("in-place rebuild failed: "..tostring(err)) end
+    job.stage="rebuilding";job.age=0
+  end
+  local function draw(p,es)
+    local r=NewObject("gameDrawItemRequest")
+    if not r then finish("draw request unavailable; draw manually");return end
+    r.owner=p;r.itemID=job.id;r.assignOnly=false
+    local modes={instant=gameEquipAnimationType.Instant,normal=gameEquipAnimationType.Default,first_equip=gameEquipAnimationType.FirstEquip}
+    r.equipAnimationType=modes[job.mode]
+    job.stage="drawing";job.age=0
+    es:QueueRequest(r)
+    log("draw requested ("..job.mode..")")
+  end
   function self.tick(dt)
-    if not job then return end
+    if not enabled and not job then return end
     elapsed=elapsed+(dt or 0)
     if elapsed<.25 then return end
     local step=elapsed;elapsed=0
     if not runtime.ready() then
-      -- Never restore a slot into a different loaded save.
-      finish("world context lost; if a slot was emptied, re-equip manually")
+      lastGameplay=nil
+      if job then finish("world context lost; cancelled") end
       return
     end
-    local p,es,e,ts=context()
-    if not p or entity(p)~=job.owner then finish("player changed; cancelled");return end
+    local p,es,e,ts,extras=context()
+    if not p then lastGameplay=nil;if job then finish("player unavailable; cancelled") end;return end
     local menu=runtime.menuOpen()
+    if not job then
+      if not menu then lastGameplay={owner=entity(p),held=hand(p),left=left_hand(p,ts)} end
+      return
+    end
+    if entity(p)~=job.owner then finish("player changed; cancelled");return end
     if job.stage=="waiting" then
       preview_step(p,ts,menu)
       if not enabled or runtime.current(job.id)~=job.variant then
@@ -106,47 +155,61 @@ function M.new(runtime,utils)
         return
       end
       if menu or job.previewPending then return end
-      if key(itemAt(e,job.slot))~=job.key or not ts:HasItem(p,job.id) then
-        finish("equipment changed; cancelled");return
+      if not matching_slot(p,e,ts) then finish("equipment changed; cancelled");return end
+      local current,held=hand(p)
+      if job.otherHeld or (current~="" and current~=job.key) or left_hand(p,ts)~="" then
+        finish("another weapon is held; left untouched");return
       end
-      local held=p:GetWeaponRight()
-      if next(job.expected) and held and key(held:GetItemID())==job.key and not missing(held,job.expected) then
+      if not job.heldKnown and current==job.key then job.wasHeld=true end
+      if next(job.expected) and current==job.key and not missing(held,job.expected) then
         finish("held weapon already has selected decals");return
       end
-      -- Only the actual equipment request verified in-game, no ReleaseItem.
-      local r=NewObject("UnequipRequest")
-      local equip=NewObject("gameEquipRequest")
-      if not r or not equip then finish("equipment request types unavailable");return end
-      r.owner=p;r.areaType=gamedataEquipmentArea.Weapon;r.slotIndex=job.slot
-      job.stage="unequipping";job.age=0;job.emptyAge=0
-      es:QueueRequest(r)
-      log("unequip requested for slot "..job.slot)
+      if current==job.key then
+        if not extras or not extras:HolsterWeapon() then finish("instant holster refused; left untouched");return end
+        job.stage="holstering";job.age=0;job.emptyAge=0
+        log("instant holster requested")
+      else
+        rebuild(p,e,ts)
+      end
       return
     end
+    -- Do not draw into a newly opened menu. No loadout slot was emptied.
+    if menu then return end
+    if not matching_slot(p,e,ts) then finish("equipment changed; cancelled");return end
+    local current=hand(p)
+    if (current~="" and current~=job.key) or left_hand(p,ts)~="" then
+      finish("another weapon drawn; left untouched");return
+    end
     job.age=job.age+step
-    local current=key(itemAt(e,job.slot))
-    if job.stage=="unequipping" then
-      if current~="" and current~=job.key then finish("slot filled by another item; not overwriting");return end
-      if current==job.key then
+    if job.stage=="holstering" then
+      if current~="" then
         job.emptyAge=0
-        if job.age>=5 then finish("unequip not confirmed; stopped") end
+        if job.age>=3 then finish("holster not confirmed; stopped") end
         return
       end
-      -- Two settled polls with the exact slot empty. Always complete recovery
-      -- even if the user disabled refresh or changed the selected finish.
       job.emptyAge=job.emptyAge+step
       if job.emptyAge<.5 then return end
-      if not ts:HasItem(p,job.id) then finish("original item unavailable; stopped");return end
-      local r=NewObject("gameEquipRequest")
-      if not r then finish("equip request unavailable; re-equip manually");return end
-      r.owner=p;r.itemID=job.id;r.slotIndex=job.slot;r.addToInventory=false;r.equipToCurrentActiveSlot=false
-      job.stage="equipping";job.age=0
-      es:QueueRequest(r)
-      log("re-equip requested for slot "..job.slot)
-    elseif job.stage=="equipping" then
-      if current==job.key then finish("original item restored to slot "..job.slot)
-      elseif current~="" then finish("another item occupied slot; stopped")
-      elseif job.age>=5 then finish("re-equip not confirmed; re-equip manually") end
+      if not enabled or runtime.current(job.id)~=job.variant then
+        job.mode="instant"
+        if job.wasHeld then draw(p,es) else finish("selection changed; left holstered") end
+        return
+      end
+      rebuild(p,e,ts)
+    elseif job.stage=="rebuilding" then
+      if job.age<.5 then return end
+      if not job.wasHeld then
+        if current==job.key then
+          if extras and extras:HolsterWeapon() then log("restoring originally holstered state") end
+        end
+        finish("original item remains equipped; left holstered")
+      elseif current==job.key then
+        finish("original item already drawn; no extra draw")
+      else
+        draw(p,es)
+      end
+    elseif job.stage=="drawing" then
+      if current==job.key then finish("original item restored to hands")
+      elseif job.age>=3 then finish("draw not confirmed; draw manually") end
     end
   end
   return self

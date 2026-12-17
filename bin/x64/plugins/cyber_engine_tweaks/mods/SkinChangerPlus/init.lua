@@ -47,6 +47,7 @@ weaponTransmog.decals = weaponDecals
 local weaponRefresh = dofile("weapon_refresh.lua").new(weaponTransmog, utils)
 weaponTransmog.refreshBridge = weaponRefresh
 mod.weapon_refresh_enable = function(value) return weaponRefresh.enable(value == true) end
+mod.weapon_refresh_animation = function(mode) return weaponRefresh.animation(mode) end
 mod.weapon_decals_enable = function(value)
   if value ~= false and not mod.weapon_geometry_enable(true) then return false end
   return weaponDecals.enable(value ~= false)

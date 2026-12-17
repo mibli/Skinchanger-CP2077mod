@@ -35,6 +35,7 @@ end
 
 function Decals.new(resolver,runtime,utils,geometry)
   local active, pending, enabled, elapsed = nil, nil, false, 0
+  local resume = false
   -- Remember injected resources by exact inventory instance, not transient
   -- entity ID. The engine can move/re-enable cached components on redraw.
   local owned, ownedCount = {}, 0
@@ -78,7 +79,8 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
   end
   local function service()
-    return Game.GetScriptableServiceContainer():GetService(CName.new("SCPWeaponDecalAssembler"))
+    local container=Game.GetScriptableServiceContainer()
+    return container and container:GetService(CName.new("SCPWeaponDecalAssembler"))
   end
   local function drawn()
     local player=Game.GetPlayer()
@@ -86,6 +88,7 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   local function clear()
     pending=nil
+    resume=false
     local sys=service()
     if sys then sys:Clear() end
     if active then
@@ -99,7 +102,7 @@ function Decals.new(resolver,runtime,utils,geometry)
   function self.enable(value)
     enabled=value==true
     resolver.enable_decal_capture(enabled)
-    if not enabled then clear() end
+    if not enabled then clear() else resume=true end
     return enabled
   end
   local function prepare(w,id,variant,apply,quiet)
@@ -157,13 +160,14 @@ function Decals.new(resolver,runtime,utils,geometry)
     log("armed "..#plan.." decal(s); cached components can be re-enabled immediately")
     return #plan
   end
-  function self.queue(id,variant)
+  function self.queue(id,variant,origin)
     if not enabled or not variant or variant=="" then return end
     local key=utils.item_instance_key(id)
     if key=="" then return end
     if active and active.key==key and active.variant==variant then return end
     if active then clear() end
-    pending={id=id,key=key,variant=variant}
+    resume=false
+    pending={id=id,key=key,variant=variant,origin=origin}
     log("queued selected item for automatic decal preparation")
   end
   function self.test(apply)
@@ -172,6 +176,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     if not w or not w:IsAttached() then log("draw the intended weapon"); return false end
     local id=w:GetItemID()
     local variant=runtime.current(id)
+    if apply then resume=false end
     return prepare(w,id,variant,apply,false)
   end
   local function prepare_pending()
@@ -196,7 +201,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     -- Refresh after a successful automatic plan, never before native arming.
     if runtime.refreshBridge and type(result)=="number" and
        (result>0 or next(ownership(job.key,false) or {})) then
-      runtime.refreshBridge.queue(job.id,job.variant,result>0 and active and active.expected or {})
+      runtime.refreshBridge.queue(job.id,job.variant,result>0 and active and active.expected or {},job.origin)
     end
   end
   local function reconcile(w)
@@ -257,16 +262,59 @@ function Decals.new(resolver,runtime,utils,geometry)
       end
     end
   end
+  local function recover_saved(live,preview)
+    if not enabled or not resume or pending then return end
+    if active then
+      local sys=service()
+      if not sys then return end
+      if runtime.current(active.id)==active.variant and sys.IsArmed and sys:IsArmed() then
+        resume=false;return
+      end
+      -- A native session can lose its callback while Lua survives a reload.
+      clear()
+      resume=true
+    end
+    local candidates={live or false,preview or false}
+    for _,w in ipairs(candidates) do
+      if w and w:IsAttached() then
+        local id=w:GetItemID()
+        local variant=runtime.current(id)
+        -- A preview copy alone is not sufficient proof of inventory ownership.
+        if variant~="" and (not runtime.owns or runtime.owns(id)) then
+          self.queue(id,variant,"restore")
+          if pending then
+            if (not resolver.geometry(variant) or not resolver.decal_prototypes(variant)) and resolver.request then
+              resolver.request(variant,true)
+            end
+            log("recovering saved finish "..variant)
+            return
+          end
+        end
+      end
+    end
+  end
   function self.tick(dt)
-    if not pending and not active and next(owned)==nil then return end
+    if not resume and not pending and not active and next(owned)==nil then return end
     elapsed=elapsed+(dt or 0)
     if elapsed<0.25 then return end
     elapsed=0
-    if runtime.ready and not runtime.ready() then return end
-    if active and runtime.current(active.id)~=active.variant then clear() end
-    if pending then prepare_pending() end
+    if runtime.ready and not runtime.ready() then
+      if enabled then resume=true end
+      return
+    end
+    if active and runtime.current(active.id)~=active.variant then
+      local recover=resume
+      clear()
+      resume=recover
+    end
+    if active and enabled then
+      local sys=service()
+      if sys and not sys:IsArmed() then resume=true end
+    end
     local live=drawn()
     local preview=runtime.preview and runtime.preview() or nil
+    recover_saved(live,preview)
+    if pending then prepare_pending() end
     reconcile(live)
     -- Only exact instance keyed native clones are loaded; preview identity
     -- authorization follows the same combined hash as the armed bridge.

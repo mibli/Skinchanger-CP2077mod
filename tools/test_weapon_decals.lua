@@ -11,7 +11,7 @@ local plan=D.plan(source,target,prototypes,G)
 assert(#plan==1 and plan[1].name==p.."decal_extra")
 local components={}
 local w={GetItemID=function()return "gun"end, IsAttached=function()return true end, GetEntityID=function()return {hash=123}end, GetComponents=function()return components end}
-local s={Arm=function(self,id,variant)assert(id=="gun" and variant=="special");self.armed=true;return true end,AddPrototype=function(self,m)assert(m.name==p.."decal_extra");return true end,Clear=function(self) self.armed=false end}
+local s={IsArmed=function(self)return self.armed==true end,Arm=function(self,id,variant)assert(id=="gun" and variant=="special");self.armed=true;return true end,AddPrototype=function(self,m)assert(m.name==p.."decal_extra");return true end,Clear=function(self) self.armed=false end}
 Game={GetPlayer=function()return {GetWeaponRight=function()return w end}end,GetScriptableServiceContainer=function()return {GetService=function()return s end}end}
 CName={new=function(v)return v end};TweakDBID=CName
 local variant="special"
@@ -115,3 +115,24 @@ variant="special"
 auto.tick(.25)
 assert(s.armed and rc[1].enabled==true)
 print("Temporary world unavailability leaves an armed plan intact")
+
+-- A fresh Lua session with an existing persisted preference must discover
+-- the currently drawn item without requiring a second picker selection.
+s:Clear()
+held=actual
+source[p.."decal_extra"]=nil
+local recoveryRuntime={
+  current=function(id)return id=="gun" and "special" or "" end,
+  owns=function(id)return id=="gun" end,
+  ready=function()return true end
+}
+local recovered=D.new(resolver,recoveryRuntime,{item_instance_key=function(x)return x end},G)
+recovered.enable(true)
+recovered.tick(.25);assert(not s.armed)
+recovered.tick(.25);assert(s.armed)
+s:Clear() -- native callback lost, Lua still alive
+recovered.tick(.25);assert(not s.armed)
+recovered.tick(.25);assert(s.armed)
+recovered.clear();assert(not s.armed)
+recovered.tick(.25);assert(not s.armed) -- explicit clear is respected
+print("Saved visible-item selection is re-queued automatically after enable")
