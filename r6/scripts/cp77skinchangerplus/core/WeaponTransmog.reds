@@ -526,6 +526,9 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private let m_freshEarlyTemplate: Uint64;
   private let m_freshEarlyAttempted: Bool;
   private let m_freshEarlyEntity: wref<WeaponObject>;
+  private let m_freshExtractHandler: ref<CallbackSystemHandler>;
+  private let m_freshExtractAttachHandler: ref<CallbackSystemHandler>;
+  private let m_freshExtractAttempts: Int32;
   private let m_entity: wref<WeaponObject>;
   private let m_passes: Int32;
   private let m_trace: array<String>;
@@ -612,7 +615,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   // at Assemble, so scope to the explicitly supplied template and leave the
   // component disabled until AfterAttach confirms the exact selected item.
   public func SetFreshDexEarlyProbe(templateHash: Uint64) -> Bool {
-    if !this.m_freshDex || !this.IsArmed() || !this.m_freshHasID || IsDefined(this.m_freshEarlyHandler) || templateHash == Cast<Uint64>(0u) { return false; };
+    if !this.m_freshDex || !this.IsArmed() || !this.m_freshHasID || IsDefined(this.m_freshEarlyHandler) || IsDefined(this.m_freshExtractHandler) || templateHash == Cast<Uint64>(0u) { return false; };
     this.m_freshEarlyTemplate = templateHash;
     this.m_freshEarlyAttempted = false;
     this.m_freshEarlyHandler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Assemble", this, n"OnFreshEarlyAssemble").AddTarget(EntityTarget.Type(n"WeaponObject"));
@@ -662,6 +665,75 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     this.Trace(weapon, "early AfterAttach: exact item, component missing");
   }
 
+  // The weapon root template is shared by other models. At Extract, the
+  // per-request appearance wrapper exposes the actual model components.
+  // Only a group containing the known source Liberty decal is eligible.
+  public func SetFreshDexExtractProbe() -> Bool {
+    if !this.m_freshDex || !this.IsArmed() || !this.m_freshHasID || IsDefined(this.m_freshEarlyHandler) || IsDefined(this.m_freshExtractHandler) { return false; };
+    this.m_freshExtractAttempts = 0;
+    this.m_freshExtractHandler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Extract", this, n"OnFreshExtract");
+    this.m_freshExtractAttachHandler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/AfterAttach", this, n"OnFreshExtractAttach").AddTarget(EntityTarget.Type(n"WeaponObject"));
+    if IsDefined(this.m_freshExtractHandler) && this.m_freshExtractHandler.IsRegistered() && IsDefined(this.m_freshExtractAttachHandler) && this.m_freshExtractAttachHandler.IsRegistered() { return true; };
+    this.Clear();
+    return false;
+  }
+
+  private func TryFreshExtractGroup(group: ref<EntityBuilderAppearanceWrapper>, weapon: ref<WeaponObject>) -> Bool {
+    if !IsDefined(group) || this.m_freshExtractAttempts >= 6 { return false; };
+    let sourceFound = false;
+    let components = group.GetComponents();
+    let c: ref<IComponent>;
+    for c in components {
+      if IsDefined(c) {
+        if Equals(c.GetName(), n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136") { return false; };
+        if Equals(c.GetName(), n"w_handgun__constitutional_liberty__base1_01_decal_n018507") { sourceFound = true; };
+      };
+    };
+    if !sourceFound { return false; };
+    this.m_freshExtractAttempts += 1;
+    let fresh = this.BuildFreshDex();
+    fresh.isEnabled = false;
+    group.AddComponent(fresh);
+    this.Trace(weapon, "Extract: Liberty group matched | before " + IntToString(ArraySize(components)) + " | after " + IntToString(ArraySize(group.GetComponents())));
+    return true;
+  }
+
+  protected cb func OnFreshExtract(evt: ref<EntityBuilderEvent>) -> Void {
+    if this.m_freshExtractAttempts >= 6 { return; };
+    let system = SCPRuntimeWeaponSystem.Get();
+    if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant { return; };
+    let builder = evt.GetEntityBuilder();
+    if !IsDefined(builder) { return; };
+    let weapon: ref<WeaponObject>;
+    if builder.HasEntity() {
+      let template = builder.GetTemplate();
+      if IsDefined(template) { weapon = template.GetEntity() as WeaponObject; };
+    };
+    if builder.HasCustomAppearances() {
+      let group: ref<EntityBuilderAppearanceWrapper>;
+      for group in builder.GetCustomAppearances() {
+        if this.TryFreshExtractGroup(group, weapon) { return; };
+      };
+    };
+    if builder.HasAppearance() { this.TryFreshExtractGroup(builder.GetAppearance(), weapon); };
+  }
+
+  protected cb func OnFreshExtractAttach(evt: ref<EntityLifecycleEvent>) -> Void {
+    let weapon = evt.GetEntity() as WeaponObject;
+    if !IsDefined(weapon) || ItemID.GetTDBID(weapon.GetItemID()) != ItemID.GetTDBID(this.m_item) || ItemID.GetCombinedHash(weapon.GetItemID()) != ItemID.GetCombinedHash(this.m_item) { return; };
+    let system = SCPRuntimeWeaponSystem.Get();
+    if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant { return; };
+    let c: ref<IComponent>;
+    for c in weapon.GetComponents() {
+      if IsDefined(c) && Equals(c.GetName(), n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136") {
+        c.Toggle(true);
+        this.Trace(weapon, "Extract AfterAttach: exact item, decal enabled");
+        return;
+      };
+    };
+    this.Trace(weapon, "Extract AfterAttach: exact item, component missing");
+  }
+
   // Keep the save-to-assembly handoff native. CET never needs to recreate
   // the CRUID from its 64-bit numerical representation.
   public func UseSavedFreshDexID() -> Bool {
@@ -705,7 +777,9 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private func Trace(weapon: ref<WeaponObject>, line: String) -> Void {
     if ArraySize(this.m_trace) >= 96 { return; };
     ArrayPush(this.m_trace, line);
-    ArrayPush(this.m_traceItems, weapon.GetItemID());
+    let item: ItemID;
+    if IsDefined(weapon) { item = weapon.GetItemID(); };
+    ArrayPush(this.m_traceItems, item);
     ArrayPush(this.m_traceEntities, weapon);
   }
 
@@ -724,8 +798,8 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
       this.Trace(weapon, "matching ItemID, preference unavailable or different");
       return;
     };
-    if this.m_freshDex && IsDefined(this.m_freshEarlyHandler) {
-      this.Trace(weapon, "Reassemble skipped: early Assemble control active");
+    if this.m_freshDex && (IsDefined(this.m_freshEarlyHandler) || IsDefined(this.m_freshExtractHandler)) {
+      this.Trace(weapon, "Reassemble skipped: early control active");
       return;
     };
     if !IsDefined(this.m_entity) || this.m_entity.GetEntityID() != weapon.GetEntityID() {
@@ -791,6 +865,11 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   public func TemplateCount() -> Int32 { return ArraySize(this.m_templates); }
 
   public func Clear() -> Void {
+    if IsDefined(this.m_freshExtractHandler) { this.m_freshExtractHandler.Unregister(); };
+    if IsDefined(this.m_freshExtractAttachHandler) { this.m_freshExtractAttachHandler.Unregister(); };
+    this.m_freshExtractHandler = null;
+    this.m_freshExtractAttachHandler = null;
+    this.m_freshExtractAttempts = 0;
     if IsDefined(this.m_freshEarlyHandler) { this.m_freshEarlyHandler.Unregister(); };
     if IsDefined(this.m_freshEarlyAttachHandler) { this.m_freshEarlyAttachHandler.Unregister(); };
     this.m_freshEarlyHandler = null;
