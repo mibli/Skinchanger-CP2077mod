@@ -8,7 +8,9 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   // Explicit one-item persistence experiment; never populated by normal play.
   private persistent let m_dexProbeStored: Bool;
   private persistent let m_dexProbeItem: ItemID;
-  private persistent let m_dexProbeID: CRUID;
+  // Diagnostic control: only the CRUID persistence flag is disabled. Do not
+  // use this build to test whether a save can restore the component ID.
+  private let m_dexProbeID: CRUID;
   // A bounded session cache of engine-resolved component appearances.
   // Never contains entities, resource handles or inventory objects.
   private let m_resolvedVariants: array<TweakDBID>;
