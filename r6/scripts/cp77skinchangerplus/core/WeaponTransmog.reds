@@ -142,7 +142,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   // Accept the exact class/binding/transform shape from the successful
   // extraction experiment. Other shapes stay on the preview fallback.
   public func CaptureSavedDecal(mesh: ref<entSkinnedMeshComponent>, hash: Uint64, appHash: Uint64) -> ref<SCPStoredWeaponDecal> {
-    if !IsDefined(mesh) || hash == Cast<Uint64>(0u) || appHash == Cast<Uint64>(0u) || CRUIDToHash(mesh.id) == Cast<Uint64>(0u) || !mesh.isEnabled || mesh.LODMode != entMeshComponentLODMode.Appearance { return null; };
+    if !IsDefined(mesh) || hash == Cast<Uint64>(0u) || appHash == Cast<Uint64>(0u) || CRUIDToHash(mesh.id) == Cast<Uint64>(0u) || !mesh.isEnabled || !Equals(mesh.LODMode, entMeshComponentLODMode.Appearance) { return null; };
     let skin = mesh.skinning as entSkinningBinding;
     let parent = mesh.parentTransform as entHardTransformBinding;
     if !IsDefined(skin) || !IsDefined(parent) || !skin.enabled || !parent.enabled || (!Equals(parent.slotName, n"None") && !Equals(parent.slotName, n"")) { return null; };
