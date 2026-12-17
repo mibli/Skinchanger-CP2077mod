@@ -1075,7 +1075,7 @@ return function(utils, weaponData, logger)
   -- 1.7.5 PREPARE TO UNINSTALL: a LOOSE item (a scope in the backpack) on one of our look records becomes the game's
   -- own record: the new item is made first and gets the old one's tier, and only then is the old one removed.
   -- Returns the new ItemID, or nil and why.
-  function SwapEngine.convert_loose_item(ctx, itemID, targetId)
+  function SwapEngine.convert_loose_item(ctx, itemID, targetId, stage, cancel)
     local oldData = ctx.ts:GetItemData(ctx.player, itemID)
     if not oldData then
       return nil, "could not read it"
@@ -1090,13 +1090,18 @@ return function(utils, weaponData, logger)
       return nil, tostring(targetId) .. " did not appear"
     end
     local newData = ctx.ts:GetItemData(ctx.player, newID)
-    if newData then
-      local okStats, statsErr = apply_stats(ctx, newData, statsSnapshot)
-      if not okStats then
-        warn("[SkinChangerPlus] uninstall: tier not copied to " .. tostring(targetId) .. ": " .. tostring(statsErr))
-      end
+    local okStats, statsErr
+    if newData then okStats, statsErr = apply_stats(ctx, newData, statsSnapshot) end
+    if not okStats or not stage or not cancel then
+      remove_item(ctx, newID)
+      return nil, statsErr or "could not preserve legacy scope"
     end
-    remove_item(ctx, itemID)
+    local ok, saved = pcall(stage, newID)
+    if not ok or not saved or not remove_item(ctx, itemID) or ctx.ts:HasItem(ctx.player, itemID) then
+      pcall(cancel, newID)
+      remove_item(ctx, newID)
+      return nil, "legacy scope kept: could not commit replacement"
+    end
     return newID
   end
 
@@ -1132,7 +1137,7 @@ return function(utils, weaponData, logger)
   end
 
   -- ------------------------------------------------------------
-  -- perform_swap(weapon, targetVariantId, fromNativeBridge)
+  -- migrate_legacy_weapon: confirmed, one-way record conversion only
   --
   -- Pure-ish: takes everything it needs as arguments, does NOT read
   -- or write any UI/global state, does NOT call refresh_inventory.
@@ -1147,7 +1152,13 @@ return function(utils, weaponData, logger)
   -- weapon.nativeEligible/nativeReason (no VARIANT_SUFFIXES model-
   -- table requirement) instead of weapon.eligible/reason.
   -- ------------------------------------------------------------
-  function SwapEngine.perform_swap(weapon, targetVariantId, fromNativeBridge, targetSeed)
+  function SwapEngine.migrate_legacy_weapon(weapon, targetVariantId, targetSeed, stage, cancel)
+    if not weapon or not (weapon.baseId or ""):match("^Items%.SCP%u?%d*_")
+      or not (targetVariantId or ""):match("^Items%.Preset_")
+      or type(stage) ~= "function" or type(cancel) ~= "function" then
+      return { ok = false, message = "Only confirmed legacy-to-vanilla migrations may replace a weapon." }
+    end
+    local fromNativeBridge = true
     if not weapon then
       return { ok = false, message = "Select a weapon first." }
     end
@@ -1158,8 +1169,7 @@ return function(utils, weaponData, logger)
 
     -- 1.7.8-cwc-test1 PUBLIC SIGNAL: why this swap runs ("undo" / "redo" / "uninstall"; set by the caller just before,
     -- "swap" otherwise - the reds side then names it from what the picker sent). Taken once, so it never sticks.
-    local signalReason = SwapEngine.nextReason or "swap"
-    SwapEngine.nextReason = nil
+    local signalReason = "uninstall" -- existing replacement API reason for compatibility
 
     -- Picking the same cell twice is no longer a reroll: the seed pins the look.
     local rerollingCurrentVariant = (not weapon.crafted) and targetVariantId == weapon.currentVariantId and targetSeed == nil
@@ -1372,13 +1382,22 @@ return function(utils, weaponData, logger)
       end)
     end
 
+    -- Persist the cosmetic on the replacement before destroying the legacy item.
+    local okStage, staged = pcall(stage, newWeaponID)
+    if not okStage or not staged then
+      pcall(cancel, newWeaponID)
+      rollback_new_weapon(ctx, weapon.itemID, newWeaponID, movedParts)
+      return { ok = false, message = "Could not save legacy finish; original weapon kept." }
+    end
+
     local weaponLayout = nil
     if weapon.equippedSlot ~= nil then
       weaponLayout = snapshot_weapon_layout(ctx.pd)
       try_unequip_item(ctx.pd, weapon.itemID)
     end
 
-    if not remove_item(ctx, weapon.itemID) then
+    if not remove_item(ctx, weapon.itemID) or ctx.ts:HasItem(ctx.player, weapon.itemID) then
+      pcall(cancel, newWeaponID)
       rollback_new_weapon(ctx, weapon.itemID, newWeaponID, movedParts)
       if weapon.equippedSlot ~= nil then
         try_equip_item(ctx.pd, weapon.itemID, weapon.equippedSlot)
@@ -1390,28 +1409,9 @@ return function(utils, weaponData, logger)
     carry_favourite(ctx, weapon.itemID, newWeaponID)
     carry_custom_name(ctx, weapon.itemID, newWeaponID)
 
-    -- Gameplay extras (1.5.0): the gun's added mod slots and its "default" tier for RESTORE DEFAULT are kept per
-    -- item (SCPExtrasSystem, core/GameplayExtras.reds). This is a new item, so move its entry across. The mods in
-    -- those slots were moved above like any other mod.
-    local okRekey, rekeyErr = pcall(function()
-      local extras = get_system(ctx.ssc, "SCPExtrasSystem")
-      if extras then
-        extras:Rekey(weapon.itemID, newWeaponID)
-      end
-    end)
-    if not okRekey then
-      warn("[SkinChangerPlus] could not carry the gameplay extras across: " .. tostring(rekeyErr))
-    end
-    -- ORIGINAL LOOK (1.6.0): the look this gun wore before its first skin change is saved with the game, so RESTORE
-    -- DEFAULT can put it back (SCPExtrasSystem.NoteSwap). Record + seed pin a look.
-    local okLook, lookErr = pcall(function()
-      local extras = get_system(ctx.ssc, "SCPExtrasSystem")
-      if extras then
-        local oldSeed = tonumber(weapon.itemID.rng_seed) or 0
-        local newSeed = tonumber(newWeaponID.rng_seed) or 0
-        extras:NoteSwap(weapon.itemID, newWeaponID, weapon.baseId, oldSeed, utils.base_id_from_item_id(newWeaponID) or targetVariantId, newSeed)
-      end
-    end)
+    -- Do not carry legacy extra-slot counts, bonus history or old record-swap
+    -- undo state onto the replacement. Its stats and fitted vanilla parts
+    -- have already been copied; runtime preferences are keyed to the new ID.
     -- 1.7.3: the inventory keeps its own copy of every item (UIInventoryItem: tier + mod slots, worked out ONCE when
     -- it is made). The new gun's copy can be made mid-swap, before its tier was pinned, and then shows the slots of
     -- the tier it was born with (fewer at a low level - DuxBarbarorum). Remake it now from the finished gun, as the
@@ -1431,9 +1431,6 @@ return function(utils, weaponData, logger)
     end)
     if not okAfter then
       warn("[SkinChangerPlus] could not refresh the new gun's inventory data: " .. tostring(afterErr))
-    end
-    if not okLook then
-      warn("[SkinChangerPlus] could not note the original look: " .. tostring(lookErr))
     end
 
     -- 1.7.7 BUILT-IN SIGHTS: the new gun's Scope slot gets the game's hidden sight part its look needs, or loses one it
@@ -1785,6 +1782,11 @@ return function(utils, weaponData, logger)
       return { ok = false, message = "The new scope did not appear in the inventory; the original was put back." }
     end
 
+    if opts.migrationStage and not statsSnapshot then
+      remove_item(ctx, newScopeID)
+      put_the_old_one_back()
+      return { ok = false, message = "Could not read the legacy scope tier." }
+    end
     if statsSnapshot then
       local newScopeData = ctx.ts:GetItemData(ctx.player, newScopeID)
       if not newScopeData then
@@ -1825,14 +1827,32 @@ return function(utils, weaponData, logger)
       slotLabel = scope.slotLabel,
     }
 
+    if opts.migrationStage then
+      local ok, saved = pcall(opts.migrationStage, newScopeID)
+      if not ok or not saved then
+        pcall(opts.migrationCancel, newScopeID)
+        remove_item(ctx, newScopeID)
+        put_the_old_one_back()
+        return { ok = false, message = "Could not store legacy scope finish." }
+      end
+    end
     if not try_install_part(ctx, weapon.itemID, newPart) then
+      if opts.migrationCancel then pcall(opts.migrationCancel, newScopeID) end
       remove_item(ctx, newScopeID)
       put_the_old_one_back()
       return { ok = false, message = "Could not fit the new scope; the original was put back." }
     end
 
     -- Only now is the old scope safe to destroy: the gun is already wearing its replacement.
-    remove_item(ctx, scope.itemID)
+    local removed = remove_item(ctx, scope.itemID)
+    if opts.migrationStage and (not removed or ctx.ts:HasItem(ctx.player, scope.itemID)) then
+      if detach_part(ctx, weapon.itemID, newPart) then
+        pcall(opts.migrationCancel, newScopeID)
+        remove_item(ctx, newScopeID)
+        put_the_old_one_back()
+      end
+      return { ok = false, message = "Could not remove legacy scope; migration incomplete." }
+    end
 
     -- 1.7.8-cwc-test1 PUBLIC SIGNAL: the part in this slot is a new item now (same gun).
     if SwapEngine.signal then

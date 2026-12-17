@@ -93,6 +93,18 @@ public class SCPUninstallService extends ScriptableService {
   // The one way in for the picker button and the Mod Settings switch. Called from inside a button press, so it only
   // notes the request; the CET tick opens the popup (TickPending). controller = the menu that asked (null: the Mod
   // Settings screen if open, else the HUD line).
+  // Auto-detection only calls this with a loaded inventory/Mod Settings menu.
+  public func AskLegacyMigration() -> Bool {
+    let where = this.Where();
+    if !SCPUninstallService.InGame() || !SCPBridgeStateService.CetRunning()
+      || !IsDefined(where) || this.IsBusy() || this.m_pendingAsk
+      || IsDefined(this.m_askToken) || IsDefined(this.m_resultToken) || IsDefined(this.m_workToken) {
+      return false;
+    };
+    this.Ask(where);
+    return true;
+  }
+
   public func Ask(controller: wref<worlduiIGameController>) -> Void {
     if IsDefined(controller) {
       this.m_controller = controller;
@@ -160,7 +172,7 @@ public class SCPUninstallService extends ScriptableService {
         return;
       }
       if work {
-        this.m_workToken = GenericMessageNotification.Show(where, SCPLocalization.Text("popup.uninstall_title"), text,
+        this.m_workToken = GenericMessageNotification.Show(where, "Legacy item migration", text,
           GenericMessageNotificationType.OK);
         this.Log(IsDefined(this.m_workToken) ? "Working popup open requested on " + NameToString(where.GetClassName())
           : "Working popup: the game gave no token");
@@ -178,7 +190,7 @@ public class SCPUninstallService extends ScriptableService {
       if this.IsBusy() {
         text = SCPLocalization.Text("popup.uninstall_busy");
       } else {
-        text = SCPLocalization.Text("popup.uninstall_ask");
+        text = "Legacy skin-changed items were detected, or migration was requested. Convert them to vanilla inventory records and keep supported skins as runtime preferences? Extra-slot mods go to your backpack. Legacy bonus stats may be lost. Only the reachable stash is included. Back up your save before confirming. Cancel to leave items unchanged.";
         stage = 1;
       }
     }
@@ -186,13 +198,13 @@ public class SCPUninstallService extends ScriptableService {
     if !IsDefined(where) {
       // no menu to show a popup on (the inventory / Mod Settings was closed meanwhile): say it on the HUD instead
       this.Log("no menu open to show the popup on - HUD line instead");
-      this.Hud(stage == 1 ? SCPLocalization.Text("popup.uninstall_use_picker") : text);
+      this.Hud(stage == 1 ? "Open the inventory or Mod Settings to confirm legacy migration." : text);
       return;
     }
     this.m_askStage = stage;
     this.m_askShownAt = now;
     this.m_askChecked = false;
-    this.m_askToken = GenericMessageNotification.Show(where, SCPLocalization.Text("popup.uninstall_title"), text,
+    this.m_askToken = GenericMessageNotification.Show(where, "Legacy item migration", text,
       stage == 1 ? GenericMessageNotificationType.ConfirmCancel : GenericMessageNotificationType.OK);
     if IsDefined(this.m_askToken) {
       this.m_askToken.RegisterListener(this, n"OnAskClosed");
@@ -200,7 +212,7 @@ public class SCPUninstallService extends ScriptableService {
         + NameToString(where.GetClassName()) + ")");
     } else {
       this.Log("the popup could not be opened - HUD line instead");
-      this.Hud(stage == 1 ? SCPLocalization.Text("popup.uninstall_use_picker") : text);
+      this.Hud(stage == 1 ? "Open the inventory or Mod Settings to confirm legacy migration." : text);
     }
   }
 
@@ -210,7 +222,7 @@ public class SCPUninstallService extends ScriptableService {
     this.m_resultShownAt = now;
     this.m_resultSeen = false;
     this.m_resultTries += 1;
-    this.m_resultToken = GenericMessageNotification.Show(where, SCPLocalization.Text("popup.uninstall_title"), text,
+    this.m_resultToken = GenericMessageNotification.Show(where, "Legacy item migration", text,
       GenericMessageNotificationType.OK);
     if IsDefined(this.m_resultToken) {
       this.m_resultToken.RegisterListener(this, n"OnResultClosed");
@@ -343,11 +355,10 @@ public class SCPUninstallService extends ScriptableService {
     if !SCPUninstallService.InGame() {
       return SCPLocalization.Text("popup.uninstall_nogame");
     }
-    if !this.Request() {
-      return SCPLocalization.Text("popup.uninstall_busy");
-    }
-    this.LogFresh("started from the CET console");
-    return "Prepare to uninstall started. The result shows on screen and in r6/storages/shared/SkinChangerPlus.uninstall.txt";
+    if this.AskLegacyMigration() {
+      return "Legacy migration confirmation requested.";
+    };
+    return "Open the inventory or Mod Settings to confirm legacy migration.";
   }
 
   // From the Confirm popup / the console. Lua picks it up on its next poll (uninstall.lua, every 0.25 s).
@@ -403,28 +414,16 @@ public class SCPUninstallService extends ScriptableService {
   public func Finish(guns: Int32, scopes: Int32, mods: Int32, failed: Int32, stashState: Int32, leftOver: Int32) -> Void {
     let text: String;
     this.m_running = false;
-    if guns == 0 && scopes == 0 && mods == 0 && failed == 0 {
-      text = SCPLocalization.Text("popup.uninstall_nothing");
-    } else {
-      text = SCPLocalization.Text1("popup.uninstall_done", "n", IntToString(guns));
-      if scopes > 0 {
-        text += "\n" + SCPLocalization.Text1("popup.uninstall_scopes", "n", IntToString(scopes));
-      }
-      if mods > 0 {
-        text += "\n" + SCPLocalization.Text1("popup.uninstall_mods", "n", IntToString(mods));
-      }
-      if failed > 0 {
-        text += "\n\n" + SCPLocalization.Text1("popup.uninstall_failed", "n", IntToString(failed));
-      }
-    }
+    text = "Legacy migration: " + IntToString(guns) + " weapon(s), " + IntToString(scopes)
+      + " scope(s), " + IntToString(mods) + " mod(s) returned to backpack.";
+    if failed > 0 { text += "\nFailed operations: " + IntToString(failed); };
     if leftOver > 0 {
-      text += "\n\n" + SCPLocalization.Text1("popup.uninstall_left", "n", IntToString(leftOver));
+      text += "\nLegacy items remaining: " + IntToString(leftOver) + ". Retry after checking the migration log.";
     } else {
-      text += "\n\n" + SCPLocalization.Text("popup.uninstall_check_ok");
-    }
-    if stashState == 0 {
-      text += "\n\n" + SCPLocalization.Text("popup.uninstall_no_stash");
-    }
+      if leftOver < 0 { text += "\nVerification scan failed. Migration not marked complete."; }
+      else { text += "\nChecked inventory contains no remaining legacy items."; };
+    };
+    if stashState == 0 { text += "\nStash not checked; open inventory near your stash to migrate it later."; };
     this.Log("done: " + IntToString(guns) + " weapon(s), " + IntToString(scopes) + " scope(s), " + IntToString(mods)
       + " mod(s), " + IntToString(failed) + " failed; still on this mod's records afterwards: " + IntToString(leftOver)
       + "; stash " + (stashState == 1 ? "checked" : "NOT checked"));
@@ -466,6 +465,17 @@ public class SCPUninstallService extends ScriptableService {
     }
     if IsDefined(this.m_controller) && SCPUninstallService.StillShown(this.m_controller) {
       return this.m_controller;
+    }
+    for layer in GameInstance.GetInkSystem().GetLayers() {
+      for c in layer.GetGameControllers() {
+        if IsDefined(c) && (Equals(c.GetClassName(), n"gameuiInventoryGameController")
+          || Equals(c.GetClassName(), n"InventoryMenuGameController")
+          || Equals(c.GetClassName(), n"BackpackMainGameController")
+          || Equals(c.GetClassName(), n"inventoryMenuGameController")
+          || Equals(c.GetClassName(), n"backpackMainGameController")) {
+          return c as worlduiIGameController;
+        };
+      }
     }
     return null;
   }
@@ -545,10 +555,10 @@ public class SCPUninstallService extends ScriptableService {
 // does not require ArchiveXL (which is what translates other mods' Mod Settings labels). The popups are translated.
 public class SCPUninstallSettings extends ScriptableSystem {
   @runtimeProperty("ModSettings.mod", "Weapon and Scope Skin Changer Plus")
-  @runtimeProperty("ModSettings.category", "Before you uninstall")
+  @runtimeProperty("ModSettings.category", "Legacy migration")
   @runtimeProperty("ModSettings.category.order", "1")
-  @runtimeProperty("ModSettings.displayName", "Prepare to uninstall")
-  @runtimeProperty("ModSettings.description", "Turn on, then press APPLY at the bottom of the screen (in a loaded game) and confirm. The skin picker has the same button: PREPARE TO UNINSTALL. Every re-skinned weapon and scope becomes the game's own version again, so nothing disappears when you remove this mod. Weapons keep their stats and mods; the Krausser bonus is removed; mods in added mod slots go to your backpack. Your stash is included when you are next to it. The switch turns itself off again.")
+  @runtimeProperty("ModSettings.displayName", "Migrate legacy items")
+  @runtimeProperty("ModSettings.description", "Turn on, press APPLY, then confirm. Migrates old custom item records to vanilla items and supported runtime skins. Extra-slot mods return to backpack; legacy bonus stats may be lost. Back up your save first. The reachable stash is included.")
   public let scpPrepareUninstall: Bool = false;
 
   private let m_busy: Bool;     // re-entry guard (inside the Apply callback / resetting the switch)

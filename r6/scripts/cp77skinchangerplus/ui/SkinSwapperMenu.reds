@@ -1711,13 +1711,13 @@ class SCPInventoryPopup extends InMenuPopup {
     let button: ref<SimpleButton> = SimpleButton.Create();
     this.m_uninstallButton = button;
     button.SetName(n"SCPUninstallButton");
-    button.SetText(SCPLocalization.Text("button.prepare_uninstall"));
+    button.SetText("MIGRATE LEGACY ITEMS");
     button.SetWidth(300.0);
     button.GetRootWidget().SetSize(Vector2(300.0, 56.0));
     button.GetRootWidget().SetAnchor(inkEAnchor.CenterLeft);
     button.GetRootWidget().SetAnchorPoint(Vector2(0.0, 0.5));
     button.GetRootWidget().SetMargin(inkMargin(24.0, 0.0, 0.0, 0.0));
-    this.SetButtonFontSize(button, SCPLocalization.FitSize("button.prepare_uninstall", 22));
+    this.SetButtonFontSize(button, 20);
     button.RegisterToCallback(n"OnBtnClick", this, n"OnUninstallClick");
     button.Reparent(footerPanel, this.GetGameController());
     this.TrackHover(button);
@@ -1740,7 +1740,7 @@ class SCPInventoryPopup extends InMenuPopup {
     if !IsDefined(service) {
       return;
     }
-    this.CloseBy("PREPARE TO UNINSTALL");
+    this.CloseBy("MIGRATE LEGACY ITEMS");
     service.Ask(controller);      // Confirm/Cancel on the inventory menu (or a message saying why it cannot run)
   }
 

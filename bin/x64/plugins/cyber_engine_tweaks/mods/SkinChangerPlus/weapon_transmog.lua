@@ -41,7 +41,7 @@ local function catalogue_contains(baseId, target)
 end
 
 return function(utils, weaponData, resolver, logger)
-  local Runtime = {}
+  local Runtime = { sessionEpoch = 0 }
   local elapsed = 0
   local cache, cacheCount, sequence = {}, 0, 0
   local reported = {}
@@ -306,6 +306,7 @@ return function(utils, weaponData, resolver, logger)
     elapsed = 0
     local system = state()
     if system and system.ClaimRuntimeSession and system:ClaimRuntimeSession() then
+      Runtime.sessionEpoch = Runtime.sessionEpoch + 1
       cache, cacheCount, sequence, reported, variantKeys, variantLabels = {}, 0, 0, {}, {}, {}
       if resolver.reset_session then resolver.reset_session() end
       if Runtime.geometry and Runtime.geometry.reset_session then Runtime.geometry.reset_session() end
@@ -366,6 +367,49 @@ return function(utils, weaponData, resolver, logger)
     if variant_parts(name) then variantLabels[key] = name end
     resolver.bind_id(key, raw)
     return key
+  end
+
+  -- Only used by the confirmed old-save migration. Never invokes the resolver.
+  function Runtime.planLegacy(id, old, original, fallback)
+    local system = state()
+    if not system then return nil, "weapon preference storage unavailable" end
+    local prefix, rest, look = old:match("^Items%.(SCP%u?%d*)_(Preset_[%w_]+)__([%w_]+)$")
+    if not prefix then return nil, "unsupported legacy weapon record" end
+    local target = Runtime.current(id)
+    if target == "" then
+      if look ~= "original" then
+        local iconic = prefix == "SCPI" or prefix:match("^SCPJ%d*$")
+        target = "Items." .. (iconic and "SCPI_" or "SCP_") .. rest .. "__" .. look
+      end
+    end
+    local _, tag = variant_parts(target)
+    if target ~= "" and (not tag or not TweakDB:GetRecord(target)) then
+      return nil, "legacy look has no supported runtime variant"
+    end
+    for _, base in ipairs({original or "", fallback or ""}) do
+      if base:match("^Items%.Preset_") and TweakDB:GetRecord(base)
+        and (target == "" and base == fallback or target ~= "" and catalogue_contains(base, target)) then
+        return { original = base, variant = target, look = tag }
+      end
+    end
+    return nil, "no compatible vanilla original for the legacy look"
+  end
+
+  function Runtime.stageLegacy(id, plan)
+    local system = state()
+    if not system or utils.base_id_from_item_id(id) ~= plan.original then return false end
+    if plan.variant == "" then return true end
+    return system:Remember(id, CName.new(plan.look), TweakDBID.new(plan.variant))
+  end
+
+  function Runtime.legacyDone(stash)
+    local system = state()
+    return system and system:LegacyMigrationDone(stash) == true
+  end
+
+  function Runtime.markLegacyDone(stash)
+    local system = state()
+    if system then system:MarkLegacyMigrationDone(stash) end
   end
 
   function Runtime.select(weapon, target)

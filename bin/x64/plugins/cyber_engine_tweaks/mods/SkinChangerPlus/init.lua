@@ -337,7 +337,7 @@ mod.scope_transmog_clear = function()
   if not weapon then return false end
   return scopeTransmog.forget(weapon:GetItemID())
 end
-local uninstall = dofile("uninstall.lua")(utils, weaponData, swapEngine, inventoryUI, logging)   -- 1.7.5 PREPARE TO UNINSTALL
+local uninstall = dofile("uninstall.lua")(utils, weaponData, swapEngine, inventoryUI, logging, weaponTransmog, scopeTransmog) -- legacy migration only
 local slotLists = dofile("slot_lists.lua")
 slotLists.logger = logging
 local slotListsDone = false
@@ -662,7 +662,8 @@ end
 
 -- 1.7.9-test12 PREPARE TO UNINSTALL from the CET console (no Mod Settings needed; typing it is the confirmation):
 --   GetMod("SkinChangerPlus").prepare_uninstall()
-mod.prepare_uninstall = function() uninstall.from_console() end
+mod.migrate_legacy = function() uninstall.from_console() end
+mod.prepare_uninstall = mod.migrate_legacy -- compatibility alias, now requests migration confirmation
 
 return mod
 

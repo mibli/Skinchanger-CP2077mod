@@ -327,3 +327,24 @@ cold.decals.deferPreview=function()return false end
 cold.tick(.25)
 assert(previewBody.meshAppearance.value=="pimp1")
 print("Holstered preview copy identity, ambiguous rejection and deferred material change passed")
+
+-- Old record conversion carries the exact selected finish onto the new ID.
+local old = "Items.SCP_Preset_Nue_Pimp__pimp1"
+local bonus = "Items.SCPB2_Preset_Nue_Pimp__pimp1"
+local fallback = "Items.Preset_Nue_Pimp"
+local plan = assert(runtime.planLegacy("legacy", old, default, fallback))
+assert(plan.original == default and plan.variant == gold and plan.look == "pimp1")
+assert(runtime.stageLegacy("replacement", plan))
+assert(memory.replacement.variant == gold)
+runtime.forget("replacement")
+assert(not memory.replacement)
+assert(runtime.planLegacy("legacy", bonus, default, fallback).variant == gold)
+assert(not runtime.planLegacy("legacy", "Items.SCP_Preset_Nue_Default__missing", default, fallback))
+assert(not runtime.planLegacy("legacy", old, grad, grad))
+state:Remember("legacy", CName.new("neon2"), TweakDBID.new(neon))
+assert(runtime.planLegacy("legacy", old, default, fallback).variant == neon)
+state:Forget("legacy")
+local original = assert(runtime.planLegacy("legacy", "Items.SCPB_Preset_Nue_Default__original", default, default))
+assert(original.variant == "" and runtime.stageLegacy("replacement", original))
+assert(not memory.replacement)
+print("Legacy migration maps original, bonus and runtime-preferred finishes; unsupported records fail closed")

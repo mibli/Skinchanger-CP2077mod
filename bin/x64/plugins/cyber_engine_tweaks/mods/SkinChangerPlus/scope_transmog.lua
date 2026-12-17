@@ -175,6 +175,29 @@ return function(utils, weaponData, swapEngine, logger)
     if not ok then report_error(err) end
   end
 
+  function Runtime.planLegacy(id, old, target)
+    local system = state()
+    if not system then return nil, "scope preference storage unavailable" end
+    local variant = system:LookName(id) ~= "" and system:VariantName(id) or old
+    local model, tag = parse_variant(variant)
+    if not model or model ~= scope_model(target) or not TweakDB:GetRecord(variant)
+      or not TweakDB:GetRecord(target) or (is_custom(tag) and not has_pack()) then
+      return nil, "unsupported legacy scope finish"
+    end
+    return { original = target, variant = variant, look = tag }
+  end
+
+  function Runtime.stageLegacy(id, plan)
+    local system = state()
+    return system and utils.base_id_from_item_id(id) == plan.original
+      and system:Remember(id, CName.new(plan.look), TweakDBID.new(plan.variant))
+  end
+
+  function Runtime.forgetItem(id)
+    local system = state()
+    if system then system:Forget(id) end
+  end
+
   function Runtime.select(weapon, target, label)
     local model, tag = parse_variant(target)
     if not model then

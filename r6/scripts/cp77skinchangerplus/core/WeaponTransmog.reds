@@ -47,6 +47,9 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   private persistent let m_weapons: array<ItemID>;
   private persistent let m_looks: array<CName>;
   private persistent let m_variants: array<TweakDBID>;
+  private persistent let m_legacyBackpackMigrated: Bool;
+  private persistent let m_legacyStashMigrated: Bool;
+
   // Explicit one-item persistence experiment; never populated by normal play.
   private persistent let m_dexProbeStored: Bool;
   private persistent let m_dexProbeItem: ItemID;
@@ -64,6 +67,15 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   private let m_restoreAttach: ref<CallbackSystemHandler>;
   private let m_restored: Bool;
   private let m_luaSessionClaimed: Bool;
+
+  public func LegacyMigrationDone(stash: Bool) -> Bool {
+    return stash ? this.m_legacyStashMigrated : this.m_legacyBackpackMigrated;
+  }
+
+  public func MarkLegacyMigrationDone(stash: Bool) -> Void {
+    if stash { this.m_legacyStashMigrated = true; }
+    else { this.m_legacyBackpackMigrated = true; };
+  }
 
   // Non-persistent handshake: Lua can survive a quickload, this system cannot.
   public func ClaimRuntimeSession() -> Bool {
