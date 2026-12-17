@@ -152,7 +152,7 @@ mod.weapon_decal_dump = function(mode, needle, verbose)
           local ok, value = pcall(fn)
           return ok and tostring(value) or "unavailable"
         end
-        local summary = "Decal " .. tostring(label) .. " | appearancePath.hash=" .. read(function() return c.appearancePath.hash end) ..
+        local summary = "Decal " .. tostring(label) .. " | appearancePath.hash=" .. read(function() return ResRef.GetHash(c.appearancePath) end) ..
           " | appearanceName=" .. read(function() return c.appearanceName end) ..
           " | mesh.hash=" .. read(function() return c.mesh.hash end) ..
           " | meshAppearance=" .. read(function() return c.meshAppearance end) ..
