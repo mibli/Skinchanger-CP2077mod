@@ -321,10 +321,12 @@ local finishes = dofile("finish_api.lua")(reader, weaponData, weaponTransmog, sc
   GetVariants=function(id) return SSInventoryVariants.GetVariants(id) end,
   GetIconicVariants=function(id) return SSInventoryVariants.GetIconicVariants(id) end,
   GetScopeVariants=function(id) return SSInventoryVariants.GetScopeVariants(id) end,
+  ScopeCandidates=function(id) return SSInventoryVariants.ScopeCandidates(id) end,
 })
 mod.weapon_looks = finishes.weapon_looks
 mod.weapon_skin = finishes.weapon_skin
 mod.scope_looks = finishes.scope_looks
+mod.scope_diagnostics = finishes.scope_diagnostics
 mod.scope_skin = finishes.scope_skin
 
 local function guarded(label, fn, ...)

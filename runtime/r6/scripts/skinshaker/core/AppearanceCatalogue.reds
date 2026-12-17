@@ -155,13 +155,56 @@ public abstract class SSInventoryVariants {
     return result;
   }
 
+  // Scope appearances are a fixed, small catalogue. Resolve the physical
+  // model, not the exact loot record, so e.g. sniper_01_Legendary and other
+  // vanilla suffixed variants don't end up with an empty list.
+  public static func ScopeCandidates(base: String) -> array<String> {
+    let result: array<String>;
+    let models: array<String> = [
+      "long_01", "long_02", "long_03", "long_04", "long_05", "long_06",
+      "short_01", "short_02", "short_03", "short_04", "short_05", "short_06", "short_07",
+      "sniper_01", "sniper_02", "sniper_03"
+    ];
+    let prefix: String;
+    let tags: array<String>;
+    let tier5: Bool;
+    if !StrBeginsWith(base, "Items.w_att_scope_") { return result; };
+    for model in models {
+      prefix = "Items.w_att_scope_" + model;
+      if Equals(base, prefix) || StrBeginsWith(base, prefix + "_") {
+        // The lowercase _legendary records are the six real stronger models.
+        // Uppercase _Legendary is a vanilla loot/quality variant, not that record.
+        tier5 = Equals(base, prefix + "_legendary") && (
+          Equals(model, "long_04") || Equals(model, "long_05") ||
+          Equals(model, "short_06") || Equals(model, "short_07") ||
+          Equals(model, "sniper_01") || Equals(model, "sniper_03")
+        );
+        prefix = "Items.SCP_w_att_scope_" + model + (tier5 ? "_legendary" : "") + "__";
+        tags = ["default", "military1", "military2", "neon1", "neon2", "pimp1", "pimp2"];
+        if Equals(model, "short_06") {
+          tags = ["default", "neon1", "neon2", "neon3"];
+        } else {
+          if Equals(model, "short_03") { ArrayPush(tags, "frank"); };
+          if Equals(model, "sniper_01") {
+            ArrayPush(tags, "breakthrough");
+            ArrayPush(tags, "buck");
+            ArrayPush(tags, "panam");
+            ArrayPush(tags, "reed");
+          };
+        };
+        for tag in tags {
+          ArrayPush(result, prefix + tag);
+        };
+        return result;
+      };
+    };
+    return result;
+  }
+
   public static func GetScopeVariants(base: String) -> array<ref<SSVariantOption>> {
     let result: array<ref<SSVariantOption>>;
-    let variant: String;
-    if !StrBeginsWith(base, "Items.w_att_scope_") { return result; };
-    for v in SSRecordNames.ShippedLooks() {
-      variant = NameToString(v);
-      if Equals(SSRecordNames.Parent(variant), base) && IsDefined(TweakDBInterface.GetRecord(TDBID.Create(variant))) {
+    for variant in SSInventoryVariants.ScopeCandidates(base) {
+      if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(variant))) {
         ArrayPush(result, SSVariantOption.Create(variant, SSInventoryVariants.Tag(variant)));
       };
     };

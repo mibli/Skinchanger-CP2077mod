@@ -9,7 +9,8 @@ local weapon={select=function(e,target)assert(e==original);applied.weapon=target
 local scope={select=function(e,target)assert(e==original);applied.scope=target;return {ok=true}end}
 local catalogue={GetVariants=function(base)assert(base==original.baseId);return {{id="gun-look",label="Gold"}}end,
   GetIconicVariants=function()error("Unexpected iconic lookup")end,
-  GetScopeVariants=function(base)assert(base==fitted.baseId);return {{id="scope-look",label="Neon"}}end}
+  GetScopeVariants=function(base)assert(base==fitted.baseId);return {{id="scope-look",label="Neon"}}end,
+  ScopeCandidates=function(base)assert(base==fitted.baseId);return {"scope-look","missing-look"}end}
 Game={GetPlayer=function()return "player"end,GetTransactionSystem=function()return {GetItemData=function(_,p,id)assert(id==original.itemID);return "weapondata"end}end}
 local api=dofile(path.."finish_api.lua")(reader,parts,weapon,scope,catalogue)
 assert(api.weapon_looks(0):find("gun-look",1,true))
@@ -20,4 +21,12 @@ assert(api.weapon_skin(0,"gun-look").ok and applied.weapon=="gun-look")
 assert(api.scope_skin(0,"scope-look").ok and applied.scope=="scope-look")
 assert(api.weapon_skin(0,"original").ok and applied.weapon=="original")
 assert(api.scope_skin(0,"original").ok and applied.scope=="original")
-print("Standalone API resolves exact slot identities; invalid slots fail closed")
+TweakDB={GetRecord=function(_,id)if id=="scope-look" then return {} end end}
+local diagnostic=api.scope_diagnostics(0)
+assert(diagnostic:find(fitted.baseId,1,true))
+assert(diagnostic:find("Candidates: 2 | Available: 1",1,true))
+assert(diagnostic:find("scope-look | present",1,true))
+assert(diagnostic:find("missing-look | missing",1,true))
+catalogue.GetScopeVariants=function()return {}end
+assert(api.scope_looks(0):find("No available cosmetic records",1,true))
+print("Standalone API resolves exact slot identities; empty scope catalogue is diagnosed")

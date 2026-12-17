@@ -26,14 +26,35 @@ return function(reader, parts, weapon, scope, catalogue)
     if not entry then return {ok=false,message=err} end
     return weapon.select(entry,target)
   end
-  function api.scope_looks(slot)
+  local function fitted_scope(slot)
     local entry,err=slot_entry(slot)
-    if not entry then return err end
+    if not entry then return nil,err end
     local player=Game.GetPlayer()
     local data=Game.GetTransactionSystem():GetItemData(player,entry.itemID)
     local fitted=reader.find_scope_part(parts.inspect_weapon_parts(data))
-    if not fitted then return "No supported fitted scope." end
-    return formatted(catalogue.GetScopeVariants(fitted.baseId))
+    if not fitted then return nil,"No supported fitted scope." end
+    return fitted
+  end
+  function api.scope_looks(slot)
+    local fitted,err=fitted_scope(slot)
+    if not fitted then return err end
+    local variants=catalogue.GetScopeVariants(fitted.baseId)
+    if not variants or #variants==0 then
+      return "original | Original appearance\nNo available cosmetic records for "..tostring(fitted.baseId)..". Run scope_diagnostics("..tostring(slot)..")."
+    end
+    return formatted(variants)
+  end
+  function api.scope_diagnostics(slot)
+    local fitted,err=fitted_scope(slot)
+    if not fitted then return err end
+    local candidates=catalogue.ScopeCandidates(fitted.baseId) or {}
+    local options=catalogue.GetScopeVariants(fitted.baseId) or {}
+    local lines={"Fitted scope: "..tostring(fitted.baseId), "Candidates: "..#candidates.." | Available: "..#options}
+    for _,id in ipairs(candidates) do
+      local ok,r=pcall(function() return TweakDB:GetRecord(id) end)
+      lines[#lines+1]=id.." | "..(ok and r and "present" or "missing")
+    end
+    return table.concat(lines,"\n")
   end
   function api.scope_skin(slot,target)
     local entry,err=slot_entry(slot)
