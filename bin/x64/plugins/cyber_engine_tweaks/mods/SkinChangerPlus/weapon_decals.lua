@@ -232,6 +232,7 @@ function Decals.new(resolver,runtime,utils,geometry)
       for _, field in ipairs({"componentName","meshHash","meshLook","componentHash","appearanceHash","appearanceName","chunkMask","skinBind","parentBind"}) do
         copy[field] = r[field]
       end
+      copy.alwaysVisible = r.alwaysVisible == true
       copy.marker = CName.new(marker)
       copy.nameBytes = byte_array(e.name)
       additions[#additions+1] = copy

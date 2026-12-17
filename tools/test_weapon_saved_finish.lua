@@ -37,7 +37,7 @@ print("Cold save map, byte identifiers, exact uint64 and session reset passed")
 local function e(n,h)return {name=n,hash=h,hashKey=h:gsub("ULL$",""),look=look} end
 local source={[marker]=e(marker,"2ULL")}
 local target={[marker]=e(marker,"2ULL"),[extra]=e(extra,high)}
-local recipe={componentName=extra,meshHash=high,meshLook=look,componentHash="2218418478635888644ULL",appearanceHash="9110952330735885843ULL",appearanceName="dex",chunkMask="18446744073709551615ULL",skinBind="Barrel",parentBind="Barrel"}
+local recipe={componentName=extra,meshHash=high,meshLook=look,componentHash="2218418478635888644ULL",appearanceHash="9110952330735885843ULL",appearanceName="dex",chunkMask="18446744073709551615ULL",skinBind="Barrel",parentBind="Barrel",alwaysVisible=true}
 -- Force fallback marker selection: an unchanged marker isn't a paired swap,
 -- and the generic source candidate is not present under its original name.
 target[marker]=nil
@@ -62,7 +62,7 @@ assert(written.item=="gun" and written.variant=="finish" and written.version==1)
 assert(unbytes(written.mapBytes)==blob and #written.geometry==2 and #written.decals==1)
 local saved=written.decals[1]
 assert(saved.marker==marker and saved.componentHash==recipe.componentHash and saved.chunkMask==recipe.chunkMask and saved.meshHash==high)
-assert(unbytes(saved.nameBytes)==extra and saved~=recipe)
+assert(unbytes(saved.nameBytes)==extra and saved~=recipe and saved.alwaysVisible==true)
 d.clear();written=nil;id="not_equipped"
 assert(d.test(true)==1 and written==nil)
 print("Equipped snapshot, original identity, lossless recipe and unequipped exclusion passed")

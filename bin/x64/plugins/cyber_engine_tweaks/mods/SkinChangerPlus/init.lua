@@ -250,6 +250,44 @@ mod.weapon_decal_dump = function(mode, needle, verbose)
   local p = Game.GetPlayer()
   return inspect(p and p:GetWeaponRight(), "held")
 end
+-- One-shot target probe: include disabled/non-skinned meshes too, since the
+-- geometry planner intentionally omits certain component classes.
+mod.weapon_assembly_probe = function(mode, needle)
+  needle = needle or "umbra"
+  local function inspect(entity, label)
+    if not entity or not entity:IsAttached() then return false end
+    local function read(fn)
+      local ok,value=pcall(fn)
+      if not ok or value==nil then return "?" end
+      local str=tostring(value)
+      return str:match("%[%[%s*(.-)%s*%-%-%]%]") or str
+    end
+    local rows={}
+    for _,c in ipairs(entity:GetComponents()) do
+      local name=read(function()return c:GetName()end)
+      if name:lower():find(needle:lower(),1,true) then
+        local row=name.." | "..read(function()return c:GetClassName()end)..
+          " | mesh="..read(function()return c.mesh.hash end)..
+          " | look="..read(function()return c.meshAppearance end)..
+          " | enabled="..read(function()return c:IsEnabled()end)..
+          " | LOD="..read(function()return c.LODMode end)..
+          " | skin="..read(function()return c.skinning.bindName end)..
+          " | parent="..read(function()return c.parentTransform.bindName end)..
+          " | app="..read(function()return ResRef.GetHash(c.appearancePath)end)
+        rows[#rows+1]=row
+      end
+    end
+    if #rows==0 then return false end
+    table.sort(rows)
+    print("[SkinChangerPlus] Assembly probe: "..tostring(label).." | "..#rows.." matching components")
+    for i=1,math.min(#rows,40) do print(rows[i]) end
+    return true
+  end
+  if mode=="target" then weaponResolver.inspectNext=inspect;return true end
+  if mode=="cancel" then weaponResolver.inspectNext=nil;return true end
+  local p=Game.GetPlayer()
+  return inspect(p and p:GetWeaponRight(),"held")
+end
 mod.weapon_load_diagnostics = function()
   local function check(label, fn)
     local ok, value = pcall(fn)

@@ -18,6 +18,8 @@ public class SCPStoredWeaponDecal extends IScriptable {
   public persistent let chunkMask: Uint64;
   public persistent let skinBind: CName;
   public persistent let parentBind: CName;
+  // Default false preserves the original Appearance-mode recipes in existing saves.
+  public persistent let alwaysVisible: Bool;
   public persistent let marker: CName;
   public persistent let nameBytes: array<Uint8>;
 }
@@ -143,7 +145,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     if appHash == Cast<Uint64>(0u) { return "appearance resource hash zero"; };
     if CRUIDToHash(mesh.id) == Cast<Uint64>(0u) { return "component CRUID zero"; };
     if !mesh.isEnabled { return "component disabled"; };
-    if !Equals(mesh.LODMode, entMeshComponentLODMode.Appearance) { return "LODMode not Appearance"; };
+    if !Equals(mesh.LODMode, entMeshComponentLODMode.Appearance) && !Equals(mesh.LODMode, entMeshComponentLODMode.AlwaysVisible) { return "unsupported LODMode (not Appearance or AlwaysVisible)"; };
     let skin = mesh.skinning as entSkinningBinding;
     let parent = mesh.parentTransform as entHardTransformBinding;
     if !IsDefined(skin) { return "skinning binding missing or wrong type"; };
@@ -170,6 +172,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     recipe.chunkMask = mesh.chunkMask;
     recipe.skinBind = skin.bindName;
     recipe.parentBind = parent.bindName;
+    recipe.alwaysVisible = Equals(mesh.LODMode, entMeshComponentLODMode.AlwaysVisible);
     return recipe;
   }
 
@@ -301,7 +304,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     let resource: ref<SCPStoredWeaponResources>;
     for resource in this.m_restoreResources {
       let other = resource.recipe;
-      if IsDefined(other) && this.SavedRecipeActive(other) && Equals(other.marker, recipe.marker) && Equals(other.componentName, recipe.componentName) && (other.componentHash != recipe.componentHash || other.meshHash != recipe.meshHash || other.appearanceHash != recipe.appearanceHash || other.chunkMask != recipe.chunkMask || !Equals(other.meshLook, recipe.meshLook) || !Equals(other.appearanceName, recipe.appearanceName) || !Equals(other.skinBind, recipe.skinBind) || !Equals(other.parentBind, recipe.parentBind)) {
+      if IsDefined(other) && this.SavedRecipeActive(other) && Equals(other.marker, recipe.marker) && Equals(other.componentName, recipe.componentName) && (other.componentHash != recipe.componentHash || other.meshHash != recipe.meshHash || other.appearanceHash != recipe.appearanceHash || other.chunkMask != recipe.chunkMask || other.alwaysVisible != recipe.alwaysVisible || !Equals(other.meshLook, recipe.meshLook) || !Equals(other.appearanceName, recipe.appearanceName) || !Equals(other.skinBind, recipe.skinBind) || !Equals(other.parentBind, recipe.parentBind)) {
         return true;
       };
     };
@@ -340,7 +343,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
           mesh.appearanceName = recipe.appearanceName;
           mesh.meshAppearance = recipe.meshLook;
           mesh.chunkMask = recipe.chunkMask;
-          mesh.LODMode = entMeshComponentLODMode.Appearance;
+          mesh.LODMode = recipe.alwaysVisible ? entMeshComponentLODMode.AlwaysVisible : entMeshComponentLODMode.Appearance;
           mesh.isEnabled = false;
           skin = new entSkinningBinding();
           skin.bindName = recipe.skinBind;
