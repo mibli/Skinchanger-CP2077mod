@@ -24,24 +24,39 @@ public abstract class SSInventoryIcons {
     };
     return "";
   }
+
+  // Copy the display struct only. The original gameItemData and item record
+  // are never changed, so the normal UI construction path owns the icon.
+  public static func Apply(data: InventoryItemData) -> InventoryItemData {
+    let result = data;
+    let icon = SSInventoryIcons.ForItem(result.ID);
+    if StrLen(icon) > 0 {
+      result.IconPath = icon;
+    };
+    return result;
+  }
 }
 
-// Let the game's existing icon loader handle the asset. Only substitute the
-// display path for this call; never leave the cosmetic path in recycled tile
-// data, so clearing a preference naturally returns to the original icon.
-@wrapMethod(InventoryItemDisplayController)
-private final func UpdateIcon() -> Void {
-  let icon = SSInventoryIcons.ForItem(this.itemData.ID);
-  if StrLen(icon) == 0 {
-    wrappedMethod();
-    return;
-  };
-  let data = this.itemData;
-  let original = data.IconPath;
-  data.IconPath = icon;
-  this.itemData = data;
-  wrappedMethod();
-  data = this.itemData;
-  data.IconPath = original;
-  this.itemData = data;
+// Supply the selected icon when the legacy inventory display data is built,
+// rather than temporarily replacing a field during asynchronous icon loading.
+@wrapMethod(InventoryDataManagerV2)
+private final func GetInventoryItemDataInternal(owner: wref<GameObject>, itemData: wref<gameItemData>, opt itemRecord: wref<Item_Record>) -> InventoryItemData {
+  let data = wrappedMethod(owner, itemData, itemRecord);
+  return SSInventoryIcons.Apply(data);
+}
+
+// Fitted scopes use their own inventory item instance, not the parent weapon.
+@wrapMethod(InventoryDataManagerV2)
+private final func GetPartInventoryItemData(owner: wref<GameObject>, innerItemData: InnerItemData, opt parentItemData: wref<gameItemData>) -> InventoryItemData {
+  let data = wrappedMethod(owner, innerItemData, parentItemData);
+  return SSInventoryIcons.Apply(data);
+}
+
+// Newer UI inventory items supply their icon directly. Resolve on request so
+// changing or clearing the preference does not cache a cosmetic path here.
+@wrapMethod(UIInventoryItem)
+public final func GetIconPath() -> String {
+  let icon = SSInventoryIcons.ForItem(this.ID);
+  if StrLen(icon) > 0 { return icon; };
+  return wrappedMethod();
 }

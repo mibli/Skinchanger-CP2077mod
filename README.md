@@ -51,10 +51,11 @@ for cold appearance discovery. Close the inventory and inspect the same
 original item. Restore original scope look with `scope_skin(0, "original")`
 and redraw if required.
 
-Inventory tile icons are resolved directly in REDscript from the saved item
-preference. The native icon loader retains its normal fallback when the target
-record or icon path is unavailable. Reopen inventory to refresh an existing tile;
-this does not force an inventory rebuild on finish selection.
+Inventory icons are resolved directly in REDscript from the saved item
+preference, at the inventory data construction and UI item icon getter stages.
+The original item and the native icon loader are unchanged; missing records or
+empty icon paths retain the vanilla result. Reopen inventory to refresh an
+existing tile; this does not force a rebuild or preload icon resources.
 
 The native left-edge palette buttons and thumbnail picker are deliberately
 the next stage, not part of this test build. The catalogue uses shipped
