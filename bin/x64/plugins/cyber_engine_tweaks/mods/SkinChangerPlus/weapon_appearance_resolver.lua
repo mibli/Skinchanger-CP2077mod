@@ -3,6 +3,8 @@
 local Resolver = {}
 local MARKER = "SCP_RUNTIME_APPEARANCE_WORKER"
 local MAX_WAIT = 3.0
+local LOAD_INIT_WAIT = 45.0
+local LOAD_ASSEMBLY_WAIT = 15.0
 local MAX_QUEUE = 32
 local MAX_CACHE = 128
 
@@ -184,6 +186,14 @@ function Resolver.new()
           job.collectAgain = true
         else
           job.controller = controller
+          if not job.initialized then
+            job.initialized = true
+            if job.hostKind == "notification" then
+              report(string.format("notification preview initialized after %.2fs: %s", job.elapsed, job.variant))
+              -- Loading may queue the token long before the scene is active.
+              job.elapsed = 0
+            end
+          end
         end
       end
     end)
@@ -322,7 +332,8 @@ function Resolver.new()
       if closing.closed then self.closing = nil
       else
         closing.closeElapsed = (closing.closeElapsed or 0) + (dt or 0)
-        if closing.closeElapsed >= MAX_WAIT and not self.blocked then
+        local closeLimit = closing.hostKind == "notification" and not closing.initialized and LOAD_INIT_WAIT or MAX_WAIT
+        if closing.closeElapsed >= closeLimit and not self.blocked then
           self.blocked = true
           report("notification close not observed; no further background workers this session")
         end
@@ -332,11 +343,19 @@ function Resolver.new()
     local job = self.active
     if not job then begin(); return end
     job.elapsed = job.elapsed + (dt or 0)
-    if not Game.GetPlayer() or (job.hostKind == "inventory" and not menu_open()) or job.closed or job.elapsed >= MAX_WAIT then
-      fail(job, "preview interrupted or timed out: " .. job.variant)
+    local global = job.hostKind == "notification"
+    local limit = global and (job.initialized and LOAD_ASSEMBLY_WAIT or LOAD_INIT_WAIT) or MAX_WAIT
+    local reason
+    if job.closed then reason = "preview closed before capture"
+    elseif not global and (not Game.GetPlayer() or not menu_open()) then reason = "inventory context lost"
+    elseif job.elapsed >= limit then reason = job.initialized and "assembly timeout" or "notification initialization timeout" end
+    if reason then
+      fail(job, "preview interrupted or timed out (" .. reason .. "): " .. job.variant)
       return
     end
-    if not job.controller then return end
+    -- Player and scriptable systems can temporarily disappear during loading;
+    -- that is not proof that the queued global notification is invalid.
+    if not job.controller or not Game.GetPlayer() or not state() then return end
     local latest, latestEntity
     for i = 0, job.probe:Count() - 1 do
       local entity = job.probe:At(i)

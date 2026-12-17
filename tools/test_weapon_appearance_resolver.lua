@@ -15,6 +15,7 @@ local entity = {
 }
 local menu, armed, attached, controller, immediateClose = true, false, true, nil, true
 local opened, cleared, closed, disarmed = 0, 0, 0, 0
+local deferInit=false
 local probe = {
   Arm = function() armed = true; return true end,
   Count = function() return attached and 1 or 0 end,
@@ -31,7 +32,7 @@ local host = { ShowGameNotification = function(_, data)
   controller = { data = data, GetRootWidget = function(self) return { SetVisible = function(_, value) self.visible = value end, SetOpacity = function(_, value) self.opacity = value end } end,
     DisableCamera = function(self) self.camera = false end,
     ClearPreview = function() cleared = cleared + 1 end }
-  hooks.init(controller)
+  if not deferInit then hooks.init(controller) end
   local token = { TriggerCallback = function(_, payload)
     assert(payload == nil)
     closed = closed + 1
@@ -153,7 +154,7 @@ local oldOpened=opened
 global.tick(.25);assert(opened==oldOpened and #global.queue==2)
 globalAvailable=true;attached=false
 global.tick(.25);assert(opened==oldOpened+1 and global.active.hostKind=="notification")
-global.tick(3.1);assert(not armed and #global.queue==2)
+global.tick(15.1);assert(not armed and #global.queue==2)
 global.tick(.25);assert(opened==oldOpened+1) -- wait for the scene, not a spin loop
 attached=true
 global.tick(.5);assert(opened==oldOpened+2 and controller.data.itemID==globalID)
@@ -161,3 +162,24 @@ global.tick(.25);global.tick(.25)
 assert(saved[globalID] and #global.queue==1 and global.queue[1]=="pickerOnly" and not armed)
 global.tick(.25);assert(opened==oldOpened+2)
 print("Saved-only background notification, retry, and cleanup passed")
+
+-- A notification queued behind a real loading screen may not initialize for
+-- many seconds; hold the token without cancelling or starting another worker.
+local delayed=Resolver.new()
+local delayedID={hash=22,length=42}
+TweakDB.GetRecord=function(_,id) assert(id==delayedID);return {} end
+probe.Arm=function(_,id) assert(id==delayedID);armed=true;return true end
+menu,attached,deferInit,globalAvailable=false,true,true,true
+delayed.install_hooks();delayed.enable(true);delayed.bind_id("delayed",delayedID);delayed.request("delayed",true,true)
+local oldPlayer=Game.GetPlayer
+local startOpened=opened
+delayed.tick(.25);assert(delayed.active and not delayed.active.controller and opened==startOpened+1)
+Game.GetPlayer=function()return nil end
+delayed.tick(5);assert(delayed.active and not delayed.closing and armed and not delayed.blocked)
+Game.GetPlayer=oldPlayer
+delayed.tick(5);assert(delayed.active and not delayed.active.controller)
+hooks.init(controller);assert(delayed.active.initialized and delayed.active.elapsed==0)
+delayed.tick(.05);delayed.tick(.05)
+assert(saved[delayedID] and not armed and not delayed.active and not delayed.blocked)
+deferInit=false
+print("Loading-screen delayed notification initialization passed")
