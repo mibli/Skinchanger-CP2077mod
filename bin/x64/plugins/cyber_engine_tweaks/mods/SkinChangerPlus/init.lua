@@ -245,6 +245,8 @@ registerForEvent("onShutdown", function()
 end)
 
 registerForEvent("onInit", function()
+  local okRefresh, refreshErr = pcall(weaponRefresh.install_hooks)
+  if not okRefresh then print("[SkinChangerPlus] Weapon refresh exit hook unavailable: " .. tostring(refreshErr)) end
   local okResolver, resolverErr = pcall(weaponResolver.install_hooks)
   if not okResolver then
     print("[SkinChangerPlus] Weapon resolver hooks unavailable: " .. tostring(resolverErr))

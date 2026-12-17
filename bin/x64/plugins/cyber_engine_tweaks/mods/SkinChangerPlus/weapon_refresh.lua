@@ -4,6 +4,7 @@ local M={}
 function M.new(runtime,utils)
   local enabled,job,elapsed=false,nil,0
   local animation,lastGameplay="instant",nil
+  local fastFor=0
   local function log(s) print("[SkinChangerPlus] Weapon refresh: "..s) end
   local function key(id)
     return id and ItemID.IsValid(id) and utils.item_instance_key(id) or ""
@@ -23,6 +24,7 @@ function M.new(runtime,utils)
   end
   local function finish(reason)
     if reason then log(reason) end
+    if job and job.stage~="waiting" then fastFor=.35 end
     job=nil
   end
   local function hand(p)
@@ -34,6 +36,7 @@ function M.new(runtime,utils)
     return w and key(w:GetItemID()) or ""
   end
   local self={}
+  function self.isFast() return fastFor>0 or (job~=nil and job.stage~="waiting") end
   function self.animation(mode)
     if mode~=nil then
       if mode~="instant" and mode~="normal" and mode~="first_equip" then return false end
@@ -63,7 +66,7 @@ function M.new(runtime,utils)
     job={id=id,key=key(id),variant=variant,expected=expected,slot=s,owner=entity(p),stage="waiting",age=0,
       wasHeld=before~="" or leftBefore~="",heldKnown=prior~=nil or before~="" or leftBefore~="",
       restoreOther=origin=="restore" and ((before~="" and before~=key(id)) or leftBefore~=""),
-      origin=origin,mode=origin=="restore" and "instant" or animation}
+      beforeKey=before,beforeLeft=leftBefore,origin=origin,mode=origin=="restore" and "instant" or animation}
     log("queued slot "..s.." for one refresh")
     return true
   end
@@ -119,7 +122,7 @@ function M.new(runtime,utils)
     local ok,err=pcall(function() e:EquipItem(job.id,job.slot,true,false) end)
     if ok then log("rebuilt original item in slot "..job.slot)
     else log("in-place rebuild failed: "..tostring(err)) end
-    job.stage="rebuilding";job.age=0
+    job.stage="rebuilding";job.age=0;job.settleFrames=0
   end
   local function draw(p,es)
     local r=NewObject("gameDrawItemRequest")
@@ -131,11 +134,15 @@ function M.new(runtime,utils)
     es:QueueRequest(r)
     log("draw requested ("..job.mode..")")
   end
-  function self.tick(dt)
+  function self.tick(dt,closing)
+    dt=dt or 0
+    fastFor=math.max(0,fastFor-dt)
     if not enabled and not job then return end
-    elapsed=elapsed+(dt or 0)
-    if elapsed<.25 then return end
-    local step=elapsed;elapsed=0
+    elapsed=elapsed+dt
+    -- A pending transition is checked each frame; idle sampling stays cheap.
+    -- The menu-close observer bypasses even the frame wait for the holster.
+    if not closing and not job and elapsed<.1 then return end
+    local step=closing and 0 or elapsed;elapsed=0
     if not runtime.ready() then
       lastGameplay=nil
       if job then finish("world context lost; cancelled") end
@@ -144,6 +151,7 @@ function M.new(runtime,utils)
     local p,es,e,ts,extras=context()
     if not p then lastGameplay=nil;if job then finish("player unavailable; cancelled") end;return end
     local menu=runtime.menuOpen()
+    if closing then menu=false end
     if not job then
       if not menu then lastGameplay={owner=entity(p),held=hand(p),left=left_hand(p,ts)} end
       return
@@ -168,12 +176,19 @@ function M.new(runtime,utils)
       if next(job.expected) and current==job.key and not missing(held,job.expected) then
         finish("held weapon already has selected decals");return
       end
-      if current~="" or left~="" then
-        if not extras or not extras:HolsterWeapon() then finish("instant holster refused");return end
-        job.holsteringKey=current;job.holsteringLeft=left
-        job.stage="holstering";job.age=0;job.emptyAge=0
-        log("instant holster requested"..(current~=job.key and " before switching to selected weapon" or ""))
-      else
+      if current~="" or left~="" or (closing and job.wasHeld) then
+        if not extras or not extras:HolsterWeapon() then
+          -- During the exit callback the game may not yet accept the request;
+          -- retry via the ordinary gameplay-frame path, once the menu closes.
+          if closing then return end
+          finish("instant holster refused");return
+        end
+        job.holsteringKey=current~="" and current or job.beforeKey
+        job.holsteringLeft=left~="" and left or job.beforeLeft
+        job.stage="holstering";job.age=0;job.emptyAge=0;job.emptyFrames=0
+        job.repeatHolster=closing and current==""
+        log("instant holster requested"..(closing and " at menu exit" or ""))
+      elseif not closing then
         rebuild(p,e,ts)
       end
       return
@@ -193,12 +208,18 @@ function M.new(runtime,utils)
     job.age=job.age+step
     if job.stage=="holstering" then
       if current~="" or left~="" then
-        job.emptyAge=0
+        job.emptyAge=0;job.emptyFrames=0
+        if job.repeatHolster then
+          -- Some builds briefly restore the previously hidden hand on unpause.
+          -- Reassert the holster once, only for the already captured old hand.
+          job.repeatHolster=false
+          if extras then extras:HolsterWeapon() end
+        end
         if job.age>=3 then finish("holster not confirmed; stopped") end
         return
       end
-      job.emptyAge=job.emptyAge+step
-      if job.emptyAge<.5 then return end
+      job.emptyAge=job.emptyAge+step;job.emptyFrames=job.emptyFrames+1
+      if job.emptyAge<.1 or job.emptyFrames<2 then return end
       if not enabled or runtime.current(job.id)~=job.variant then
         job.mode="instant"
         if job.wasHeld then draw(p,es) else finish("selection changed; left holstered") end
@@ -206,7 +227,8 @@ function M.new(runtime,utils)
       end
       rebuild(p,e,ts)
     elseif job.stage=="rebuilding" then
-      if job.age<.5 then return end
+      job.settleFrames=job.settleFrames+1
+      if job.age<.1 or job.settleFrames<2 then return end
       if not job.wasHeld then
         if current==job.key then
           if extras and extras:HolsterWeapon() then log("restoring originally holstered state") end
@@ -221,6 +243,18 @@ function M.new(runtime,utils)
       if current==job.key then finish("original item restored to hands")
       elseif job.age>=3 then finish("draw not confirmed; draw manually") end
     end
+  end
+  function self.menuUpdate(inMenu)
+    if inMenu~=false or not enabled or not job or job.stage~="waiting" then return end
+    self.tick(0,true)
+  end
+  function self.install_hooks()
+    ObserveBefore("gameuiPopupsManager","OnMenuUpdate",function(controller,inMenu)
+      if type(inMenu)~="boolean" and type(controller)=="boolean" then inMenu=controller end
+      if type(inMenu)~="boolean" then return end
+      local ok,err=pcall(self.menuUpdate,inMenu)
+      if not ok then log("menu exit callback failed: "..tostring(err)) end
+    end)
   end
   return self
 end

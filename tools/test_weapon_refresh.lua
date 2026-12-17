@@ -92,3 +92,21 @@ held=nil;ticks(1);menu=true
 assert(refresh.queue("gun","dex",expected))
 ready=false;ticks(1);ready=true;menu=false;ticks(1);assert(rebuilds==4)
 print("Preview refresh, in-place rebuild, preserved drawn state and animation tests passed")
+held=ent("gun",28);ticks(1);menu=true;held=nil
+assert(refresh.queue("gun","dex",expected))
+local hook
+ObserveBefore=function(class,method,cb)assert(class=="gameuiPopupsManager" and method=="OnMenuUpdate");hook=cb end
+refresh.install_hooks()
+hook({},false) -- pre-close callback, before the next onUpdate and while menu flag is still true
+assert(holsters==4 and rebuilds==4 and refresh.isFast())
+ticks(1);assert(rebuilds==4)
+menu=false
+-- If the engine tries to restore its old held entity, hide it immediately.
+held=ent("gun",29);refresh.tick(.016);assert(holsters==5 and held==nil)
+refresh.tick(.05);assert(rebuilds==4)
+refresh.tick(.05);assert(rebuilds==5)
+refresh.tick(.05);assert(#requests==3)
+refresh.tick(.05);assert(#requests==4)
+held=ent("gun",30,true);refresh.tick(.016)
+assert(refresh.isFast())
+print("Menu-exit callback and frame-based rebuild timing passed")

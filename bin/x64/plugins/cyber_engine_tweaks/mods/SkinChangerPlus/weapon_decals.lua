@@ -296,7 +296,8 @@ function Decals.new(resolver,runtime,utils,geometry)
   function self.tick(dt)
     if not resume and not pending and not active and next(owned)==nil then return end
     elapsed=elapsed+(dt or 0)
-    if elapsed<0.25 then return end
+    local fast=runtime.refreshBridge and runtime.refreshBridge.isFast and runtime.refreshBridge.isFast()
+    if elapsed<(fast and .05 or .25) then return end
     elapsed=0
     if runtime.ready and not runtime.ready() then
       if enabled then resume=true end

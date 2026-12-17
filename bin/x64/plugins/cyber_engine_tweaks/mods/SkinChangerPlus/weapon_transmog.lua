@@ -227,7 +227,8 @@ return function(utils, weaponData, resolver)
 
   function Runtime.tick(dt)
     elapsed = elapsed + (dt or 0)
-    if elapsed < POLL_INTERVAL then return end
+    local fast=Runtime.refreshBridge and Runtime.refreshBridge.isFast and Runtime.refreshBridge.isFast()
+    if elapsed < (fast and .05 or POLL_INTERVAL) then return end
     local step = elapsed
     elapsed = 0
     local resolveOk, resolveErr = pcall(resolver.tick, step)
