@@ -284,7 +284,7 @@ function Decals.new(resolver,runtime,utils,geometry)
           self.queue(id,variant,"restore")
           if pending then
             if (not resolver.geometry(variant) or not resolver.decal_prototypes(variant)) and resolver.request then
-              resolver.request(variant,true)
+              resolver.request(variant,true,true)
             end
             log("recovering saved finish "..variant)
             return

@@ -79,7 +79,8 @@ local function decode(blob)
 end
 
 local function state()
-  return Game.GetScriptableSystemsContainer():Get("SCPRuntimeWeaponSystem")
+  local container = Game.GetScriptableSystemsContainer()
+  return container and container:Get("SCPRuntimeWeaponSystem")
 end
 
 local function probe()
@@ -100,6 +101,7 @@ function Resolver.new()
   -- Debug TDBID strings are not record paths after a cold start. Keep the
   -- native value supplied by the save, never hash its printed representation.
   local recordIds = {}
+  local background, retryAfter, clock = {}, {}, 0
   function self.bind_id(key, id)
     if key and key ~= "" and id then recordIds[key] = id end
   end
@@ -156,6 +158,7 @@ function Resolver.new()
     -- Explicit collection reproduces the successful in-game CET experiment.
     self.active = nil
     self.queued[job.variant] = nil
+    background[job.variant], retryAfter[job.variant] = nil, nil
     job.controller, job.data, job.token, job.probe = nil, nil, nil, nil
     if hadToken and not job.closed then self.closing = job end
     cleanup("release notification references", function() collectgarbage("collect") end)
@@ -220,24 +223,71 @@ function Resolver.new()
     return entry.map
   end
 
-  function self.request(variant, retry)
-    if not variant or variant == "" or self.queued[variant] then return end
+  function self.request(variant, retry, allowBackground)
+    if not variant or variant == "" then return end
+    if self.queued[variant] then
+      if allowBackground and background[variant] == nil then background[variant] = 0 end
+      return
+    end
     if self.get(variant) and (not self.decalCapture or self.decalCache[variant]) then return end
     if retry then self.failed[variant] = nil end
     if self.failed[variant] or #self.queue >= MAX_QUEUE then return end
     self.queue[#self.queue + 1] = variant
     self.queued[variant] = true
+    if allowBackground then background[variant] = 0 end
+  end
+
+  local function fail(job, message)
+    report(message)
+    self.failed[job.variant] = true
+    local attempt = job.backgroundAttempt
+    finish(job)
+    -- Loading can expose the notification host before its 3D scene is ready.
+    -- Retry only a bounded number of times, then leave the inventory route open.
+    if attempt and not self.blocked then
+      self.failed[job.variant] = nil
+      self.queue[#self.queue + 1] = job.variant
+      self.queued[job.variant] = true
+      if attempt < 3 then
+        background[job.variant] = attempt
+        retryAfter[job.variant] = clock + .75
+      end
+    end
   end
 
   local function begin()
-    if not self.installed or not self.enabled or self.blocked or #self.queue == 0 or not menu_open() then return end
-    local sel = SCPSelectionService.Get()
-    local host = sel and sel:GetItemModeController()
+    if not self.installed or not self.enabled or self.blocked or #self.queue == 0 or not Game.GetPlayer() then return end
+    local index = 1
+    local variant = self.queue[index]
+    local host, kind
+    if menu_open() then
+      local ok, controller = pcall(function()
+        local sel = SCPSelectionService.Get()
+        return sel and sel:GetItemModeController()
+      end)
+      if ok and controller then host, kind = controller, "inventory" end
+    end
+    if not host then
+      -- An inventory-only job at the front must not starve a saved recovery.
+      index = nil
+      for i, candidate in ipairs(self.queue) do
+        if background[candidate] ~= nil and clock >= (retryAfter[candidate] or 0) then index, variant = i, candidate; break end
+      end
+      if not index then return end
+      local ok, controller = pcall(function()
+        local ink = Game.GetInkSystem()
+        local layer = ink and ink:GetLayer(CName.new("inkGameNotificationsLayer"))
+        return layer and layer:GetGameController()
+      end)
+      if ok and controller then host, kind = controller, "notification" end
+    end
     if not host then return end
-    local variant = table.remove(self.queue, 1)
+    table.remove(self.queue, index)
     self.nextJob = self.nextJob + 1
-    local job = { variant = variant, elapsed = 0, marker = MARKER .. "_" .. self.nextJob }
+    local job = { variant = variant, elapsed = 0, marker = MARKER .. "_" .. self.nextJob,
+      hostKind = kind, backgroundAttempt = kind == "notification" and (background[variant] + 1) or nil }
     self.active = job
+    if kind == "notification" then report("resolving saved finish via notification host: " .. variant) end
     local ok, err = pcall(function()
       if not TweakDB:GetRecord(self.record_id(variant)) then error("variant record missing: " .. variant) end
       job.probe = probe()
@@ -254,10 +304,11 @@ function Resolver.new()
       job.token = host:ShowGameNotification(data)
       if not job.token then error("preview notification unavailable") end
     end)
-    if not ok then self.failed[variant] = true; report(tostring(err)); finish(job) end
+    if not ok then fail(job, tostring(err)) end
   end
 
   function self.tick(dt)
+    clock = clock + (dt or 0)
     if self.closing then
       local closing = self.closing
       if closing.collectAgain then
@@ -277,10 +328,8 @@ function Resolver.new()
     local job = self.active
     if not job then begin(); return end
     job.elapsed = job.elapsed + (dt or 0)
-    if not menu_open() or job.closed or job.elapsed >= MAX_WAIT then
-      self.failed[job.variant] = true
-      report("preview interrupted or timed out: " .. job.variant)
-      finish(job)
+    if not Game.GetPlayer() or (job.hostKind == "inventory" and not menu_open()) or job.closed or job.elapsed >= MAX_WAIT then
+      fail(job, "preview interrupted or timed out: " .. job.variant)
       return
     end
     if not job.controller then return end
@@ -340,6 +389,7 @@ function Resolver.new()
   function self.shutdown()
     if self.active then finish(self.active) end
     self.queue, self.queued, self.failed = {}, {}, {}
+    background, retryAfter = {}, {}
   end
 
   function self.enable_decal_capture(value)

@@ -132,3 +132,32 @@ cold.tick(.25);assert(opened==before+1 and controller.data.itemID==savedNative)
 cold.tick(.25);cold.tick(.25)
 assert(saved[savedNative] and cold.get(coldName)["custom_model\t999"]=="custom_finish")
 print("Cold-start native ID preview and late host availability passed")
+-- A saved recovery may use the global notification host without opening the
+-- menu, but unrelated picker requests must still wait for their own host.
+local global=Resolver.new()
+local globalID={hash=21,length=42}
+local globalName="savedGlobal"
+local globalAvailable=false
+Game.GetInkSystem=function() return {GetLayer=function(_,n)
+  assert(n=="inkGameNotificationsLayer")
+  return {GetGameController=function() return globalAvailable and host or nil end}
+end} end
+TweakDB.GetRecord=function(_,id) assert(id==globalID);return {} end
+probe.Arm=function(_,id) assert(id==globalID);armed=true;return true end
+menu,attached,available,immediateClose=false,true,false,true
+global.install_hooks();global.enable(true);global.bind_id(globalName,globalID)
+global.request("pickerOnly")
+global.request(globalName) -- inspect_assembly may queue before recover_saved
+global.request(globalName,true,true) -- upgrade the existing request
+local oldOpened=opened
+global.tick(.25);assert(opened==oldOpened and #global.queue==2)
+globalAvailable=true;attached=false
+global.tick(.25);assert(opened==oldOpened+1 and global.active.hostKind=="notification")
+global.tick(3.1);assert(not armed and #global.queue==2)
+global.tick(.25);assert(opened==oldOpened+1) -- wait for the scene, not a spin loop
+attached=true
+global.tick(.5);assert(opened==oldOpened+2 and controller.data.itemID==globalID)
+global.tick(.25);global.tick(.25)
+assert(saved[globalID] and #global.queue==1 and global.queue[1]=="pickerOnly" and not armed)
+global.tick(.25);assert(opened==oldOpened+2)
+print("Saved-only background notification, retry, and cleanup passed")
