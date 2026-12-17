@@ -1,3 +1,5 @@
+import Codeware.UI.*
+
 // One pair of buttons per actual weapon chooser. They follow the tile, not
 // screen coordinates or a globally remembered hovered selection.
 @addMethod(InventoryGenericItemChooser)
@@ -17,15 +19,33 @@ private let ssScopePalette: ref<SimpleButton>;
 @addField(InventoryWeaponItemChooser)
 private let ssPaletteHost: wref<gameuiInventoryGameController>;
 
+// Discover the real attachment display within this chooser, by exact ItemID.
+// This avoids private, version-dependent scope-container widget references.
 @addMethod(InventoryWeaponItemChooser)
-private final func SSScopeTile() -> wref<inkCompoundWidget> {
-  let container = inkWidgetRef.Get(this.scopeContainer) as inkCompoundWidget;
+private final func SSFindScopeTile(widget: wref<inkWidget>, scope: ItemID) -> wref<inkCompoundWidget> {
+  if !IsDefined(widget) || !ItemID.IsValid(scope) { return null; };
+  let container = widget as inkCompoundWidget;
   if !IsDefined(container) { return null; };
-  if container.GetNumChildren() > 0 {
-    let tile = container.GetWidgetByIndex(0) as inkCompoundWidget;
-    if IsDefined(tile) { return tile; };
+  let display = widget.GetController() as InventoryItemDisplayController;
+  if !IsDefined(display) {
+    display = widget.GetControllerByType(n"InventoryItemDisplayController") as InventoryItemDisplayController;
   };
-  return container;
+  if IsDefined(display) && display.GetItemID() == scope {
+    return container;
+  };
+  let i: Int32 = 0;
+  let found: wref<inkCompoundWidget>;
+  while i < container.GetNumChildren() {
+    found = this.SSFindScopeTile(container.GetWidget(i), scope);
+    if IsDefined(found) { return found; };
+    i += 1;
+  };
+  return null;
+}
+
+@addMethod(InventoryWeaponItemChooser)
+private final func SSScopeTile(scope: ItemID) -> wref<inkCompoundWidget> {
+  return this.SSFindScopeTile(this.GetRootWidget(), scope);
 }
 
 @addMethod(InventoryWeaponItemChooser)
@@ -65,10 +85,15 @@ public final func SSUpdatePalettes(host: wref<gameuiInventoryGameController>) ->
   this.ssPaletteHost = host;
   let service = SSPaletteService.Get();
   let weaponTile = this.SSWeaponTile();
-  let scopeTile = this.SSScopeTile();
   let data = this.GetModifiedItemData();
+  let scope = SSPaletteItems.Scope(data);
   let showWeapon = IsDefined(service) && service.IsReady() && IsDefined(weaponTile) && ArraySize(SSPaletteItems.WeaponOptions(data.ID)) > 0;
-  let showScope = IsDefined(service) && service.IsReady() && IsDefined(scopeTile) && ArraySize(SSPaletteItems.ScopeOptions(SSPaletteItems.Scope(data))) > 0;
+  let showScope = IsDefined(service) && service.IsReady() && ArraySize(SSPaletteItems.ScopeOptions(scope)) > 0;
+  let scopeTile: wref<inkCompoundWidget>;
+  if showScope {
+    scopeTile = this.SSScopeTile(scope);
+    showScope = IsDefined(scopeTile);
+  };
   if showWeapon {
     if !IsDefined(this.ssWeaponPalette) || !Equals(this.ssWeaponPalette.GetRootWidget().GetParentWidget(), weaponTile) {
       if IsDefined(this.ssWeaponPalette) { this.ssWeaponPalette.GetRootWidget().SetVisible(false); };

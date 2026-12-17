@@ -1,3 +1,5 @@
+import Codeware.UI.*
+
 // Lightweight native picker. The renderer and the inventory icon resolver
 // remain independent; these images are only the selectable finish thumbnails.
 public abstract class SSPaletteThumb {
@@ -20,11 +22,96 @@ public abstract class SSPaletteThumb {
   }
 }
 
+// A thumbnail is part of the clickable tile, not a separate image above it.
+// Keep the two visual states independent: blue is the saved finish; red is
+// the hovered/targeted tile. The same tile can show both at once.
+public class SSPaletteCell extends SimpleButton {
+  private let m_icon: ref<inkImage>;
+  private let m_selectedFrame: ref<inkImage>;
+  private let m_appliedFrame: ref<inkImage>;
+  private let m_applied: Bool;
+
+  public static func Build(scopeMode: Bool) -> ref<SSPaletteCell> {
+    let cell = new SSPaletteCell();
+    cell.CreateInstance();
+    cell.Configure(scopeMode);
+    return cell;
+  }
+
+  protected func CreateWidgets() {
+    super.CreateWidgets();
+
+    this.m_icon = new inkImage();
+    this.m_icon.SetName(n"SSFinishThumbnail");
+    this.m_icon.SetFitToContent(false);
+    this.m_icon.SetAnchor(inkEAnchor.TopCenter);
+    this.m_icon.SetAnchorPoint(Vector2(0.5, 0.0));
+    this.m_icon.SetMargin(inkMargin(0.0, 8.0, 0.0, 0.0));
+    this.m_icon.SetInteractive(false);
+    this.m_icon.SetVisible(false);
+    this.m_icon.Reparent(this.m_root);
+
+    this.m_selectedFrame = this.MakeFrame(n"SSSelectedFrame", n"MainColors.Red");
+    this.m_appliedFrame = this.MakeFrame(n"SSAppliedFrame", n"MainColors.Blue");
+    this.m_label.SetInteractive(false);
+  }
+
+  private func MakeFrame(name: CName, color: CName) -> ref<inkImage> {
+    let frame = new inkImage();
+    frame.SetName(name);
+    frame.SetAtlasResource(r"base\\gameplay\\gui\\common\\shapes\\atlas_shapes_sync.inkatlas");
+    frame.SetTexturePart(n"cell_fg");
+    frame.SetNineSliceScale(true);
+    frame.SetNineSliceGrid(inkMargin(0.0, 0.0, 10.0, 0.0));
+    frame.SetAnchor(inkEAnchor.Fill);
+    frame.SetInteractive(false);
+    frame.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+    frame.BindProperty(n"tintColor", color);
+    frame.SetVisible(false);
+    frame.Reparent(this.m_root);
+    return frame;
+  }
+
+  private func Configure(scopeMode: Bool) -> Void {
+    this.m_root.SetSize(Vector2(340.0, scopeMode ? 236.0 : 180.0));
+    this.m_icon.SetSize(scopeMode ? Vector2(260.0, 180.0) : Vector2(320.0, 124.0));
+    this.m_label.SetFitToContent(false);
+    this.m_label.SetFontSize(28);
+    this.m_label.SetSize(Vector2(312.0, 40.0));
+    this.m_label.SetAnchor(inkEAnchor.BottomCenter);
+    this.m_label.SetAnchorPoint(Vector2(0.5, 1.0));
+    this.m_label.SetMargin(inkMargin(0.0, 0.0, 0.0, 5.0));
+    this.m_label.SetOverflowPolicy(textOverflowPolicy.DotsEnd);
+    this.RefreshFrames();
+  }
+
+  public func SetFinish(label: String, id: TweakDBID, applied: Bool) -> Void {
+    this.SetText(label);
+    this.m_icon.SetVisible(false);
+    this.m_icon.SetVisible(SSPaletteThumb.Apply(id, this.m_icon));
+    this.m_applied = applied;
+    this.RefreshFrames();
+  }
+
+  protected func ApplyHoveredState() {
+    super.ApplyHoveredState();
+    this.RefreshFrames();
+  }
+
+  private func RefreshFrames() -> Void {
+    let selected = this.IsHovered();
+    this.m_frame.SetVisible(!selected && !this.m_applied);
+    this.m_selectedFrame.SetVisible(selected);
+    this.m_appliedFrame.SetVisible(this.m_applied);
+    // Keep blue visible inside the red outline when targeting the applied look.
+    this.m_appliedFrame.SetMargin(selected ? inkMargin(6.0, 6.0, 6.0, 6.0) : inkMargin(0.0, 0.0, 0.0, 0.0));
+  }
+}
+
 public class SSPalettePopup extends InMenuPopup {
   private let m_command: ref<SSPaletteCommand>;
   private let m_options: array<ref<SSVariantOption>>;
-  private let m_buttons: array<ref<SimpleButton>>;
-  private let m_icons: array<ref<inkImage>>;
+  private let m_buttons: array<ref<SSPaletteCell>>;
   private let m_content: ref<InMenuPopupContent>;
   private let m_pageLabel: ref<inkText>;
   private let m_prev: ref<SimpleButton>;
@@ -62,8 +149,7 @@ public class SSPalettePopup extends InMenuPopup {
     let panel = this.m_content.GetContainerWidget();
     panel.SetFitToContent(true);
     let row: ref<inkHorizontalPanel>;
-    let cell: ref<inkVerticalPanel>;
-    let icon: ref<inkImage>;
+    let cell: ref<SSPaletteCell>;
     let button: ref<SimpleButton>;
     let i: Int32 = 0;
     while i < 9 {
@@ -73,21 +159,11 @@ public class SSPalettePopup extends InMenuPopup {
         row.SetChildMargin(inkMargin(0.0, 0.0, 14.0, 12.0));
         row.Reparent(panel);
       };
-      cell = new inkVerticalPanel();
-      cell.SetFitToContent(true);
-      cell.Reparent(row);
-      icon = new inkImage();
-      icon.SetFitToContent(false);
-      icon.SetSize(this.m_command.isScope ? Vector2(260.0, 180.0) : Vector2(320.0, 124.0));
-      icon.SetHAlign(inkEHorizontalAlign.Center);
-      icon.SetInteractive(false);
-      icon.Reparent(cell);
-      button = SimpleButton.Create();
-      button.SetWidth(340.0);
-      button.RegisterToCallback(n"OnBtnClick", this, n"OnSSChoose");
-      button.Reparent(cell, this.GetGameController());
-      ArrayPush(this.m_icons, icon);
-      ArrayPush(this.m_buttons, button);
+      cell = SSPaletteCell.Build(this.m_command.isScope);
+      cell.GetRootWidget().SetAffectsLayoutWhenHidden(true);
+      cell.RegisterToCallback(n"OnBtnClick", this, n"OnSSChoose");
+      cell.Reparent(row, this.GetGameController());
+      ArrayPush(this.m_buttons, cell);
       i += 1;
     };
     row = new inkHorizontalPanel();
@@ -128,7 +204,6 @@ public class SSPalettePopup extends InMenuPopup {
     while i < ArraySize(this.m_buttons) {
       index = this.m_page * 9 + i;
       this.m_buttons[i].GetRootWidget().SetVisible(index < ArraySize(this.m_options));
-      this.m_icons[i].SetVisible(false);
       if index < ArraySize(this.m_options) {
         option = this.m_options[index];
         if Equals(option.id, "original") {
@@ -138,8 +213,7 @@ public class SSPalettePopup extends InMenuPopup {
           id = TDBID.Create(option.id);
           current = id == this.m_current;
         };
-        this.m_icons[i].SetVisible(SSPaletteThumb.Apply(id, this.m_icons[i]));
-        this.m_buttons[i].SetText((current ? "* " : "") + option.label);
+        this.m_buttons[i].SetFinish(option.label, id, current);
       };
       i += 1;
     };
