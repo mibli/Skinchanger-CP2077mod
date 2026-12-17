@@ -58,6 +58,43 @@ mod.weapon_geometry_test = function(apply) return weaponGeometry.test(apply == t
 mod.weapon_geometry_restore = function() return weaponGeometry.restore() end
 -- Console override retained for isolating resolver issues during testing.
 mod.weapon_resolver_enable = function(value) return weaponResolver.enable(value ~= false) end
+-- Manual cold-load proof only. No preview entity or persisted cache is used;
+-- the Dex record and resource were obtained from the in-game diagnostic.
+mod.weapon_fresh_dex_probe = function(slot, resourceHash, chunkMask)
+  slot = slot or 0
+  if type(slot) ~= "number" or slot < 0 or slot > 2 or slot % 1 ~= 0 then return false end
+  if tostring(resourceHash):gsub("[Uu][Ll][Ll]$", "") ~= "10519318086033445989" or
+     tostring(chunkMask):gsub("[Uu][Ll][Ll]$", "") ~= "18446744073709551615" then
+    print("[SkinChangerPlus] Fresh Dex probe needs its exact uint64 resource hash and mask")
+    return false
+  end
+  local p = Game.GetPlayer()
+  local systems = Game.GetScriptableSystemsContainer()
+  local equipment = p and systems and systems:Get("EquipmentSystem")
+  local data = equipment and equipment:GetPlayerData(p)
+  local id = data and data:GetItemInEquipSlot(gamedataEquipmentArea.Weapon, slot)
+  local state = systems and systems:Get("SCPRuntimeWeaponSystem")
+  local ts = Game.GetTransactionSystem()
+  if not id or not ItemID.IsValid(id) or not state or not ts or not ts:HasItem(p, id) then
+    print("[SkinChangerPlus] Fresh Dex probe: equipped item unavailable")
+    return false
+  end
+  local variant = state:Variant(id)
+  if variant ~= TweakDBID.new("Items.SCP_Preset_Liberty_Default__dex") then
+    print("[SkinChangerPlus] Fresh Dex probe: slot has no matching saved Dex preference")
+    return false
+  end
+  local container = Game.GetScriptableServiceContainer()
+  local assembler = container and container:GetService(CName.new("SCPWeaponDecalAssembler"))
+  if not assembler then return false end
+  -- Keep the decimal hashes lossless in LuaJIT. Do not mix with the normal
+  -- decal state; the opt-in test ends at restart or explicit Clear().
+  mod.weapon_decals_enable(false)
+  mod.weapon_resolver_enable(false)
+  local armed = assembler:ArmFreshDex(id, variant, resourceHash, chunkMask)
+  print("[SkinChangerPlus] Fresh Dex probe armed: " .. tostring(armed))
+  return armed
+end
 -- RTTI and load snapshots go to the mod's CET log rather than flooding the
 -- overlay. These probes are read-only and can be called behind the loading screen.
 local function weapon_diag_log(message)

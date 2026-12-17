@@ -479,6 +479,11 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private let m_item: ItemID;
   private let m_variant: TweakDBID;
   private let m_templates: array<ref<entSkinnedMeshComponent>>;
+  // Explicit, session-only proof of concept for the known Dex decal.
+  // Never enabled by the normal runtime pipeline or written to a save.
+  private let m_freshDex: Bool;
+  private let m_freshHash: Uint64;
+  private let m_freshMask: Uint64;
   private let m_entity: wref<WeaponObject>;
   private let m_passes: Int32;
   private let m_trace: array<String>;
@@ -514,13 +519,43 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   }
 
   public func AddPrototype(mesh: ref<entSkinnedMeshComponent>) -> Bool {
-    if !IsDefined(this.m_handler) || !IsDefined(mesh) || ArraySize(this.m_templates) >= 8 { return false; };
+    if this.m_freshDex || !IsDefined(this.m_handler) || !IsDefined(mesh) || ArraySize(this.m_templates) >= 8 { return false; };
     let existing: ref<entSkinnedMeshComponent>;
     for existing in this.m_templates {
       if Equals(existing.GetName(), mesh.GetName()) { return false; };
     };
     ArrayPush(this.m_templates, mesh);
     return true;
+  }
+
+  public func ArmFreshDex(item: ItemID, variant: TweakDBID, resourceHash: Uint64, chunkMask: Uint64) -> Bool {
+    if variant != t"Items.SCP_Preset_Liberty_Default__dex" || resourceHash == 0u { return false; };
+    if !this.Arm(item, variant) { return false; };
+    this.m_freshDex = true;
+    this.m_freshHash = resourceHash;
+    this.m_freshMask = chunkMask;
+    return true;
+  }
+
+  // Build independent bindings for each component request; do not clone
+  // an already assembled engine object or keep it alive across weapon draws.
+  private func BuildFreshDex() -> ref<entSkinnedMeshComponent> {
+    let mesh = new entSkinnedMeshComponent();
+    let skinning = new entSkinningBinding();
+    let parent = new entHardTransformBinding();
+    mesh.name = n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136";
+    mesh.mesh *= ResRef.FromHash(this.m_freshHash);
+    mesh.meshAppearance = n"default";
+    mesh.chunkMask = this.m_freshMask;
+    mesh.LODMode = entMeshComponentLODMode.Appearance;
+    mesh.isEnabled = true;
+    skinning.bindName = n"Barrel";
+    skinning.enabled = true;
+    mesh.skinning = skinning;
+    parent.bindName = n"Barrel";
+    parent.enabled = true;
+    mesh.parentTransform = parent;
+    return mesh;
   }
 
   private func Trace(weapon: ref<WeaponObject>, line: String) -> Void {
@@ -555,6 +590,18 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     let line = "pass " + IntToString(this.m_passes) + " | before " + IntToString(ArraySize(components)) + " | prototypes " + IntToString(ArraySize(this.m_templates));
     let prototype: ref<entSkinnedMeshComponent>;
     let component: ref<IComponent>;
+    if this.m_freshDex {
+      for component in components {
+        if IsDefined(component) && Equals(component.GetName(), n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136") {
+          this.Trace(weapon, line + " | fresh Dex already present");
+          return;
+        };
+      };
+      let fresh = this.BuildFreshDex();
+      weapon.AddComponent(fresh);
+      this.Trace(weapon, line + " | fresh Dex constructed with resource assigned before AddComponent");
+      return;
+    };
     for prototype in this.m_templates {
       let present = false;
       for component in components {
@@ -589,6 +636,9 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     this.m_handler = null;
     this.m_entity = null;
     this.m_passes = 0;
+    this.m_freshDex = false;
+    this.m_freshHash = 0u;
+    this.m_freshMask = 0u;
     ArrayClear(this.m_templates);
   }
 }
