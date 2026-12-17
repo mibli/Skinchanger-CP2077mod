@@ -1,0 +1,366 @@
+# Skin Shaker shared appearance resources. No legacy bonus recipes or vanilla item overrides.
+$dlc: EP1
+
+Items.SCP_Preset_Achilles_Nusa_Black__nusa2:
+  $base: Items.Preset_Achilles_Nusa_Black
+  appearanceName: nusa2
+  iconPath: scp_weapon_preset_achilles_default_nusa2
+
+Items.SCP_Preset_Achilles_Nusa_Black__nusa2.scpSkinIconPart: n"0:nusa2"
+
+Items.SCP_Preset_Achilles_Nusa_White__nusa1:
+  $base: Items.Preset_Achilles_Nusa_White
+  appearanceName: nusa1
+  iconPath: scp_weapon_preset_achilles_default_nusa1
+
+Items.SCP_Preset_Achilles_Nusa_White__nusa1.scpSkinIconPart: n"0:nusa1"
+
+Items.SCP_Preset_Ajax_Krausser__krausser:
+  $base: Items.Preset_Ajax_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_ajax_default_krausser
+
+Items.SCP_Preset_Ajax_Krausser__krausser.scpSkinIconPart: n"1:krausser"
+
+Items.SCP_Preset_Copperhead_Krausser__krausser:
+  $base: Items.Preset_Copperhead_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_base_copperhead_krausser
+
+Items.SCP_Preset_Copperhead_Krausser__krausser.scpSkinIconPart: n"3:krausser"
+
+Items.SCP_Preset_Crusher_Krausser__krausser:
+  $base: Items.Preset_Crusher_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_crusher_default_krausser
+
+Items.SCP_Preset_Crusher_Krausser__krausser.scpSkinIconPart: n"14:krausser"
+
+Items.SCP_Preset_Grit_Default__default:
+  $base: Items.Preset_Grit_Default
+  appearanceName: default
+  iconPath: scp_weapon_preset_grit_default_default
+
+Items.SCP_Preset_Grit_Default__default.scpSkinIconPart: n"19:default"
+
+Items.SCP_Preset_Grit_Krausser__military2:
+  $base: Items.Preset_Grit_Krausser
+  appearanceName: military2
+  iconPath: scp_weapon_preset_grit_default_military2
+
+Items.SCP_Preset_Grit_Krausser__military2.scpSkinIconPart: n"19:military2"
+
+Items.SCP_Preset_Grit_Neon__neon1:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon1
+  iconPath: scp_weapon_preset_grit_default_neon1
+
+Items.SCP_Preset_Grit_Neon__neon1.scpSkinIconPart: n"19:neon1"
+
+Items.SCP_Preset_Grit_Neon__neon2:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon2
+  iconPath: scp_weapon_preset_grit_default_neon2
+
+Items.SCP_Preset_Grit_Neon__neon2.scpSkinIconPart: n"19:neon2"
+
+Items.SCP_Preset_Grit_Neon__neon3:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon3
+  iconPath: scp_weapon_preset_grit_default_neon3
+
+Items.SCP_Preset_Grit_Neon__neon3.scpSkinIconPart: n"19:neon3"
+
+Items.SCP_Preset_Grit_Neon__neon4:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon4
+  iconPath: scp_weapon_preset_grit_default_neon4
+
+Items.SCP_Preset_Grit_Neon__neon4.scpSkinIconPart: n"19:neon4"
+
+Items.SCP_Preset_Grit_Neon__neon5:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon5
+  iconPath: scp_weapon_preset_grit_default_neon5
+
+Items.SCP_Preset_Grit_Neon__neon5.scpSkinIconPart: n"19:neon5"
+
+Items.SCP_Preset_Grit_Neon__neon6:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon6
+  iconPath: scp_weapon_preset_grit_default_neon6
+
+Items.SCP_Preset_Grit_Neon__neon6.scpSkinIconPart: n"19:neon6"
+
+Items.SCP_Preset_Grit_Neon__neon7:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon7
+  iconPath: scp_weapon_preset_grit_default_neon7
+
+Items.SCP_Preset_Grit_Neon__neon7.scpSkinIconPart: n"19:neon7"
+
+Items.SCP_Preset_Grit_Neon__neon8:
+  $base: Items.Preset_Grit_Neon
+  appearanceName: neon8
+  iconPath: scp_weapon_preset_grit_default_neon8
+
+Items.SCP_Preset_Grit_Neon__neon8.scpSkinIconPart: n"19:neon8"
+
+Items.SCP_Preset_Kyubi_Krausser__krausser:
+  $base: Items.Preset_Kyubi_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_kyubi_default_krausser
+
+Items.SCP_Preset_Kyubi_Krausser__krausser.scpSkinIconPart: n"28:krausser"
+
+Items.SCP_Preset_Lexington_Krausser__krausser:
+  $base: Items.Preset_Lexington_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_base_lexington_krausser
+
+Items.SCP_Preset_Lexington_Krausser__krausser.scpSkinIconPart: n"4:krausser"
+
+Items.SCP_Preset_Metel_Default__default:
+  $base: Items.Preset_Metel_Default
+  appearanceName: default
+  iconPath: scp_weapon_preset_metel_default_default
+
+Items.SCP_Preset_Metel_Default__default.scpSkinIconPart: n"33:default"
+
+Items.SCP_Preset_Metel_Military__military1:
+  $base: Items.Preset_Metel_Military
+  appearanceName: military1
+  iconPath: scp_weapon_preset_metel_default_military1
+
+Items.SCP_Preset_Metel_Military__military1.scpSkinIconPart: n"33:military1"
+
+Items.SCP_Preset_Metel_Military__military2:
+  $base: Items.Preset_Metel_Military
+  appearanceName: military2
+  iconPath: scp_weapon_preset_metel_default_military2
+
+Items.SCP_Preset_Metel_Military__military2.scpSkinIconPart: n"33:military2"
+
+Items.SCP_Preset_Metel_Neon__neon1:
+  $base: Items.Preset_Metel_Neon
+  appearanceName: neon1
+  iconPath: scp_weapon_preset_metel_default_neon1
+
+Items.SCP_Preset_Metel_Neon__neon1.scpSkinIconPart: n"33:neon1"
+
+Items.SCP_Preset_Metel_Neon__neon2:
+  $base: Items.Preset_Metel_Neon
+  appearanceName: neon2
+  iconPath: scp_weapon_preset_metel_default_neon2
+
+Items.SCP_Preset_Metel_Neon__neon2.scpSkinIconPart: n"33:neon2"
+
+Items.SCP_Preset_Metel_Pimp__pimp1:
+  $base: Items.Preset_Metel_Pimp
+  appearanceName: pimp1
+  iconPath: scp_weapon_preset_metel_default_pimp1
+
+Items.SCP_Preset_Metel_Pimp__pimp1.scpSkinIconPart: n"33:pimp1"
+
+Items.SCP_Preset_Metel_Pimp__pimp2:
+  $base: Items.Preset_Metel_Pimp
+  appearanceName: pimp2
+  iconPath: scp_weapon_preset_metel_default_pimp2
+
+Items.SCP_Preset_Metel_Pimp__pimp2.scpSkinIconPart: n"33:pimp2"
+
+Items.SCP_Preset_Nekomata_Krausser__krausser:
+  $base: Items.Preset_Nekomata_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_nekomata_default_krausser
+
+Items.SCP_Preset_Nekomata_Krausser__krausser.scpSkinIconPart: n"34:krausser"
+
+Items.SCP_Preset_Omaha_Krausser__krausser:
+  $base: Items.Preset_Omaha_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_omaha_default_krausser
+
+Items.SCP_Preset_Omaha_Krausser__krausser.scpSkinIconPart: n"37:krausser"
+
+Items.SCP_Preset_Saratoga_Krausser__krausser:
+  $base: Items.Preset_Saratoga_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_saratoga_default_krausser
+
+Items.SCP_Preset_Saratoga_Krausser__krausser.scpSkinIconPart: n"44:krausser"
+
+Items.SCP_Preset_Sor22_Nusa_Black__nusa2:
+  $base: Items.Preset_Sor22_Nusa_Black
+  appearanceName: nusa2
+  iconPath: scp_weapon_preset_sor22_default_nusa2
+
+Items.SCP_Preset_Sor22_Nusa_Black__nusa2.scpSkinIconPart: n"49:nusa2"
+
+Items.SCP_Preset_Sor22_Nusa_White__nusa1:
+  $base: Items.Preset_Sor22_Nusa_White
+  appearanceName: nusa1
+  iconPath: scp_weapon_preset_sor22_default_nusa1
+
+Items.SCP_Preset_Sor22_Nusa_White__nusa1.scpSkinIconPart: n"49:nusa1"
+
+Items.SCP_Preset_Tactician_Krausser__krausser:
+  $base: Items.Preset_Tactician_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_tactician_default_krausser
+
+Items.SCP_Preset_Tactician_Krausser__krausser.scpSkinIconPart: n"50:krausser"
+
+Items.SCP_Preset_Ticon_Default__default:
+  $base: Items.Preset_Ticon_Default
+  appearanceName: default
+  iconPath: scp_weapon_preset_ticon_default_default
+
+Items.SCP_Preset_Ticon_Default__default.scpSkinIconPart: n"52:default"
+
+Items.SCP_Preset_Ticon_Military__military1:
+  $base: Items.Preset_Ticon_Military
+  appearanceName: military1
+  iconPath: scp_weapon_preset_ticon_default_military1
+
+Items.SCP_Preset_Ticon_Military__military1.scpSkinIconPart: n"52:military1"
+
+Items.SCP_Preset_Ticon_Military__military2:
+  $base: Items.Preset_Ticon_Military
+  appearanceName: military2
+  iconPath: scp_weapon_preset_ticon_default_military2
+
+Items.SCP_Preset_Ticon_Military__military2.scpSkinIconPart: n"52:military2"
+
+Items.SCP_Preset_Ticon_Neon__neon1:
+  $base: Items.Preset_Ticon_Neon
+  appearanceName: neon1
+  iconPath: scp_weapon_preset_ticon_default_neon1
+
+Items.SCP_Preset_Ticon_Neon__neon1.scpSkinIconPart: n"52:neon1"
+
+Items.SCP_Preset_Ticon_Neon__neon2:
+  $base: Items.Preset_Ticon_Neon
+  appearanceName: neon2
+  iconPath: scp_weapon_preset_ticon_default_neon2
+
+Items.SCP_Preset_Ticon_Neon__neon2.scpSkinIconPart: n"52:neon2"
+
+Items.SCP_Preset_Ticon_Pimp__pimp1:
+  $base: Items.Preset_Ticon_Pimp
+  appearanceName: pimp1
+  iconPath: scp_weapon_preset_ticon_default_pimp1
+
+Items.SCP_Preset_Ticon_Pimp__pimp1.scpSkinIconPart: n"52:pimp1"
+
+Items.SCP_Preset_Ticon_Pimp__pimp2:
+  $base: Items.Preset_Ticon_Pimp
+  appearanceName: pimp2
+  iconPath: scp_weapon_preset_ticon_default_pimp2
+
+Items.SCP_Preset_Ticon_Pimp__pimp2.scpSkinIconPart: n"52:pimp2"
+
+Items.SCP_Preset_Warden_Default__default:
+  $base: Items.Preset_Warden_Default
+  appearanceName: default
+  iconPath: scp_weapon_preset_warden_default_default
+
+Items.SCP_Preset_Warden_Default__default.scpSkinIconPart: n"55:default"
+
+Items.SCP_Preset_Warden_Krausser__krausser:
+  $base: Items.Preset_Warden_Krausser
+  appearanceName: krausser
+  iconPath: scp_weapon_preset_warden_default_krausser
+
+Items.SCP_Preset_Warden_Krausser__krausser.scpSkinIconPart: n"55:krausser"
+
+Items.SCP_Preset_Warden_Military__military1:
+  $base: Items.Preset_Warden_Military
+  appearanceName: military1
+  iconPath: scp_weapon_preset_warden_default_military1
+
+Items.SCP_Preset_Warden_Military__military1.scpSkinIconPart: n"55:military1"
+
+Items.SCP_Preset_Warden_Military__military2:
+  $base: Items.Preset_Warden_Military
+  appearanceName: military2
+  iconPath: scp_weapon_preset_warden_default_military2
+
+Items.SCP_Preset_Warden_Military__military2.scpSkinIconPart: n"55:military2"
+
+Items.SCP_Preset_Warden_Neon__neon1:
+  $base: Items.Preset_Warden_Neon
+  appearanceName: neon1
+  iconPath: scp_weapon_preset_warden_default_neon1
+
+Items.SCP_Preset_Warden_Neon__neon1.scpSkinIconPart: n"55:neon1"
+
+Items.SCP_Preset_Warden_Neon__neon2:
+  $base: Items.Preset_Warden_Neon
+  appearanceName: neon2
+  iconPath: scp_weapon_preset_warden_default_neon2
+
+Items.SCP_Preset_Warden_Neon__neon2.scpSkinIconPart: n"55:neon2"
+
+Items.SCP_Preset_Warden_Pimp__pimp1:
+  $base: Items.Preset_Warden_Pimp
+  appearanceName: pimp1
+  iconPath: scp_weapon_preset_warden_default_pimp1
+
+Items.SCP_Preset_Warden_Pimp__pimp1.scpSkinIconPart: n"55:pimp1"
+
+Items.SCP_Preset_Warden_Pimp__pimp2:
+  $base: Items.Preset_Warden_Pimp
+  appearanceName: pimp2
+  iconPath: scp_weapon_preset_warden_default_pimp2
+
+Items.SCP_Preset_Warden_Pimp__pimp2.scpSkinIconPart: n"55:pimp2"
+
+Items.SCP_w_att_scope_long_06__default:
+  $base: Items.w_att_scope_long_06
+  visualTags: [ default ]
+  iconPath: scp_scope_long_06_default
+
+Items.SCP_w_att_scope_long_06__default.scpSkinIconPart: n"1002:long_06_default"
+
+Items.SCP_w_att_scope_long_06__military1:
+  $base: Items.w_att_scope_long_06
+  visualTags: [ military1 ]
+  iconPath: scp_scope_long_06_military1
+
+Items.SCP_w_att_scope_long_06__military1.scpSkinIconPart: n"1003:long_06_military1"
+
+Items.SCP_w_att_scope_long_06__military2:
+  $base: Items.w_att_scope_long_06
+  visualTags: [ military2 ]
+  iconPath: scp_scope_long_06_military2
+
+Items.SCP_w_att_scope_long_06__military2.scpSkinIconPart: n"1003:long_06_military2"
+
+Items.SCP_w_att_scope_long_06__neon1:
+  $base: Items.w_att_scope_long_06
+  visualTags: [ neon1 ]
+  iconPath: scp_scope_long_06_neon1
+
+Items.SCP_w_att_scope_long_06__neon1.scpSkinIconPart: n"1003:long_06_neon1"
+
+Items.SCP_w_att_scope_long_06__neon2:
+  $base: Items.w_att_scope_long_06
+  visualTags: [ neon2 ]
+  iconPath: scp_scope_long_06_neon2
+
+Items.SCP_w_att_scope_long_06__neon2.scpSkinIconPart: n"1003:long_06_neon2"
+
+Items.SCP_w_att_scope_long_06__pimp1:
+  $base: Items.w_att_scope_long_06
+  visualTags: [ pimp1 ]
+  iconPath: scp_scope_long_06_pimp1
+
+Items.SCP_w_att_scope_long_06__pimp1.scpSkinIconPart: n"1003:long_06_pimp1"
+
+Items.SCP_w_att_scope_long_06__pimp2:
+  $base: Items.w_att_scope_long_06
+  visualTags: [ pimp2 ]
+  iconPath: scp_scope_long_06_pimp2
+
+Items.SCP_w_att_scope_long_06__pimp2.scpSkinIconPart: n"1003:long_06_pimp2"

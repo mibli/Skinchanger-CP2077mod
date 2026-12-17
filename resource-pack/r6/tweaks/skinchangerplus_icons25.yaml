@@ -1,0 +1,15 @@
+# Skin Shaker shared appearance resources. No legacy bonus recipes or vanilla item overrides.
+UIIcon.scp_weapon25_preset_burya_default_king:
+  $type: gamedataUIIcon_Record
+  atlasPartName: preset_burya_default_king
+  atlasResourcePath: skinchangerplus\icons_25\weapon_icons_1.inkatlas
+
+UIIcon.scp_weapon25_preset_katana_default_witcher_sigil:
+  $type: gamedataUIIcon_Record
+  atlasPartName: preset_katana_default_witcher_sigil
+  atlasResourcePath: skinchangerplus\icons_25\weapon_icons_1.inkatlas
+
+UIIcon.scp_weapon25_preset_knife_default_tw3:
+  $type: gamedataUIIcon_Record
+  atlasPartName: preset_knife_default_tw3
+  atlasResourcePath: skinchangerplus\icons_25\weapon_icons_1.inkatlas

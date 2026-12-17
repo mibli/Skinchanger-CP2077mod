@@ -1,0 +1,9 @@
+# Skin Shaker shared appearance resources. No legacy bonus recipes or vanilla item overrides.
+Items.SCP_Preset_Knife_Boar_Carver__tw3:
+  $base: Items.Preset_Knife_Boar_Carver
+  appearanceName: tw3
+  iconPath: scp_weapon25_preset_knife_default_tw3
+
+Items.SCP_Preset_Knife_Boar_Carver__tw3.scpSkinIconPart: n"2100:preset_knife_default__tw3"
+
+Items.SCP_Preset_Knife_Boar_Carver__tw3.scpLookNameFrom: "Items.Preset_Knife_Boar_Carver"

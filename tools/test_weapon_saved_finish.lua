@@ -1,5 +1,5 @@
 -- Run from repository root with Lua 5.3 or LuaJIT.
-local base="bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/"
+local base="runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/"
 local Resolver=dofile(os.getenv("SCP_WEAPON_RESOLVER_MODULE") or base.."weapon_appearance_resolver.lua")
 local Decals=dofile(os.getenv("SCP_WEAPON_DECALS_MODULE") or base.."weapon_decals.lua")
 local Geometry=dofile(os.getenv("SCP_WEAPON_GEOMETRY_MODULE") or base.."weapon_geometry.lua")

@@ -1,8 +1,0 @@
-$dlc: EP1
-# Skin Changer Plus 1.7.0 - the game's own Coronation and Sihil (Phantom Liberty records) use our inventory icons,
-# so they match their picker pictures. Skipped on games without Phantom Liberty. Every look record based on them
-# sets its own iconPath (SCPJ_Preset_Burya_King__original inherits this one, which is the right icon for it).
-# Hand-added - keep when regenerating with pack_25_icons.py.
-Items.Preset_Burya_King.iconPath: scp_weapon25_preset_burya_default_king
-Items.mq062_King_Gun.iconPath: scp_weapon25_preset_burya_default_king
-Items.Preset_Sword_Sihil.iconPath: scp_weapon25_preset_katana_default_witcher_sigil

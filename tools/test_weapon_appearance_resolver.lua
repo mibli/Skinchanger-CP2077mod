@@ -1,5 +1,5 @@
 -- Run from repository root: lua tools/test_weapon_appearance_resolver.lua
-local Resolver = dofile(os.getenv("SCP_WEAPON_RESOLVER_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_appearance_resolver.lua")
+local Resolver = dofile(os.getenv("SCP_WEAPON_RESOLVER_MODULE") or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_appearance_resolver.lua")
 local hooks, saved = {}, {}
 local function comp(name, hash, look)
   return { GetName = function() return name end, mesh = {hash = hash}, meshAppearance = look }
@@ -48,7 +48,7 @@ Game = {
   GetScriptableServiceContainer = function() return {GetService = function() return probe end} end,
   GetScriptableSystemsContainer = function() return {Get = function() return state end} end,
 }
-SCPSelectionService = { Get = function() return { GetItemModeController = function() return host end } end }
+SSSelectionService = { Get = function() return { GetItemModeController = function() return host end } end }
 CName = { new = function(s) return s end }; TweakDBID = CName
 ItemID = { FromTDBID = function(s) return s end }
 TweakDB = { GetRecord = function() return {} end }
@@ -120,7 +120,7 @@ local cold=Resolver.new()
 local savedNative={hash=0x56B2B254,length=42}
 local coldName="<TDBID:56B2B254:2A>"
 local available=false
-SCPSelectionService.Get=function() return {GetItemModeController=function() return available and host or nil end} end
+SSSelectionService.Get=function() return {GetItemModeController=function() return available and host or nil end} end
 TweakDB.GetRecord=function(_,id) assert(id==savedNative);return {} end
 probe.Arm=function(_,id) assert(id==savedNative);armed=true;return true end
 menu,attached,immediateClose=true,true,true

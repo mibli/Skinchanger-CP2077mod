@@ -1,4 +1,4 @@
-local Logging=dofile(os.getenv("SCP_DEBUG_LOGGING_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/debug_logging.lua")
+local Logging=dofile(os.getenv("SCP_DEBUG_LOGGING_MODULE") or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/debug_logging.lua")
 local lines={}
 local function sink(level,message) lines[#lines+1]={level=level,message=message};return true end
 local path="test-debug-logging-"..tostring(os.time())..".tmp"

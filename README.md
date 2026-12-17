@@ -1,98 +1,77 @@
-# Weapon and Scope Skin Changer Plus
+# Skin Shaker — isolation milestone
 
-This branch contains the standalone [Skin Changer Plus by gramersssss](https://www.nexusmods.com/cyberpunk2077/mods/34227), based on s1spa's original Weapon Skin Changer. Do not install both. The Plus mod page is the reference for its additional features; the original usage and modding notes are retained below.
+Cosmetic-only weapon and scope reconstruction for Cyberpunk 2077. The
+original ItemID, original TweakDB record, stats, mods and attachments stay
+on the inventory item. The runtime can rebuild the equipped rendering
+entity without creating or replacing the owned item.
 
-A framework mod for Cyberpunk 2077 that lets you swap weapon skins directly from the inventory — no console commands, no game restarts.
+This branch is a separate project. The working SkinChangerPlus transmog
+implementation remains on `skinchanger-transmog`. No migration,
+compatibility patch, item-record replacement, bonus stats, extra mod slots,
+attachment tier upgrades or legacy uninstall workflow is included.
 
-Open your inventory, select a weapon, and hit the **SKIN CHANGER** button. A popup shows all available skins for that weapon. Click one to swap.
+## Layout / installation
 
-Stats, upgrades, attachments and item level are preserved after the swap.
+- `runtime/`: install its contents into the game directory.
+  CET module: `SkinShaker`; REDscript classes: `SS*`.
+  Runtime preferences, reconstructed finish recipes, and debug settings
+  are separate from SkinChangerPlus.
+- `resource-pack/`: install its contents into the game directory.
+  These are the shared appearance-only TweakXL records and archive assets.
+  Their existing Items.SCP_ / Items.SCPI_ identifiers, atlas paths and
+  ArchiveXL tags remain unchanged; they are used as *preview sources*,
+  never as inventory replacements.
+- Run `python3 tools/package.py` from the checkout to create two separate
+  installable ZIPs in `dist/`.
 
----
+Requires Cyber Engine Tweaks, REDscript, Codeware, TweakXL and ArchiveXL
+(for the look-tag and secret-look patches). Use this branch with its
+filtered resource pack. Do not copy the full SkinChangerPlus distribution
+into the game alongside it. The optional custom-scope material pack is
+still recognised by its original archive name; its standalone distribution
+has not yet been verified.
 
-## Requirements
+## Test the isolated runtime (before the native UI milestone)
 
-- [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107)
-- [ArchiveXL](https://www.nexusmods.com/cyberpunk2077/mods/4198)
-- [TweakXL](https://www.nexusmods.com/cyberpunk2077/mods/4197)
-- [Codeware](https://www.nexusmods.com/cyberpunk2077/mods/7780)
-- [RedFunctions](https://www.nexusmods.com/cyberpunk2077/mods/32312) (0.7.0 or newer, built for your game patch)
+On a backed-up save with vanilla weapons, equip an original weapon in a
+weapon slot, open the inventory weapon-detail screen, then use CET:
 
----
-
-## Installation
-
-1. Install all requirements listed above
-2. Remove any existing base `SkinChanger` CET and `cp77skinchanger` REDscript folders, then extract the built ZIP into your Cyberpunk 2077 directory
-3. Launch the game
-
-From a source checkout, run `make` (requires Python 3 and Make) to generate the record-name catalogue and create `dist/SkinChangerPlus.zip`. The raw GitHub source ZIP is not an install package.
-
----
-
-## How to use
-
-1. Open **inventory**
-2. Hover over any weapon — a **SKIN CHANGER** button appears
-3. Click it — a popup opens with all available skins for that weapon
-4. Click a skin to apply it
-
----
-
-## For modders — adding your skin
-
-Skin Changer automatically discovers any TweakDB record that follows the naming pattern `Items.Preset_[WeaponFamily]_[SkinName]`. No registration, no config file needed.
-
-### Minimum required YAML record
-
-```yaml
-Items.Preset_Nue_MySkin:
-  $base: Items.Preset_Nue_Default
-  appearanceResourceName: my_skin_app   # key from your factory CSV
-  visualTags:
-    - Default
-  slotPartList:
-    - Items.HandgunPossibleScopesList
-    - Items.RangedWeaponPossibleMuzzleList
-  slotPartListPreset:
-    - Items.Preset_Nue_Default_inline0
-    - Items.Preset_Nue_Default_inline1
-    - Items.Preset_Nue_Default_inline2
-    - Items.Preset_Nue_Default_inline3
+```lua
+print(GetMod("SkinShaker").weapon_looks(0))
+print(GetMod("SkinShaker").weapon_skin(0, "Items.SCP_Preset_Liberty_Default__dex").message)
+print(GetMod("SkinShaker").scope_looks(0))
+print(GetMod("SkinShaker").scope_skin(0, "Items.SCP_w_att_scope_short_01__military1").message)
+print(GetMod("SkinShaker").weapon_skin(0, "original").message)
 ```
 
-**Rules:**
-- Record name must follow `Items.Preset_[WeaponFamily]_[SkinName]` — the family token (`Nue`, `Liberty`, `Unity`, etc.) must match the base weapon
-- Do **not** add `IconicWeapon` tag — the mod filters those out automatically
-- `appearanceResourceName` must be a valid key registered in your ArchiveXL factory CSV
-- Appearance only — no custom stats, no vendor entries needed
+Use a variant listed for your weapon or scope, not necessarily the example.
+Slot numbers are 0–5, and commands reject unsupported or empty slots.
+The existing hidden preview resolver needs the inventory detail screen
+for cold appearance discovery. Close the inventory and inspect the same
+original item. Restore original scope look with `scope_skin(0, "original")`
+and redraw if required.
 
-### How discovery works
+The native left-edge palette buttons and thumbnail picker are deliberately
+the next stage, not part of this test build. The catalogue uses shipped
+appearance records, matches their actual model resource and keeps the
+separate Arasaka/Boar Carver lines distinct. Iconics use their own pinned
+look records. On-demand modded records and legacy inventory records are
+not supported; no compatibility or automatic migration is attempted.
 
-On popup open, `VariantFamilyResolver` scans all `gamedataWeaponItem_Record` entries in TweakDB and filters by four conditions: same weapon family, same rarity tier, no `IconicWeapon` tag, non-empty `appearanceResourceName`. If all pass — your skin appears in the popup.
-
-### Display name
-
-Derived automatically from the record name. `Items.Preset_Nue_DesertEagle` → **"Desert Eagle"**. Underscores become spaces.
-
-### Custom icon (optional)
-
-Add to your record:
-```yaml
-wssSkinIconPath: my_mod\icons\my_skin_icon.inkatlas
-wssSkinIconPart: icon_part_name
+Diagnostics:
+```lua
+print(GetMod("SkinShaker").debug_mode(true, "resolver", "assembly", "refresh"))
+print(GetMod("SkinShaker").weapon_reconstruction_debug())
+print(GetMod("SkinShaker").weapon_saved_finish_status())
 ```
 
-Falls back to the weapon's default HUD icon if not set.
+## Verification
 
----
+Run the Lua regression tests with Lua 5.4 from the checkout root:
+```sh
+for f in tools/test_*.lua; do lua "$f" || exit; done
+```
 
-## Wiki
-
-Full documentation, guides and examples: **[GitHub Wiki](../../wiki)**
-
----
-
-## Credits
-
-Built with [RedScript](https://github.com/jac3km4/redscript), [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks), [ArchiveXL](https://github.com/psiberx/cp2077-archive-xl), [Codeware](https://github.com/psiberx/cp2077-codeware).
+No native compiler or game installation is available in this environment.
+Native compilation, live catalogue coverage, the instant redraw flow,
+cold save recovery, and loading after removal need game-side testing.

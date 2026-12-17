@@ -1,4 +1,4 @@
-local M=dofile(os.getenv("SCP_WEAPON_REFRESH_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_refresh.lua")
+local M=dofile(os.getenv("SCP_WEAPON_REFRESH_MODULE") or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_refresh.lua")
 local menu,ready,variant=false,true,"dex"
 local equipped,held,left="gun",nil,nil
 local preview,puppet
@@ -30,7 +30,7 @@ local ts={
  RemoveItemFromSlot=function(self,owner,slot,destroy,keep,skip)assert(owner==puppet and destroy and not keep and skip);ops[#ops+1]="remove";preview=nil;return true end,
  AddItemToSlot=function(self,owner,slot,id)assert(owner==puppet and id=="gun");ops[#ops+1]="add";preview=ent(id,11,true);return true end
 }
-Game={GetPlayer=function()return p end,GetScriptableSystemsContainer=function()return {Get=function(_,n)return n=="SCPExtrasSystem" and extras or es end}end,GetTransactionSystem=function()return ts end}
+Game={GetPlayer=function()return p end,GetScriptableSystemsContainer=function()return {Get=function(_,n)return n=="SSWeaponRefreshService" and extras or es end}end,GetTransactionSystem=function()return ts end}
 local runtime={ready=function()return ready end,menuOpen=function()return menu end,current=function()return variant end,preview=function()return preview,puppet end}
 local refresh=M.new(runtime,{item_instance_key=function(id)return id end})
 local expected={decal={hashKey="7"}}

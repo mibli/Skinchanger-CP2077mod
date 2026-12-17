@@ -1,4 +1,4 @@
-local G=dofile(os.getenv("SCP_WEAPON_GEOMETRY_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_geometry.lua")
+local G=dofile(os.getenv("SCP_WEAPON_GEOMETRY_MODULE") or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_geometry.lua")
 local function entry(n,h) return {name=n,hashKey=h,hash=h,look="default"} end
 local function map(entries) local r={} for _,e in ipairs(entries) do r[e.name]=e end return r end
 local prefix="w_rifle__custom_model__"

@@ -1,5 +1,5 @@
-local D=dofile(os.getenv("SCP_WEAPON_DECALS_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_decals.lua")
-local G=dofile(os.getenv("SCP_WEAPON_GEOMETRY_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_geometry.lua")
+local D=dofile(os.getenv("SCP_WEAPON_DECALS_MODULE") or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_decals.lua")
+local G=dofile(os.getenv("SCP_WEAPON_GEOMETRY_MODULE") or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_geometry.lua")
 local p="w_custom__test__"
 local function entry(n,h) return {name=n,hashKey=h,hash=h,look="default"} end
 local function map(entries) local t={} for _,e in ipairs(entries) do t[e.name]=e end return t end

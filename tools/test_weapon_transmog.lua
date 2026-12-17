@@ -1,6 +1,6 @@
 -- Run from repository root: lua tools/test_weapon_transmog.lua
 local path = os.getenv("SCP_WEAPON_RUNTIME_MODULE")
-  or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_transmog.lua"
+  or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_transmog.lua"
 local default = "Items.Preset_Nue_Default"
 local gold = "Items.SCP_Preset_Nue_Pimp__pimp1"
 local neon = "Items.SCP_Preset_Nue_Neon__neon2"
@@ -16,7 +16,7 @@ local catalogue = {
   [shigure] = { { id = shigureDefault }, { id = shigure2077 } },
 }
 catalogue["Items.Preset_Nue_Pimp"] = catalogue[default]
-SCPInventoryVariants = {
+SSInventoryVariants = {
   GetVariants = function(id) return catalogue[id] or {} end,
   GetIconicVariants = function() return {} end,
 }
@@ -98,7 +98,7 @@ local weaponData = {
   inspect_weapon_parts = function(d) return d end,
   get_model_for_base_id = function(id) return id:find("Nue", 1, true) and "nue" or "other" end,
 }
-local resolverModule = dofile(os.getenv("SCP_WEAPON_RESOLVER_MODULE") or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/weapon_appearance_resolver.lua")
+local resolverModule = dofile(os.getenv("SCP_WEAPON_RESOLVER_MODULE") or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_appearance_resolver.lua")
 local function map_for(look, components)
   local map = {}
   for _, c in ipairs(components) do map[resolverModule.mesh_key(c)] = look end
@@ -141,8 +141,8 @@ assert(body.meshAppearance.value == "neon2" and loads == 3)
 assert(not runtime.select(selected, "Items.SCP_Preset_Nue_Default__jackie").ok)
 assert(not runtime.select(selected, "Items.SCP_Preset_Omaha_Pimp__pimp1").ok)
 local legacy = { baseId = gold, itemID = "gun" }
--- Accept an existing legacy look as the source, preserving the original ID.
-assert(runtime.select(legacy, neon).ok)
+-- Standalone runtime must never act on an old mod record.
+assert(not runtime.select(legacy, neon).ok)
 assert(memory.gun.variant == neon)
 assert(not runtime.select(legacy, "Items.SCP_Preset_Omaha_Pimp__pimp1").ok)
 runtime.install_icon_hook()
@@ -152,7 +152,7 @@ assert(tile.itemData.IconPath == "gold_icon")
 local otherTile = { itemData = { ID = "other", IconPath = "vanilla" } }
 iconHook(otherTile)
 assert(otherTile.itemData.IconPath == "vanilla")
-assert(runtime.select(legacy, gold).ok and not state:HasPreferences())
+assert(not runtime.select(legacy, gold).ok and state:HasPreferences())
 assert(runtime.select(selected, default).ok and not state:HasPreferences())
 -- Grad's compound weapon class and Shigure's different item/render class
 -- come directly from the in-game dumps. Match the shared family, not class.
@@ -212,46 +212,12 @@ assert(shigureBody.meshAppearance.value == "old" and shigureDecal.calls == 0)
 assert(runtime.forget("gun"))
 data.internalParts, weapon, preview = originalParts, originalWeapon, originalPreview
 
--- Exercise the picker entry and runtime undo/redo. A legacy replacement call
--- is a test failure, including when a look is unsupported or the key is stale.
-local uiPath = os.getenv("SCP_INVENTORY_MODULE")
-  or "bin/x64/plugins/cyber_engine_tweaks/mods/SkinChangerPlus/inventory_ui.lua"
-utils.is_valid_item_id = function() return true end
-utils.has_tag = function() return true end
-utils.get_display_name = function() return "Nue" end
-utils.push = table.insert
-weaponData.variants = { models = { nue = { label = "Nue" } } }
-weaponData.classify_weapon = function() return true end
-weaponData.is_crafted_weapon = function() return false end
-weaponData.get_current_variant_id = function() return nil end
-weaponData.pick_default_variant_id = function() return nil end
-Game.GetScriptableServiceContainer = function() return { GetService = function()
-  return { SetSkinHistory = function() end, NotifySwapFinished = function() end,
-    SkinStepFailed = function() end }
-end } end
-local swapEngine = {
-  get_context = function() return { ts = ts, player = player } end,
-  get_equipped_weapon_slots = function() return {} end,
-  get_inventory_items = function() return { { GetID = function() return "gun" end } } end,
-  perform_swap = function() error("legacy weapon swap called") end,
-}
-local ui = dofile(uiPath)(utils, weaponData, swapEngine)
-ui.weaponTransmog = runtime
-ui.swap_native("gun", default, gold)
-assert(memory.gun.look == "pimp1")
-ui.swap_native("wrong-key", default, neon)
-assert(memory.gun.look == "pimp1")
-ui.swap_native("gun", default, neon)
-assert(memory.gun.look == "neon2")
-ui.step_skin("undo", "gun", default)
-assert(memory.gun.look == "pimp1")
-ui.step_skin("undo", "gun", default)
-assert(not state:HasPreferences())
-ui.step_skin("redo", "gun", default)
-assert(memory.gun.look == "pimp1")
-ui.swap_native("gun", default, "Items.SCP_Preset_Nue_Default__jackie")
-assert(memory.gun.look == "pimp1")
-print("Runtime weapon transmog tests passed")
+-- Exercise standalone selection without UI or any legacy fallback.
+assert(runtime.select(selected,gold).ok)
+assert(memory.gun.look=="pimp1")
+assert(not runtime.select(legacy,neon).ok)
+assert(memory.gun.look=="pimp1")
+print("Standalone runtime weapon transmog passed")
 
 -- During a save reload, the UI blackboard can be absent while the player exists.
 local oldBB,oldPlayer,oldContainer,oldPS=Game.GetBlackboardSystem,Game.GetPlayer,Game.GetScriptableSystemsContainer,Game.GetPlayerSystem
@@ -328,23 +294,3 @@ cold.tick(.25)
 assert(previewBody.meshAppearance.value=="pimp1")
 print("Holstered preview copy identity, ambiguous rejection and deferred material change passed")
 
--- Old record conversion carries the exact selected finish onto the new ID.
-local old = "Items.SCP_Preset_Nue_Pimp__pimp1"
-local bonus = "Items.SCPB2_Preset_Nue_Pimp__pimp1"
-local fallback = "Items.Preset_Nue_Pimp"
-local plan = assert(runtime.planLegacy("legacy", old, default, fallback))
-assert(plan.original == default and plan.variant == gold and plan.look == "pimp1")
-assert(runtime.stageLegacy("replacement", plan))
-assert(memory.replacement.variant == gold)
-runtime.forget("replacement")
-assert(not memory.replacement)
-assert(runtime.planLegacy("legacy", bonus, default, fallback).variant == gold)
-assert(not runtime.planLegacy("legacy", "Items.SCP_Preset_Nue_Default__missing", default, fallback))
-assert(not runtime.planLegacy("legacy", old, grad, grad))
-state:Remember("legacy", CName.new("neon2"), TweakDBID.new(neon))
-assert(runtime.planLegacy("legacy", old, default, fallback).variant == neon)
-state:Forget("legacy")
-local original = assert(runtime.planLegacy("legacy", "Items.SCPB_Preset_Nue_Default__original", default, default))
-assert(original.variant == "" and runtime.stageLegacy("replacement", original))
-assert(not memory.replacement)
-print("Legacy migration maps original, bonus and runtime-preferred finishes; unsupported records fail closed")
