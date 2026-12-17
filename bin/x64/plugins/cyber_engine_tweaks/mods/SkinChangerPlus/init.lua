@@ -64,6 +64,17 @@ local function weapon_diag_log(message)
   if spdlog and spdlog.info then spdlog.info("[Weapon diagnostic] " .. message)
   else print("[Weapon diagnostic] " .. message) end
 end
+-- Explicit file sink for interactive CET console commands. Never call print
+-- here: the console may have replaced print with a wrapper around this sink.
+mod.debug_log = function(...)
+  if not (spdlog and spdlog.info) then return false end
+  local parts = {}
+  for i = 1, select("#", ...) do
+    parts[i] = tostring((select(i, ...)))
+  end
+  local ok = pcall(spdlog.info, "[Console] " .. table.concat(parts, "\t"))
+  return ok
+end
 mod.weapon_dump_rtti = function(...)
   local names = {...}
   if #names == 0 then names = {"UIInGameNotificationQueue", "inkInitialLoadingControllerSupervisor", "inkInitialLoadingScreenLogicController"} end
