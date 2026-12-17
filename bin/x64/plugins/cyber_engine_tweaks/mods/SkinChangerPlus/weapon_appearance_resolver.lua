@@ -97,6 +97,16 @@ end
 function Resolver.new()
   local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {}, decalCapture = false, decalCache = {} }
 
+  -- Debug TDBID strings are not record paths after a cold start. Keep the
+  -- native value supplied by the save, never hash its printed representation.
+  local recordIds = {}
+  function self.bind_id(key, id)
+    if key and key ~= "" and id then recordIds[key] = id end
+  end
+  function self.record_id(key)
+    return recordIds[key] or TweakDBID.new(key)
+  end
+
   local function report(message)
     print("[SkinChangerPlus] Weapon resolver: " .. message)
   end
@@ -190,7 +200,7 @@ function Resolver.new()
   function self.get(variant)
     if not variant or variant == "" then return nil end
     local system = state()
-    local blob = system and system:ResolvedMap(TweakDBID.new(variant)) or ""
+    local blob = system and system:ResolvedMap(self.record_id(variant)) or ""
     if blob == "" then return nil end
     self.sequence = self.sequence + 1
     local entry = self.cache[variant]
@@ -229,9 +239,9 @@ function Resolver.new()
     local job = { variant = variant, elapsed = 0, marker = MARKER .. "_" .. self.nextJob }
     self.active = job
     local ok, err = pcall(function()
-      if not TweakDB:GetRecord(variant) then error("variant record missing: " .. variant) end
+      if not TweakDB:GetRecord(self.record_id(variant)) then error("variant record missing: " .. variant) end
       job.probe = probe()
-      local id = ItemID.FromTDBID(TweakDBID.new(variant))
+      local id = ItemID.FromTDBID(self.record_id(variant))
       if not job.probe or not job.probe:Arm(id) then error("preview probe unavailable") end
       local data = NewObject("InventoryItemPreviewData")
       job.data = data
@@ -283,7 +293,7 @@ function Resolver.new()
     -- Two identical polls after attach prevent caching the partly assembled model.
     if latest and latest == job.previous then
       local sys = state()
-      if sys and sys:StoreResolvedMap(TweakDBID.new(job.variant), latest) then
+      if sys and sys:StoreResolvedMap(self.record_id(job.variant), latest) then
         local ok, descriptors = pcall(geometry_snapshot, latestEntity)
         if ok then
           if not self.geometryCache[job.variant] then

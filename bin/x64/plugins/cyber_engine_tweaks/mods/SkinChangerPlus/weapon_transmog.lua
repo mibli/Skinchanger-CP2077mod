@@ -45,6 +45,7 @@ return function(utils, weaponData, resolver)
   local elapsed = 0
   local cache, cacheCount, sequence = {}, 0, 0
   local reported = {}
+  local variantKeys, variantLabels = {}, {}
 
   local function report_once(message)
     if not reported[message] then
@@ -243,7 +244,43 @@ return function(utils, weaponData, resolver)
   function Runtime.current(weaponID)
     local system = state()
     if not system or system:LookName(weaponID) == "" then return "" end
-    return system:VariantName(weaponID)
+    local name = system:VariantName(weaponID)
+    local raw = system:Variant(weaponID)
+    -- Hash and length are the actual identity; ToStringDEBUG is only a label.
+    -- Preserve the same cache/queue key even if a later lookup registers a name.
+    local rawKey = tostring(raw.hash) .. ":" .. tostring(raw.length)
+    local key = variantKeys[rawKey]
+    if not key then
+      if not variant_parts(name) then
+        -- Recover a human-readable name from the existing catalogue by exact
+        -- TDBID identity, not merely by matching a skin tag.
+        local base = utils.base_id_from_item_id(weaponID)
+        local bases = {base, source_base(base)}
+        for _, b in ipairs(bases) do
+          if not variant_parts(name) then
+            for _, getter in ipairs({SCPInventoryVariants.GetVariants, SCPInventoryVariants.GetIconicVariants}) do
+              local ok, options = pcall(getter, b)
+              if ok then
+                for _, option in ipairs(options or {}) do
+                  local candidate = TweakDBID.new(option.id)
+                  if candidate.hash == raw.hash and candidate.length == raw.length then
+                    name = option.id
+                    break
+                  end
+                end
+              end
+              if variant_parts(name) then break end
+            end
+          end
+        end
+        report_once("recovered saved variant " .. name .. " from native ID " .. rawKey)
+      end
+      key = name
+      variantKeys[rawKey] = key
+    end
+    if variant_parts(name) then variantLabels[key] = name end
+    resolver.bind_id(key, raw)
+    return key
   end
 
   function Runtime.select(weapon, target)
@@ -286,8 +323,9 @@ return function(utils, weaponData, resolver)
     if not system or not system:Remember(weapon.itemID, CName.new(look), TweakDBID.new(target)) then
       return { ok = false, message = "Could not store weapon finish." }
     end
-    resolver.request(target, true)
-    if Runtime.decals then Runtime.decals.queue(weapon.itemID, target) end
+    local key = Runtime.current(weapon.itemID)
+    resolver.request(key, true)
+    if Runtime.decals then Runtime.decals.queue(weapon.itemID, key) end
     elapsed = POLL_INTERVAL
     local message = deferred and ("Weapon finish saved; applies to compatible meshes when available: " .. look)
       or ("Runtime weapon finish: " .. look)
@@ -341,7 +379,8 @@ return function(utils, weaponData, resolver)
         if not Game.GetPlayer() then return end
         local data = controller.itemData
         if not data then return end
-        local variant = Runtime.current(data.ID)
+        local key = Runtime.current(data.ID)
+        local variant = variantLabels[key] or key
         if not variant_parts(variant) then return end
         local icon = TweakDB:GetFlat(variant .. ".iconPath")
         if type(icon) == "string" and icon ~= "" then

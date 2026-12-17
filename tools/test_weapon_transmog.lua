@@ -24,11 +24,17 @@ local memory, loaded, loads, iconHook = {}, false, 0, nil
 local state = {}
 function state:HasPreferences() return next(memory) ~= nil end
 function state:LookName(id) return memory[id] and memory[id].look or "" end
-function state:VariantName(id) return memory[id] and memory[id].variant or "" end
-function state:Remember(id, look, variant) memory[id] = { look = look.value, variant = variant }; return true end
+local debugUnknown=false
+function state:VariantName(id) return memory[id] and (debugUnknown and "<TDBID:56B2B254:2A>" or memory[id].variant) or "" end
+function state:Variant(id) return memory[id] and TweakDBID.new(memory[id].variant) end
+function state:Remember(id, look, variant) memory[id] = { look = look.value, variant = variant.name }; return true end
 function state:Forget(id) memory[id] = nil end
 CName = { new = function(value) return { value = value } end }
-TweakDBID = { new = function(value) return value end }
+local hashes, hashCount = {}, 0
+TweakDBID = { new = function(value)
+  if not hashes[value] then hashCount=hashCount+1;hashes[value]=hashCount end
+  return {name=value,hash=hashes[value],length=#value}
+end }
 TweakDB = { GetRecord = function() return {} end, GetFlat = function(_, path)
   if path == shigureDefault .. ".iconPath" then return "shigure_clean_icon" end
   if path == shigure2077 .. ".iconPath" then return "shigure_worn_icon" end
@@ -112,6 +118,7 @@ local resolver = {
   get = function(id) return maps[id] end,
   mesh_key = resolverModule.mesh_key,
   request = function() end,
+  bind_id = function(key,id) assert(id and id.hash) end,
   tick = function() end,
   shutdown = function() end,
 }
@@ -263,3 +270,17 @@ assert(not runtime.ready())
 Game.GetScriptableSystemsContainer=oldContainer
 assert(runtime.ready())
 print("Transient world and preview availability tests passed")
+
+-- A fresh Lua session cannot depend on the debug name being registered.
+debugUnknown=true
+local cold=dofile(path)(utils,weaponData,resolver)
+assert(cold.current("gun")==gold, "recover exact name from catalogue using native ID")
+-- Even if a modded catalogue entry is unavailable, the raw native ID is bound.
+local bound
+resolver.bind_id=function(key,id) bound={key=key,id=id} end
+memory.gun={look="unknown",variant="Items.SCP_Preset_Unknown__custom"}
+local unknown=cold.current("gun")
+assert(unknown=="<TDBID:56B2B254:2A>" and bound.id.name==memory.gun.variant)
+debugUnknown=false
+assert(cold.current("gun")==unknown, "do not change a pending job's key on name registration")
+print("Cold-start native ID recovery passed")

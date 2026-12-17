@@ -82,6 +82,14 @@ assert(saved.variant1 and not armed and cleared == 1 and closed == 1 and disarme
 local map = r.get("variant1")
 assert(map["custom_model\t999"] == "custom_finish" and next(map, "custom_model\t999") == nil)
 r.request("variant1"); r.tick(0.25); assert(opened == 1)
+-- Cold-load unknown debug name must be passed to the preview and cache as the
+-- actual saved TDBID, never reconstructed from the printed name.
+local coldKey, rawID = "<TDBID:56B2B254:2A>", {hash=0x56B2B254,length=42}
+r.bind_id(coldKey,rawID)
+assert(r.record_id(coldKey)==rawID)
+saved[rawID]=saved.variant1
+assert(r.get(coldKey)["custom_model\t999"]=="custom_finish")
+
 hooks.init({data = {itemName = "normal player preview"}})
 -- Interrupt an unfinished resolution by closing inventory.
 attached = false
@@ -104,3 +112,23 @@ assert(opened == 4 and not saved.variant4)
 assert(not r.enable(true))
 r.shutdown()
 print("Weapon appearance resolver tests passed")
+-- A cold-start request survives absent inventory host and uses the native ID
+-- throughout the actual assembly once the existing preview host is available.
+collectgarbage=realCollect
+local cold=Resolver.new()
+local savedNative={hash=0x56B2B254,length=42}
+local coldName="<TDBID:56B2B254:2A>"
+local available=false
+SCPSelectionService.Get=function() return {GetItemModeController=function() return available and host or nil end} end
+TweakDB.GetRecord=function(_,id) assert(id==savedNative);return {} end
+probe.Arm=function(_,id) assert(id==savedNative);armed=true;return true end
+menu,attached,immediateClose=true,true,true
+cold.install_hooks();cold.enable(true);cold.bind_id(coldName,savedNative)
+cold.request(coldName)
+local before=opened
+cold.tick(.25);assert(opened==before and #cold.queue==1)
+available=true
+cold.tick(.25);assert(opened==before+1 and controller.data.itemID==savedNative)
+cold.tick(.25);cold.tick(.25)
+assert(saved[savedNative] and cold.get(coldName)["custom_model\t999"]=="custom_finish")
+print("Cold-start native ID preview and late host availability passed")

@@ -149,7 +149,7 @@ function Decals.new(resolver,runtime,utils,geometry)
       clear()
     end
     local sys=service()
-    if not sys or not sys:Arm(id,TweakDBID.new(variant)) then log("assembly bridge refused item"); return false end
+    if not sys or not sys:Arm(id,resolver.record_id and resolver.record_id(variant) or TweakDBID.new(variant)) then log("assembly bridge refused item"); return false end
     for _,entry in ipairs(plan) do
       if not sys:AddPrototype(prototypes[entry.name]) then sys:Clear();log("prototype refused: "..entry.name);return false end
     end
