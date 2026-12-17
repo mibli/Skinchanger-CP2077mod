@@ -86,18 +86,14 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     return this.m_dexProbeStored && this.SameInstance(this.m_dexProbeItem, item) && this.Variant(item) == t"Items.SCP_Preset_Liberty_Default__dex";
   }
 
-  public func GetDexProbeID(item: ItemID) -> CRUID {
-    if this.HasDexProbeID(item) { return this.m_dexProbeID; };
-    let empty: CRUID;
-    return empty;
+  public func ApplyDexProbeID(item: ItemID, assembler: ref<SCPWeaponDecalAssembler>) -> Bool {
+    if !this.HasDexProbeID(item) || !IsDefined(assembler) { return false; };
+    return assembler.SetFreshDexID(this.m_dexProbeID);
   }
 
   public func ClearDexProbeID() -> Void {
-    let emptyID: CRUID;
-    let emptyItem: ItemID;
+    // The validity bit gates the fixed-size probe. No default CRUID local.
     this.m_dexProbeStored = false;
-    this.m_dexProbeID = emptyID;
-    this.m_dexProbeItem = emptyItem;
   }
 
   public func ResolvedMap(variant: TweakDBID) -> String {
@@ -590,8 +586,8 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   public func UseSavedFreshDexID() -> Bool {
     if !this.m_freshDex || !this.IsArmed() { return false; };
     let system = SCPRuntimeWeaponSystem.Get();
-    if !IsDefined(system) || !system.HasDexProbeID(this.m_item) { return false; };
-    return this.SetFreshDexID(system.GetDexProbeID(this.m_item));
+    if !IsDefined(system) { return false; };
+    return system.ApplyDexProbeID(this.m_item, this);
   }
 
   // Build independent bindings for each component request; do not clone
