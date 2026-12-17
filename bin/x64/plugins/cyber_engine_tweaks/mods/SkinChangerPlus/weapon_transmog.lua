@@ -54,7 +54,8 @@ return function(utils, weaponData, resolver)
   end
 
   local function state()
-    return Game.GetScriptableSystemsContainer():Get("SCPRuntimeWeaponSystem")
+    local container = Game.GetScriptableSystemsContainer()
+    return container and container:Get("SCPRuntimeWeaponSystem")
   end
 
   local function evict_one()
@@ -141,11 +142,33 @@ return function(utils, weaponData, resolver)
 
   -- A copied preview must correspond to this exact inventory item.
   -- Absence of a rendered assembly is normal for an inventory item.
-  function Runtime.preview()
+  local function ui_board()
     local defs = Game.GetAllBlackboardDefs()
-    local menu = Game.GetBlackboardSystem():Get(defs.UI_System):GetBool(defs.UI_System.IsInMenu)
-    local puppet = menu and Game.GetPlayerSystem():GetInventoryPuppet()
-    return puppet and puppet:IsAttached() and Game.GetTransactionSystem():GetItemInSlot(puppet, TweakDBID.new("AttachmentSlots.WeaponRight"))
+    local system = Game.GetBlackboardSystem()
+    local ui = defs and defs.UI_System
+    return system and ui and system:Get(ui), ui
+  end
+
+  -- A save reload can temporarily leave the player or UI blackboard undefined.
+  -- Missing world context is not a request to discard an armed decal plan.
+  function Runtime.ready()
+    if not Game.GetPlayer() or not state() or not Game.GetTransactionSystem() then return false end
+    local board = ui_board()
+    return not not board
+  end
+
+  function Runtime.menuOpen()
+    local board, ui = ui_board()
+    return board and board:GetBool(ui.IsInMenu) == true or false
+  end
+
+  function Runtime.preview()
+    if not Runtime.menuOpen() then return nil end
+    local system = Game.GetPlayerSystem()
+    local puppet = system and system:GetInventoryPuppet()
+    local ts = Game.GetTransactionSystem()
+    if not puppet or not puppet:IsAttached() or not ts then return nil end
+    return ts:GetItemInSlot(puppet, TweakDBID.new("AttachmentSlots.WeaponRight")), puppet
   end
 
   local function selected_assembly(player, ts, id)
@@ -154,8 +177,7 @@ return function(utils, weaponData, resolver)
     if weapon and weapon:IsAttached() and key ~= "" and key == utils.item_instance_key(weapon:GetItemID()) then
       return weapon
     end
-    local preview = Game.GetPlayerSystem():GetInventoryPuppet()
-    preview = preview and preview:IsAttached() and ts:GetItemInSlot(preview, TweakDBID.new("AttachmentSlots.WeaponRight"))
+    local preview = Runtime.preview()
     if preview then
       local previewKey = utils.item_instance_key(preview:GetItemID())
       local expected = utils.item_instance_key(ts:CreatePreviewItemID(id))
@@ -165,7 +187,8 @@ return function(utils, weaponData, resolver)
 
   function Runtime.assemblyFor(id)
     local player = Game.GetPlayer()
-    return player and selected_assembly(player, Game.GetTransactionSystem(), id)
+    local ts = Game.GetTransactionSystem()
+    return player and ts and selected_assembly(player, ts, id)
   end
 
   local function refresh()
@@ -174,17 +197,14 @@ return function(utils, weaponData, resolver)
     local system = state()
     if not system or (not system:HasPreferences() and not (Runtime.geometry and Runtime.geometry.hasWork())) then return end
     local ts = Game.GetTransactionSystem()
-    local slot = TweakDBID.new("AttachmentSlots.WeaponRight")
+    if not ts then return end
     local weapon = player:GetWeaponRight()
     local liveID = weapon and weapon:GetItemID()
     if liveID then
       apply(weapon, ts:GetItemData(player, liveID), Runtime.current(liveID))
     end
 
-    local defs = Game.GetAllBlackboardDefs()
-    local menu = Game.GetBlackboardSystem():Get(defs.UI_System):GetBool(defs.UI_System.IsInMenu)
-    local puppet = menu and Game.GetPlayerSystem():GetInventoryPuppet()
-    local preview = puppet and puppet:IsAttached() and ts:GetItemInSlot(puppet, slot)
+    local preview, puppet = Runtime.preview()
     if not preview then return end
     local id = preview:GetItemID()
     local variant = Runtime.current(id)

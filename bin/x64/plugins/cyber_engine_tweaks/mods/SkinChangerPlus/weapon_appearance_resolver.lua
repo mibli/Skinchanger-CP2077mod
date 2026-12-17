@@ -88,7 +88,10 @@ end
 
 local function menu_open()
   local defs = Game.GetAllBlackboardDefs()
-  return Game.GetPlayer() and Game.GetBlackboardSystem():Get(defs.UI_System):GetBool(defs.UI_System.IsInMenu)
+  local system = Game.GetBlackboardSystem()
+  local ui = defs and defs.UI_System
+  local board = system and ui and system:Get(ui)
+  return Game.GetPlayer() and board and board:GetBool(ui.IsInMenu)
 end
 
 function Resolver.new()

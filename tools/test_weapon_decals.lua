@@ -99,3 +99,19 @@ variant="default"
 auto.tick(.25);assert(not s.armed and rc[1].enabled==false)
 rc[1].enabled=true;auto.tick(.25);assert(rc[1].enabled==false)
 print("Cached redraw visibility, item isolation and geometry source filtering passed")
+
+-- World reload must not clear desired state merely because the native
+-- preference service/blackboard is temporarily unavailable.
+variant="special"
+held=recycled
+assert(auto.test(true)==1 and s.armed)
+local ready=false
+runtime.ready=function() return ready end
+variant=""
+auto.tick(.25)
+assert(s.armed)
+ready=true
+variant="special"
+auto.tick(.25)
+assert(s.armed and rc[1].enabled==true)
+print("Temporary world unavailability leaves an armed plan intact")

@@ -193,6 +193,11 @@ function Decals.new(resolver,runtime,utils,geometry)
     pending=nil
     if result==0 then log("selected finish needs no additional decals")
     elseif result==false then log("automatic decal plan refused") end
+    -- Refresh after a successful automatic plan, never before native arming.
+    if runtime.refreshBridge and type(result)=="number" and
+       (result>0 or next(ownership(job.key,false) or {})) then
+      runtime.refreshBridge.queue(job.id,job.variant,result>0 and active and active.expected or {})
+    end
   end
   local function reconcile(w)
     if not w or not w:IsAttached() then return end
@@ -257,6 +262,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     elapsed=elapsed+(dt or 0)
     if elapsed<0.25 then return end
     elapsed=0
+    if runtime.ready and not runtime.ready() then return end
     if active and runtime.current(active.id)~=active.variant then clear() end
     if pending then prepare_pending() end
     local live=drawn()

@@ -245,3 +245,21 @@ assert(memory.gun.look == "pimp1")
 ui.swap_native("gun", default, "Items.SCP_Preset_Nue_Default__jackie")
 assert(memory.gun.look == "pimp1")
 print("Runtime weapon transmog tests passed")
+
+-- During a save reload, the UI blackboard can be absent while the player exists.
+local oldBB,oldPlayer,oldContainer,oldPS=Game.GetBlackboardSystem,Game.GetPlayer,Game.GetScriptableSystemsContainer,Game.GetPlayerSystem
+Game.GetBlackboardSystem=function() return {Get=function() return nil end} end
+assert(runtime.preview()==nil and not runtime.ready())
+runtime.tick(.25)
+Game.GetBlackboardSystem=oldBB
+Game.GetPlayerSystem=function() return nil end
+assert(runtime.preview()==nil)
+Game.GetPlayerSystem=oldPS
+Game.GetPlayer=function() return nil end
+assert(not runtime.ready())
+Game.GetPlayer=oldPlayer
+Game.GetScriptableSystemsContainer=function() return nil end
+assert(not runtime.ready())
+Game.GetScriptableSystemsContainer=oldContainer
+assert(runtime.ready())
+print("Transient world and preview availability tests passed")

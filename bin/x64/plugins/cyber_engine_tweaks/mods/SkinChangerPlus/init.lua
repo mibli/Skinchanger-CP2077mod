@@ -44,6 +44,9 @@ mod.weapon_geometry_enable = function(value)
 end
 local weaponDecals = dofile("weapon_decals.lua").new(weaponResolver, weaponTransmog, utils, weaponGeometryModule)
 weaponTransmog.decals = weaponDecals
+local weaponRefresh = dofile("weapon_refresh.lua").new(weaponTransmog, utils)
+weaponTransmog.refreshBridge = weaponRefresh
+mod.weapon_refresh_enable = function(value) return weaponRefresh.enable(value == true) end
 mod.weapon_decals_enable = function(value)
   if value ~= false and not mod.weapon_geometry_enable(true) then return false end
   return weaponDecals.enable(value ~= false)
@@ -223,6 +226,8 @@ registerForEvent("onUpdate", function(deltaTime)
     print("[SkinChangerPlus] Decal test failed: " .. tostring(decalError))
     pcall(weaponDecals.clear)
   end
+  local refreshOK, refreshErr = pcall(weaponRefresh.tick, deltaTime)
+  if not refreshOK then print("[SkinChangerPlus] Weapon refresh failed: " .. tostring(refreshErr)) end
   local okCp, cpErr = pcall(colourPreview.tick, deltaTime)
   if not okCp then
     print("[SkinChangerPlus] colour preview step failed: " .. tostring(cpErr))
