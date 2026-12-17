@@ -5,6 +5,10 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   private persistent let m_weapons: array<ItemID>;
   private persistent let m_looks: array<CName>;
   private persistent let m_variants: array<TweakDBID>;
+  // Explicit one-item persistence experiment; never populated by normal play.
+  private persistent let m_dexProbeStored: Bool;
+  private persistent let m_dexProbeItem: ItemID;
+  private persistent let m_dexProbeID: CRUID;
   // A bounded session cache of engine-resolved component appearances.
   // Never contains entities, resource handles or inventory objects.
   private let m_resolvedVariants: array<TweakDBID>;
@@ -68,6 +72,34 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
     return TDBID.ToStringDEBUG(this.Variant(id));
   }
 
+  public func StoreDexProbeID(item: ItemID, componentID: CRUID) -> Bool {
+    let i = this.Find(item);
+    if i < 0 { return false; };
+    if this.m_variants[i] != t"Items.SCP_Preset_Liberty_Default__dex" { return false; };
+    this.m_dexProbeItem = this.m_weapons[i];
+    this.m_dexProbeID = componentID;
+    this.m_dexProbeStored = true;
+    return true;
+  }
+
+  public func HasDexProbeID(item: ItemID) -> Bool {
+    return this.m_dexProbeStored && this.SameInstance(this.m_dexProbeItem, item) && this.Variant(item) == t"Items.SCP_Preset_Liberty_Default__dex";
+  }
+
+  public func GetDexProbeID(item: ItemID) -> CRUID {
+    if this.HasDexProbeID(item) { return this.m_dexProbeID; };
+    let empty: CRUID;
+    return empty;
+  }
+
+  public func ClearDexProbeID() -> Void {
+    let emptyID: CRUID;
+    let emptyItem: ItemID;
+    this.m_dexProbeStored = false;
+    this.m_dexProbeID = emptyID;
+    this.m_dexProbeItem = emptyItem;
+  }
+
   public func ResolvedMap(variant: TweakDBID) -> String {
     let i: Int32 = 0;
     while i < ArraySize(this.m_resolvedVariants) {
@@ -97,6 +129,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   }
 
   public func Forget(id: ItemID) -> Void {
+    if this.m_dexProbeStored && this.SameInstance(this.m_dexProbeItem, id) { this.ClearDexProbeID(); };
     let i = this.Find(id);
     while i >= 0 {
       ArrayErase(this.m_weapons, i);
@@ -550,6 +583,15 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     this.m_freshID = id;
     this.m_freshHasID = true;
     return true;
+  }
+
+  // Keep the save-to-assembly handoff native. CET never needs to recreate
+  // the CRUID from its 64-bit numerical representation.
+  public func UseSavedFreshDexID() -> Bool {
+    if !this.m_freshDex || !this.IsArmed() { return false; };
+    let system = SCPRuntimeWeaponSystem.Get();
+    if !IsDefined(system) || !system.HasDexProbeID(this.m_item) { return false; };
+    return this.SetFreshDexID(system.GetDexProbeID(this.m_item));
   }
 
   // Build independent bindings for each component request; do not clone
