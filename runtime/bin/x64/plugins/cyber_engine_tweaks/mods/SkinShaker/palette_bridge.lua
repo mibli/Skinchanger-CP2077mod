@@ -1,0 +1,54 @@
+-- Typed, one-shot REDscript -> CET message; no slot-index or same-model fallback.
+return function(reader, parts, weapon, scope, utils, log)
+  local bridge={}
+  local function service()
+    local c=Game.GetScriptableServiceContainer()
+    return c and c:GetService(CName.new("SSPaletteService"))
+  end
+  function bridge.ready(value)
+    local s=service()
+    if s then s:SetReady(value == true) end
+  end
+  local function same(a,b)
+    if not utils.is_valid_item_id(a) or not utils.is_valid_item_id(b) then return false end
+    return utils.item_instance_key(a)==utils.item_instance_key(b)
+      and utils.base_id_from_item_id(a)==utils.base_id_from_item_id(b)
+  end
+  function bridge.apply(cmd)
+    if not cmd or type(cmd.target)~="string" or cmd.target=="" then
+      return {ok=false,message="Invalid palette command."}
+    end
+    local entry=nil
+    for i=0,5 do
+      local candidate=reader.slot(i)
+      if candidate and same(candidate.itemID,cmd.weapon) then
+        entry=candidate
+        break
+      end
+    end
+    if not entry then return {ok=false,message="Selected weapon is no longer equipped."} end
+    if cmd.isScope then
+      local player=Game.GetPlayer()
+      local ts=Game.GetTransactionSystem()
+      local data=player and ts and ts:GetItemData(player,entry.itemID)
+      local fitted=data and reader.find_scope_part(parts.inspect_weapon_parts(data))
+      if not fitted or not same(fitted.itemID,cmd.scope) then
+        return {ok=false,message="Selected scope is no longer fitted to that weapon."}
+      end
+      return scope.select(entry,cmd.target)
+    end
+    return weapon.select(entry,cmd.target)
+  end
+  function bridge.tick()
+    local s=service()
+    if not s then return end
+    local cmd=s:Take()
+    if not cmd then return end
+    local result=bridge.apply(cmd)
+    if result.ok then
+      log.trace("inventory",result.message)
+      s:Refresh(cmd)
+    else log.warn("inventory",result.message) end
+  end
+  return bridge
+end

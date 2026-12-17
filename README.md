@@ -31,10 +31,18 @@ into the game alongside it. The optional custom-scope material pack is
 still recognised by its original archive name; its standalone distribution
 has not yet been verified.
 
-## Test the isolated runtime (before the native UI milestone)
+## Native palette and runtime testing
 
 On a backed-up save with vanilla weapons, equip an original weapon in a
-weapon slot, open the inventory weapon-detail screen, then use CET:
+weapon slot and open its inventory detail screen. A small palette button sits
+to the left of the weapon tile; a second appears by a supported fitted scope.
+Click either to open a paged thumbnail picker, then select a finish (or
+Original appearance). Selecting a finish closes the picker and refreshes the
+matching detail column; closing without choosing makes no change. Both buttons
+use the exact equipped weapon and fitted scope IDs. The runtime rejects stale
+selections if either item was replaced while the picker was open.
+
+The original console commands remain available for testing:
 
 ```lua
 print(GetMod("SkinShaker").weapon_looks(0))
@@ -55,11 +63,11 @@ Inventory icons are resolved directly in REDscript from the saved item
 preference, at the inventory data construction and UI item icon getter stages.
 The original item and the native icon loader are unchanged; missing records or
 empty icon paths retain the vanilla result. Reopen inventory to refresh an
-existing tile; this does not force a rebuild or preload icon resources.
+existing tile after a console change; the palette explicitly refreshes its
+selected detail column. No atlas preloading or full inventory rebuild is added.
 
-The native left-edge palette buttons and thumbnail picker are deliberately
-the next stage, not part of this test build. The catalogue uses shipped
-appearance records, matches their actual model resource and keeps the
+The palette uses the existing runtime catalogue. It uses shipped appearance
+records, matches their actual model resource and keeps the
 separate Arasaka/Boar Carver lines distinct. Iconics use their own pinned
 look records. On-demand modded records and legacy inventory records are
 not supported; no compatibility or automatic migration is attempted.
@@ -79,5 +87,7 @@ for f in tools/test_*.lua; do lua "$f" || exit; done
 ```
 
 No native compiler or game installation is available in this environment.
-Native compilation, live catalogue coverage, the instant redraw flow,
-cold save recovery, and loading after removal need game-side testing.
+Native compilation, button placement/clipping, pointer and controller input,
+popup open/close behaviour, live catalogue coverage, instant redraw, cold save
+recovery, and loading after removal need game-side testing. The initial palette
+does not include per-finish swatch tints or legacy extra buttons.

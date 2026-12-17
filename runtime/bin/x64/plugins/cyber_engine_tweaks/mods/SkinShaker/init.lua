@@ -315,8 +315,7 @@ mod.scope_transmog_clear = function()
   return scopeTransmog.forget(weapon:GetItemID())
 end
 
--- Temporary CET-facing selection surface, deliberately independent of any
--- SkinChangerPlus UI. Stage two will add the native left-edge palette buttons.
+-- CET-facing diagnostic selection surface, independent of the native palette.
 local finishes = dofile("finish_api.lua")(reader, weaponData, weaponTransmog, scopeTransmog, {
   GetVariants=function(id) return SSInventoryVariants.GetVariants(id) end,
   GetIconicVariants=function(id) return SSInventoryVariants.GetIconicVariants(id) end,
@@ -329,6 +328,8 @@ mod.scope_looks = finishes.scope_looks
 mod.scope_diagnostics = finishes.scope_diagnostics
 mod.scope_skin = finishes.scope_skin
 
+local palette = dofile("palette_bridge.lua")(reader, weaponData, weaponTransmog, scopeTransmog, utils, logging)
+
 local function guarded(label, fn, ...)
   local ok, err=pcall(fn,...)
   if not ok then logging.warn("lifecycle",label..": "..tostring(err)) end
@@ -340,10 +341,12 @@ registerForEvent("onInit",function()
     if mod.weapon_decals_enable(true) then mod.weapon_refresh_enable(true) end
   end)
   mod.ready=true
+  guarded("palette ready",palette.ready,true)
   logging.trace("lifecycle","Skin Shaker runtime ready")
 end)
 registerForEvent("onUpdate",function(dt)
   if not mod.ready then return end
+  guarded("palette selection",palette.tick)
   guarded("scope updates",scopeTransmog.tick,dt)
   guarded("resolver visibility",weaponResolver.hide_worker)
   guarded("weapon runtime",weaponTransmog.tick,dt)
@@ -351,6 +354,7 @@ registerForEvent("onUpdate",function(dt)
   guarded("refresh updates",weaponRefresh.tick,dt)
 end)
 registerForEvent("onShutdown",function()
+  guarded("palette shutdown",palette.ready,false)
   guarded("decal cleanup",weaponDecals.clear)
   guarded("resolver shutdown",weaponResolver.shutdown)
 end)

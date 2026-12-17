@@ -20,6 +20,7 @@ protected cb func OnInitialize() -> Bool {
   let result = wrappedMethod();
   let service = SSSelectionService.Get();
   if IsDefined(service) { service.SetItemModeController(this); };
+  this.SSUpdatePalettes();
   return result;
 }
 
@@ -28,6 +29,7 @@ private final func SetEquipmentArea(equipmentArea: gamedataEquipmentArea) -> Voi
   wrappedMethod(equipmentArea);
   let service = SSSelectionService.Get();
   if IsDefined(service) { service.SetItemModeController(this); };
+  this.SSUpdatePalettes();
 }
 
 // The one equipment helper formerly embedded in GameplayExtras. It queues a
