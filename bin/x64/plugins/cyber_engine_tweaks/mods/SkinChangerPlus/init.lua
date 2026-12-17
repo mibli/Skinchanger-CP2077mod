@@ -84,6 +84,63 @@ mod.weapon_dump_rtti = function(...)
   end
   print("[SkinChangerPlus] RTTI dumps written to SkinChangerPlus.log (or console if logger unavailable)")
 end
+-- Inspect the real target component before Clone() discards native resource
+-- state. The callback is one-shot and retains no entity or component handles.
+mod.weapon_decal_dump = function(mode, needle)
+  needle = needle or "decal_d01_dex"
+  local function inspect(entity, label)
+    if not entity or not entity:IsAttached() then return false end
+    local function properties(obj, class, prefix)
+      local ok, dump = pcall(function() return tostring(DumpType(class, true)) end)
+      if not ok then weapon_diag_log(prefix .. " RTTI unavailable: " .. tostring(dump)); return end
+      local inProperties = false
+      for line in dump:gmatch("[^\r\n]+") do
+        if line:find("properties:", 1, true) then inProperties = true
+        elseif inProperties then
+          if line:match("^%s*}%s*,?%s*$") then break end
+          local name, typ = line:match("^%s*([%w_]+):%s*(.-),?%s*$")
+          if name then
+            local read, value = pcall(function() return obj[name] end)
+            weapon_diag_log(prefix .. "." .. name .. " (" .. typ .. ") = " ..
+              (read and tostring(value) or ("unavailable: " .. tostring(value))))
+          end
+        end
+      end
+    end
+    for _, c in ipairs(entity:GetComponents()) do
+      local name = tostring(c:GetName())
+      if name:find(needle, 1, true) then
+        weapon_diag_log("Decal inspection " .. tostring(label) .. ": " .. name)
+        properties(c, "entSkinnedMeshComponent", "component")
+        for _, key in ipairs({"mesh", "skinning", "localTransform", "parentTransform"}) do
+          local ok, v = pcall(function() return c[key] end)
+          if ok and v then
+            local got, class = pcall(function() return v:GetClassName() end)
+            if got and class then
+              local className = tostring(class):match("%[%[%s*(.-)%s*%-%-%]%]") or tostring(class)
+              properties(v, className, key)
+            end
+            for _, field in ipairs({"hash", "bindName", "enabled", "position", "orientation", "scale", "Position", "Orientation"}) do
+              local read, value = pcall(function() return v[field] end)
+              if read and value ~= nil then weapon_diag_log(key .. "." .. field .. " = " .. tostring(value)) end
+            end
+          end
+        end
+        return true
+      end
+    end
+    return false
+  end
+  if mode == "target" then
+    weaponResolver.inspectNext = inspect
+    return true
+  elseif mode == "cancel" then
+    weaponResolver.inspectNext = nil
+    return true
+  end
+  local p = Game.GetPlayer()
+  return inspect(p and p:GetWeaponRight(), "held")
+end
 mod.weapon_load_diagnostics = function()
   local function check(label, fn)
     local ok, value = pcall(fn)

@@ -251,10 +251,10 @@ function Resolver.new()
     if allowBackground then background[variant] = 0 end
   end
 
-  local function fail(job, message)
+  local function fail(job, message, interrupted)
     report(message)
     self.failed[job.variant] = true
-    local attempt = job.backgroundAttempt
+    local attempt = job.backgroundAttempt or (background[job.variant] ~= nil and background[job.variant] + 1)
     finish(job)
     -- Loading can expose the notification host before its 3D scene is ready.
     -- Retry only a bounded number of times, then leave the inventory route open.
@@ -262,8 +262,8 @@ function Resolver.new()
       self.failed[job.variant] = nil
       self.queue[#self.queue + 1] = job.variant
       self.queued[job.variant] = true
-      if attempt < 3 then
-        background[job.variant] = attempt
+      if interrupted or attempt < 3 then
+        background[job.variant] = interrupted and (attempt - 1) or attempt
         retryAfter[job.variant] = clock + .75
       end
     end
@@ -271,6 +271,9 @@ function Resolver.new()
 
   local function begin()
     if not self.installed or not self.enabled or self.blocked or #self.queue == 0 or not Game.GetPlayer() then return end
+    -- Cold-cache recovery is deliberately deferred until the player opens a
+    -- menu. Never queue a new native preview behind the loading screen.
+    if not menu_open() then return end
     local index = 1
     local variant = self.queue[index]
     local host, kind
@@ -347,10 +350,10 @@ function Resolver.new()
     local limit = global and (job.initialized and LOAD_ASSEMBLY_WAIT or LOAD_INIT_WAIT) or MAX_WAIT
     local reason
     if job.closed then reason = "preview closed before capture"
-    elseif not global and (not Game.GetPlayer() or not menu_open()) then reason = "inventory context lost"
+    elseif not Game.GetPlayer() or not menu_open() then reason = "inventory context lost"
     elseif job.elapsed >= limit then reason = job.initialized and "assembly timeout" or "notification initialization timeout" end
     if reason then
-      fail(job, "preview interrupted or timed out (" .. reason .. "): " .. job.variant)
+      fail(job, "preview interrupted or timed out (" .. reason .. "): " .. job.variant, reason == "inventory context lost")
       return
     end
     -- Player and scriptable systems can temporarily disappear during loading;
@@ -364,6 +367,11 @@ function Resolver.new()
     end
     -- Two identical polls after attach prevent caching the partly assembled model.
     if latest and latest == job.previous then
+      if self.inspectNext then
+        local ok, matched = pcall(self.inspectNext, latestEntity, job.variant)
+        if not ok then report("component inspection failed: " .. tostring(matched)) end
+        if not ok or matched then self.inspectNext = nil end
+      end
       local sys = state()
       if sys and sys:StoreResolvedMap(self.record_id(job.variant), latest) then
         local ok, descriptors = pcall(geometry_snapshot, latestEntity)

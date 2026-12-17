@@ -183,6 +183,8 @@ function Decals.new(resolver,runtime,utils,geometry)
     local job=pending
     if not job then return end
     if runtime.current(job.id)~=job.variant then pending=nil;return end
+    -- No visible rebuild just because a saved finish was missing its cache.
+    if job.origin=="restore" and runtime.menuOpen and not runtime.menuOpen() then return end
     if not resolver.geometry(job.variant) or not resolver.decal_prototypes(job.variant) then return end
     local w
     if runtime.assemblyFor then w=runtime.assemblyFor(job.id) else w=drawn() end
@@ -264,6 +266,7 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   function self.prewarm()
     if not enabled or not resume or prewarmDone or not runtime.equippedFinishes then return end
+    if runtime.menuOpen and not runtime.menuOpen() then return end
     local variants, attached = runtime.equippedFinishes()
     if not variants then return end
     prewarmDone = true
@@ -276,6 +279,7 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   local function recover_saved(live,preview)
     if not enabled or not resume or pending then return end
+    if runtime.menuOpen and not runtime.menuOpen() then return end
     if active then
       local sys=service()
       if not sys then return end

@@ -121,14 +121,21 @@ print("Temporary world unavailability leaves an armed plan intact")
 s:Clear()
 held=actual
 source[p.."decal_extra"]=nil
+local inMenu=false
 local recoveryRuntime={
+  menuOpen=function()return inMenu end,
   current=function(id)return id=="gun" and "special" or "" end,
   owns=function(id)return id=="gun" end,
   ready=function()return true end
 }
 local recovered=D.new(resolver,recoveryRuntime,{item_instance_key=function(x)return x end},G)
 recovered.enable(true)
+recovered.tick(10);assert(not s.armed)
+inMenu=true
 recovered.tick(.25);assert(not s.armed)
+inMenu=false
+recovered.tick(10);assert(not s.armed)
+inMenu=true
 recovered.tick(.25);assert(s.armed)
 s:Clear() -- native callback lost, Lua still alive
 recovered.tick(.25);assert(not s.armed)
@@ -141,9 +148,9 @@ print("Saved visible-item selection is re-queued automatically after enable")
 local requests=0
 local warmResolver={enable_decal_capture=function() end,geometry=function() return nil end,decal_prototypes=function()return nil end,
   request=function(variant,retry,background)assert(variant=="special" and retry and background);requests=requests+1 end}
-local warmRuntime={equippedFinishes=function()return {"special"},false end}
+local warmRuntime={menuOpen=function()return inMenu end,equippedFinishes=function()return {"special"},false end}
 held=nil
 local warm=D.new(warmResolver,warmRuntime,{item_instance_key=function(x)return x end},G)
-warm.enable(true);warm.prewarm();warm.prewarm()
+warm.enable(true);inMenu=false;warm.prewarm();assert(requests==0);inMenu=true;warm.prewarm();warm.prewarm()
 assert(requests==1 and not s.armed)
 print("Holstered load prewarm queues once and never arms or equips passed")

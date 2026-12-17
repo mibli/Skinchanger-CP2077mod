@@ -133,8 +133,8 @@ cold.tick(.25);assert(opened==before+1 and controller.data.itemID==savedNative)
 cold.tick(.25);cold.tick(.25)
 assert(saved[savedNative] and cold.get(coldName)["custom_model\t999"]=="custom_finish")
 print("Cold-start native ID preview and late host availability passed")
--- A saved recovery may use the global notification host without opening the
--- menu, but unrelated picker requests must still wait for their own host.
+-- Saved recovery waits for a menu, then may use the global host if the
+-- item mode controller is absent. Unrelated picker jobs must wait.
 local global=Resolver.new()
 local globalID={hash=21,length=42}
 local globalName="savedGlobal"
@@ -153,6 +153,8 @@ global.request(globalName,true,true) -- upgrade the existing request
 local oldOpened=opened
 global.tick(.25);assert(opened==oldOpened and #global.queue==2)
 globalAvailable=true;attached=false
+global.tick(.25);assert(opened==oldOpened and #global.queue==2)
+menu=true
 global.tick(.25);assert(opened==oldOpened+1 and global.active.hostKind=="notification")
 global.tick(15.1);assert(not armed and #global.queue==2)
 global.tick(.25);assert(opened==oldOpened+1) -- wait for the scene, not a spin loop
@@ -163,23 +165,28 @@ assert(saved[globalID] and #global.queue==1 and global.queue[1]=="pickerOnly" an
 global.tick(.25);assert(opened==oldOpened+2)
 print("Saved-only background notification, retry, and cleanup passed")
 
--- A notification queued behind a real loading screen may not initialize for
--- many seconds; hold the token without cancelling or starting another worker.
+-- A saved preview canceled by menu exit must close and retry on the next
+-- menu visit, never carry its assembly into gameplay.
 local delayed=Resolver.new()
 local delayedID={hash=22,length=42}
 TweakDB.GetRecord=function(_,id) assert(id==delayedID);return {} end
 probe.Arm=function(_,id) assert(id==delayedID);armed=true;return true end
 menu,attached,deferInit,globalAvailable=false,true,true,true
 delayed.install_hooks();delayed.enable(true);delayed.bind_id("delayed",delayedID);delayed.request("delayed",true,true)
-local oldPlayer=Game.GetPlayer
 local startOpened=opened
-delayed.tick(.25);assert(delayed.active and not delayed.active.controller and opened==startOpened+1)
-Game.GetPlayer=function()return nil end
-delayed.tick(5);assert(delayed.active and not delayed.closing and armed and not delayed.blocked)
-Game.GetPlayer=oldPlayer
-delayed.tick(5);assert(delayed.active and not delayed.active.controller)
+delayed.tick(60);assert(not delayed.active and not armed and opened==startOpened)
+menu=true
+delayed.tick(.25);assert(delayed.active and not delayed.active.controller)
+menu=false
+delayed.tick(.25);assert(not delayed.active and not armed and #delayed.queue==1)
+delayed.tick(5);assert(opened==startOpened+1)
+menu=true
+delayed.tick(.25);assert(delayed.active and delayed.active.backgroundAttempt==1)
+local inspections=0
+delayed.inspectNext=function(e,v) assert(e==entity and v=="delayed");inspections=inspections+1;return true end
 hooks.init(controller);assert(delayed.active.initialized and delayed.active.elapsed==0)
 delayed.tick(.05);delayed.tick(.05)
 assert(saved[delayedID] and not armed and not delayed.active and not delayed.blocked)
+assert(inspections==1 and delayed.inspectNext==nil)
 deferInit=false
-print("Loading-screen delayed notification initialization passed")
+print("Menu-only recovery, cancellation, retry and one-shot inspection passed")
