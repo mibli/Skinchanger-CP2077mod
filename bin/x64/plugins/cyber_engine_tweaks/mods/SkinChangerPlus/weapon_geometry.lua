@@ -157,6 +157,7 @@ function Geometry.new(resolver, runtime, utils)
     return table.concat(names,"\n")
   end
   local self={}
+  function self.reset_session() states,count,sequence={},0,0 end
   function self.enable(value) enabled=value==true; return enabled end
   function self.hasWork() return enabled or count>0 end
   function self.isEnabled() return enabled end

@@ -37,6 +37,8 @@ function Decals.new(resolver,runtime,utils,geometry)
   local active, pending, enabled, elapsed = nil, nil, false, 0
   local resume, prewarmDone = false, false
   local probeKey -- explicit opt-in isolation from the normal visibility worker
+  local equipSignature
+  local savedRefresh = {} -- one cache-only retry per item, then menu fallback
   -- Remember injected resources by exact inventory instance, not transient
   -- entity ID. The engine can move/re-enable cached components on redraw.
   local owned, ownedCount = {}, 0
@@ -51,9 +53,33 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
     return owned[key]
   end
+  local saved_state -- defined below
+  local function byte_array(str)
+    local result={}
+    for i=1,#str do result[i]=string.byte(str,i) end
+    return result
+  end
+  local function recipe_name(r)
+    if r.nameBytes and #r.nameBytes>0 and #r.nameBytes<=512 then
+      local chars={}
+      for _,b in ipairs(r.nameBytes) do chars[#chars+1]=string.char(b) end
+      return table.concat(chars)
+    end
+    if type(r.componentName)=="string" then return r.componentName end
+    return tostring(r.componentName):match("%[%[%s*(.-)%s*%-%-%]%]") or r.componentName.value
+  end
   local function want(w,name,hash)
-    local entry=active and active.key==utils.item_instance_key(w:GetItemID()) and active.expected[name]
-    return entry and entry.hashKey==hash or false
+    local id = w:GetItemID()
+    local entry=active and active.key==utils.item_instance_key(id) and active.expected[name]
+    if entry and entry.hashKey==hash then return true end
+    local sys = enabled and saved_state and saved_state()
+    local finish = sys and sys.IsSavedAssembly and sys:IsSavedAssembly(id) and sys:SavedFinish(id)
+    if finish then
+      for _,r in ipairs(finish.decals) do
+        if recipe_name(r)==name and tostring(r.meshHash):gsub("[Uu][Ll][Ll]$","")==hash then return true end
+      end
+    end
+    return false
   end
   local function visibility(c,desired)
     -- Not all RTTI builds expose an enabled getter. If it is unavailable,
@@ -107,7 +133,11 @@ function Decals.new(resolver,runtime,utils,geometry)
     probeKey=nil
     enabled=value==true
     resolver.enable_decal_capture(enabled)
-    if not enabled then clear() else resume=true;prewarmDone=false end
+    if not enabled then
+      clear()
+      local sys=saved_state and saved_state()
+      if sys and sys.StopSavedAssembly then sys:StopSavedAssembly() end
+    else resume=true;prewarmDone=false end
     return enabled
   end
   function self.isolateProbe(id)
@@ -115,6 +145,111 @@ function Decals.new(resolver,runtime,utils,geometry)
     local key=utils.item_instance_key(id)
     if not key or key=="" then return false end
     probeKey=key
+    return true
+  end
+  saved_state = function()
+    local container = Game.GetScriptableSystemsContainer and Game.GetScriptableSystemsContainer()
+    return container and container:Get("SCPRuntimeWeaponSystem")
+  end
+  local function save_recipe(id,variant,source,target,plan)
+    if not runtime.equippedIDs or not resolver.saved_recipes then return false end
+    local ids, sys = runtime.equippedIDs(), saved_state()
+    if not ids or not sys or not sys.StoreEquippedFinish then return false end
+    local equipped = false
+    for _, equippedID in ipairs(ids) do
+      if utils.item_instance_key(equippedID)==utils.item_instance_key(id) then equipped=true end
+    end
+    if not equipped then return false end
+    local recipes = resolver.saved_recipes(variant)
+    if not recipes then return false end
+    local variantID = resolver.record_id(variant)
+    local map = sys:ResolvedMap(variantID)
+    if not map or map=="" then return false end
+    local rows, additions = {}, {}
+    for name,e in pairs(target) do
+      local row = NewObject("SCPStoredWeaponMesh")
+      row.componentName, row.meshHash, row.meshLook = CName.new(name), e.hash, CName.new(e.look)
+      row.nameBytes,row.lookBytes=byte_array(name),byte_array(e.look)
+      rows[#rows+1] = row
+    end
+    local pairs_ = geometry.plan(source,target)
+    for _,e in ipairs(plan) do
+      local r = recipes[e.name]
+      if not r then log("reconstruction recipe unsupported for "..e.name.."; using preview fallback"); return false end
+      local marker, score = nil, -1
+      -- A source model's actual decal name, not a generic weapon template.
+      -- Prefer the closest structurally paired decal in the same namespace.
+      for _,pair in ipairs(pairs_) do
+        local n = pair.source.name
+        if namespace(n)==namespace(e.name) and n:lower():find("decal",1,true) then
+          local j=1
+          while j<=#n and j<=#e.name and n:sub(j,j)==e.name:sub(j,j) do j=j+1 end
+          if j>score then marker,score=n,j end
+        end
+      end
+      -- Geometry may already have swapped the resource but not the name.
+      if not marker then
+        for n in pairs(source) do
+          if namespace(n)==namespace(e.name) and n:lower():find("decal",1,true) and not target[n] then
+            local j=1
+            while j<=#n and j<=#e.name and n:sub(j,j)==e.name:sub(j,j) do j=j+1 end
+            if j>score or (j==score and marker and n<marker) then marker,score=n,j end
+          end
+        end
+      end
+      if not marker then log("no safe extraction marker for "..e.name.."; using preview fallback"); return false end
+      -- Independent descriptor per exact item; don't mutate the cached recipe.
+      local copy = NewObject("SCPStoredWeaponDecal")
+      for _, field in ipairs({"componentName","meshHash","meshLook","componentHash","appearanceHash","appearanceName","chunkMask","skinBind","parentBind"}) do
+        copy[field] = r[field]
+      end
+      copy.marker = CName.new(marker)
+      copy.nameBytes = byte_array(e.name)
+      additions[#additions+1] = copy
+    end
+    local finish = NewObject("SCPStoredWeaponFinish")
+    finish.version, finish.item, finish.variant, finish.mapBytes = 1,id,variantID,byte_array(map)
+    finish.geometry, finish.decals = rows,additions
+    sys:PruneEquippedFinishes(ids)
+    if sys:StoreEquippedFinish(finish) then
+      log("saved equipped reconstruction | "..#rows.." meshes | "..#additions.." decals")
+      return true
+    end
+    return false
+  end
+  local function adopt_saved(w)
+    if not w or not w:IsAttached() then return end
+    local id = w:GetItemID()
+    local sys = saved_state()
+    local finish = sys and sys.IsSavedAssembly and sys:IsSavedAssembly(id) and sys:SavedFinish(id)
+    if not finish then return end
+    for _,r in ipairs(finish.decals) do
+      local name,hash = recipe_name(r), tostring(r.meshHash):gsub("[Uu][Ll][Ll]$","")
+      for _,c in ipairs(w:GetComponents()) do
+        if name_of(c)==name and hash_of(c)==hash then
+          local ok,cruid = pcall(function() return Game.CRUIDToHash(c.id) end)
+          if ok and tostring(cruid):gsub("[Uu][Ll][Ll]$","")==tostring(r.componentHash):gsub("[Uu][Ll][Ll]$","") then
+            local entries=ownership(utils.item_instance_key(id),true)
+            if entries then entries[decal_key(name,hash)] = entries[decal_key(name,hash)] or {} end
+          end
+        end
+      end
+    end
+  end
+  local function saved_complete(w,id)
+    local sys = saved_state()
+    if not sys or not sys.IsSavedAssembly or not sys:IsSavedAssembly(id) then return false end
+    local finish = sys:SavedFinish(id)
+    if not finish then return false end
+    local found = {}
+    for _,c in ipairs(w:GetComponents()) do
+      local n,h = name_of(c),hash_of(c)
+      if found[n]~=nil then found[n]=false else found[n]=h end
+    end
+    for _,r in ipairs(finish.decals) do
+      local n = recipe_name(r)
+      if found[n] ~= tostring(r.meshHash):gsub("[Uu][Ll][Ll]$", "") then return false end
+    end
     return true
   end
   local function prepare(w,id,variant,apply,quiet)
@@ -149,6 +284,10 @@ function Decals.new(resolver,runtime,utils,geometry)
     table.sort(plan,function(a,b) return a.name<b.name end)
     for _,entry in ipairs(plan) do
       log((cached[entry.name] and "cached " or "missing ")..entry.name.." | "..entry.hashKey.." | "..entry.look)
+    end
+    if apply then
+      local ok, err=pcall(save_recipe,id,variant,source,target,plan)
+      if not ok then log("save reconstruction unavailable: "..tostring(err)) end
     end
     if not apply or #plan==0 then return #plan end
     if #plan>8 then log("too many additions; refusing experimental assembly"); return false end
@@ -283,7 +422,9 @@ function Decals.new(resolver,runtime,utils,geometry)
     if not variants then return end
     prewarmDone = true
     for _,variant in ipairs(variants) do
-      if not resolver.geometry(variant) or not resolver.decal_prototypes(variant) then
+      local sys = saved_state()
+      local saved = sys and sys.SavedVariant and resolver.record_id and sys:SavedVariant(resolver.record_id(variant))
+      if not saved and (not resolver.geometry(variant) or not resolver.decal_prototypes(variant)) then
         resolver.request(variant,true,true)
         log("prewarming equipped finish (weapon attached: "..tostring(attached).."): "..variant)
       end
@@ -296,7 +437,10 @@ function Decals.new(resolver,runtime,utils,geometry)
       local sys=service()
       if not sys then return end
       if runtime.current(active.id)==active.variant and sys.IsArmed and sys:IsArmed() then
-        resume=false;return
+        -- A secondary equipped weapon may have been attached after loading.
+        -- Do not switch to it; only recover when the player opens its menu.
+        local other=live and live:IsAttached() and utils.item_instance_key(live:GetItemID())~=active.key and runtime.equippedIDs and runtime.current(live:GetItemID())~=""
+        if not other then resume=false;return end
       end
       -- A native session can lose its callback while Lua survives a reload.
       clear()
@@ -309,6 +453,29 @@ function Decals.new(resolver,runtime,utils,geometry)
         local variant=runtime.current(id)
         -- A preview copy alone is not sufficient proof of inventory ownership.
         if variant~="" and (not runtime.owns or runtime.owns(id)) then
+          if saved_complete(w,id) then return end
+          local sys = saved_state()
+          local key=utils.item_instance_key(id)
+          -- If the exact item was already assembled before the saved tokens
+          -- loaded, retry from the cache without opening a preview. Never
+          -- force a different weapon into the player's hands.
+          if w==live and sys and sys.SavedAssemblyReady and sys:SavedAssemblyReady(id) and runtime.refreshBridge then
+            if savedRefresh[key]=="queued" then return end
+            if not savedRefresh[key] then
+              local finish=sys:SavedFinish(id)
+              local expected={}
+              for _,r in ipairs(finish.decals) do
+                local n=recipe_name(r)
+                expected[n]={name=n,hash=r.meshHash,hashKey=tostring(r.meshHash):gsub("[Uu][Ll][Ll]$","")}
+              end
+              if runtime.refreshBridge.queue(id,variant,expected,"restore") then
+                savedRefresh[key]="queued"
+                log("queued one cache-only recovery for the attached item")
+                return
+              end
+            end
+          end
+          if sys and sys.ReleaseSavedAssembly then sys:ReleaseSavedAssembly(id) end
           self.queue(id,variant,"restore")
           if pending then
             if (not resolver.geometry(variant) or not resolver.decal_prototypes(variant)) and resolver.request then
@@ -343,8 +510,25 @@ function Decals.new(resolver,runtime,utils,geometry)
       local sys=service()
       if sys and not sys:IsArmed() then resume=true end
     end
+    if enabled and runtime.equippedIDs and runtime.menuOpen and runtime.menuOpen() then
+      local ids,sys=runtime.equippedIDs(),saved_state()
+      if ids and sys and sys.PruneEquippedFinishes then
+        local keys={}
+        for _,id in ipairs(ids) do keys[#keys+1]=utils.item_instance_key(id) end
+        local sig=table.concat(keys,"|")
+        if equipSignature==sig then sys:PruneEquippedFinishes(ids) end
+        equipSignature=sig
+      end
+    else equipSignature=nil end
     local live=drawn()
     local preview=runtime.preview and runtime.preview() or nil
+    if runtime.menuOpen and not runtime.menuOpen() then
+      for key,status in pairs(savedRefresh) do if status=="queued" then savedRefresh[key]="attempted" end end
+    elseif enabled and active and not pending and live and live:IsAttached() and runtime.equippedIDs and utils.item_instance_key(live:GetItemID())~=active.key and runtime.current(live:GetItemID())~="" then
+      resume=true
+    end
+    adopt_saved(live)
+    adopt_saved(preview)
     recover_saved(live,preview)
     if pending then prepare_pending() end
     reconcile(live)
@@ -353,13 +537,29 @@ function Decals.new(resolver,runtime,utils,geometry)
     if preview and (not live or entity_key(preview)~=entity_key(live)) then reconcile(preview) end
   end
   function self.filterSource(w,source)
-    local known=ownership(utils.item_instance_key(w:GetItemID()),false)
+    local id = w:GetItemID()
+    local known=ownership(utils.item_instance_key(id),false)
+    local sys = saved_state()
+    local finish = sys and sys.IsSavedAssembly and sys:IsSavedAssembly(id) and sys:SavedFinish(id)
+    if finish then
+      for _,r in ipairs(finish.decals) do
+        local name=recipe_name(r)
+        local hash=tostring(r.meshHash):gsub("[Uu][Ll][Ll]$", "")
+        if source[name] and source[name].hashKey==hash then source[name]=nil end
+      end
+    end
     if known then
       for name,entry in pairs(source) do
         if known[decal_key(name,entry.hashKey)] then source[name]=nil end
       end
     end
     return source
+  end
+  function self.reset_session()
+    local sys = service()
+    if sys then sys:Clear() end
+    active,pending,probeKey,owned,ownedCount,elapsed=nil,nil,nil,{},0,0
+    resume,prewarmDone,equipSignature,savedRefresh=enabled,false,nil,{}
   end
   self.clear=clear
   return self

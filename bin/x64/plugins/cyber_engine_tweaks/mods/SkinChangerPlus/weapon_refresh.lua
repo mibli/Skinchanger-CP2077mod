@@ -36,6 +36,7 @@ function M.new(runtime,utils)
     return w and key(w:GetItemID()) or ""
   end
   local self={}
+  function self.reset_session() job,elapsed,lastGameplay,fastFor=nil,0,nil,0 end
   function self.isFast() return fastFor>0 or (job~=nil and job.stage~="waiting") end
   function self.animation(mode)
     if mode~=nil then

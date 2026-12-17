@@ -1,3 +1,43 @@
+// Save only scalar descriptors; resource tokens and typed CRUIDs are rebuilt
+// on each session. Version changes invalidate old reconstruction recipes.
+public class SCPStoredWeaponMesh extends IScriptable {
+  public persistent let componentName: CName;
+  public persistent let meshHash: Uint64;
+  public persistent let meshLook: CName;
+  public persistent let nameBytes: array<Uint8>;
+  public persistent let lookBytes: array<Uint8>;
+}
+
+public class SCPStoredWeaponDecal extends IScriptable {
+  public persistent let componentName: CName;
+  public persistent let meshHash: Uint64;
+  public persistent let meshLook: CName;
+  public persistent let componentHash: Uint64;
+  public persistent let appearanceHash: Uint64;
+  public persistent let appearanceName: CName;
+  public persistent let chunkMask: Uint64;
+  public persistent let skinBind: CName;
+  public persistent let parentBind: CName;
+  public persistent let marker: CName;
+  public persistent let nameBytes: array<Uint8>;
+}
+
+public class SCPStoredWeaponFinish extends IScriptable {
+  public persistent let version: Int32;
+  public persistent let item: ItemID;
+  public persistent let variant: TweakDBID;
+  public persistent let mapBytes: array<Uint8>;
+  public persistent let geometry: array<ref<SCPStoredWeaponMesh>>;
+  public persistent let decals: array<ref<SCPStoredWeaponDecal>>;
+}
+
+public class SCPStoredWeaponResources extends IScriptable {
+  public let recipe: ref<SCPStoredWeaponDecal>;
+  public let mesh: ref<ResourceToken>;
+  public let appearance: ref<ResourceToken>;
+  public let attempts: Int32;
+}
+
 // Cosmetic weapon preferences keyed by the original full weapon ItemID.
 // Separate from scope preferences so moving an attachment does not change the gun.
 // No new item record is installed.
@@ -15,6 +55,298 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   // Never contains entities, resource handles or inventory objects.
   private let m_resolvedVariants: array<TweakDBID>;
   private let m_resolvedMaps: array<String>;
+  private persistent let m_equippedFinishes: array<ref<SCPStoredWeaponFinish>>;
+  private let m_restorePlans: array<ref<SCPStoredWeaponFinish>>;
+  private let m_restoreResources: array<ref<SCPStoredWeaponResources>>;
+  private let m_restoreExtract: ref<CallbackSystemHandler>;
+  private let m_restoreAttach: ref<CallbackSystemHandler>;
+  private let m_restored: Bool;
+  private let m_luaSessionClaimed: Bool;
+
+  // Non-persistent handshake: Lua can survive a quickload, this system cannot.
+  public func ClaimRuntimeSession() -> Bool {
+    if this.m_luaSessionClaimed { return false; };
+    this.m_luaSessionClaimed = true;
+    return true;
+  }
+
+  private func OnRestored(saveVersion: Int32, gameVersion: Int32) -> Void {
+    this.RestoreEquippedFinishes();
+  }
+
+  private func OnDetach() -> Void {
+    this.StopSavedAssembly();
+  }
+
+  public func SavedFinishCount() -> Int32 { return ArraySize(this.m_equippedFinishes); }
+  public func SavedRestoreCount() -> Int32 { return ArraySize(this.m_restorePlans); }
+
+  public func SavedFinish(item: ItemID) -> ref<SCPStoredWeaponFinish> {
+    let finish: ref<SCPStoredWeaponFinish>;
+    for finish in this.m_equippedFinishes {
+      if IsDefined(finish) && finish.version == 1 && this.SameInstance(item, finish.item) && this.Variant(item) == finish.variant {
+        return finish;
+      };
+    };
+    return null;
+  }
+
+  public func SavedVariant(variant: TweakDBID) -> ref<SCPStoredWeaponFinish> {
+    let finish: ref<SCPStoredWeaponFinish>;
+    for finish in this.m_equippedFinishes {
+      if IsDefined(finish) && finish.version == 1 && finish.variant == variant && this.Variant(finish.item) == variant {
+        return finish;
+      };
+    };
+    return null;
+  }
+
+  public func StoreEquippedFinish(finish: ref<SCPStoredWeaponFinish>) -> Bool {
+    if !IsDefined(finish) || finish.version != 1 || !ItemID.IsValid(finish.item) || !TDBID.IsValid(finish.variant) || this.Variant(finish.item) != finish.variant || ArraySize(finish.mapBytes) == 0 || ArraySize(finish.mapBytes) > 65536 || ArraySize(finish.geometry) == 0 || ArraySize(finish.geometry) > 128 || ArraySize(finish.decals) > 8 { return false; };
+    this.DropEquippedFinish(finish.item);
+    if ArraySize(this.m_equippedFinishes) >= 3 { return false; };
+    ArrayPush(this.m_equippedFinishes, finish);
+    return true;
+  }
+
+  public func PruneEquippedFinishes(items: array<ItemID>) -> Void {
+    let i = ArraySize(this.m_equippedFinishes) - 1;
+    let item: ItemID;
+    let found: Bool;
+    while i >= 0 {
+      found = false;
+      if IsDefined(this.m_equippedFinishes[i]) {
+        for item in items {
+          if this.SameInstance(item, this.m_equippedFinishes[i].item) { found = true; };
+        };
+        if !found { this.ReleaseSavedAssembly(this.m_equippedFinishes[i].item); };
+      };
+      if !found { ArrayErase(this.m_equippedFinishes, i); };
+      i -= 1;
+    };
+  }
+
+  private func DropEquippedFinish(item: ItemID) -> Void {
+    let i = ArraySize(this.m_equippedFinishes) - 1;
+    while i >= 0 {
+      if !IsDefined(this.m_equippedFinishes[i]) || this.SameInstance(item, this.m_equippedFinishes[i].item) { ArrayErase(this.m_equippedFinishes, i); };
+      i -= 1;
+    };
+    i = ArraySize(this.m_restorePlans) - 1;
+    while i >= 0 {
+      if this.SameInstance(item, this.m_restorePlans[i].item) { ArrayErase(this.m_restorePlans, i); };
+      i -= 1;
+    };
+  }
+
+  // Accept the exact class/binding/transform shape from the successful
+  // extraction experiment. Other shapes stay on the preview fallback.
+  public func CaptureSavedDecal(mesh: ref<entSkinnedMeshComponent>, hash: Uint64, appHash: Uint64) -> ref<SCPStoredWeaponDecal> {
+    if !IsDefined(mesh) || hash == Cast<Uint64>(0u) || appHash == Cast<Uint64>(0u) || CRUIDToHash(mesh.id) == Cast<Uint64>(0u) || !mesh.isEnabled || mesh.LODMode != entMeshComponentLODMode.Appearance { return null; };
+    let skin = mesh.skinning as entSkinningBinding;
+    let parent = mesh.parentTransform as entHardTransformBinding;
+    if !IsDefined(skin) || !IsDefined(parent) || !skin.enabled || !parent.enabled || (!Equals(parent.slotName, n"None") && !Equals(parent.slotName, n"")) { return null; };
+    let baseline = new entSkinnedMeshComponent();
+    if !Equals(mesh.localTransform, baseline.localTransform) { return null; };
+    let recipe = new SCPStoredWeaponDecal();
+    recipe.componentName = mesh.GetName();
+    recipe.meshHash = hash;
+    recipe.meshLook = mesh.meshAppearance;
+    recipe.componentHash = CRUIDToHash(mesh.id);
+    recipe.appearanceHash = appHash;
+    recipe.appearanceName = mesh.appearanceName;
+    recipe.chunkMask = mesh.chunkMask;
+    recipe.skinBind = skin.bindName;
+    recipe.parentBind = parent.bindName;
+    return recipe;
+  }
+
+  public func StopSavedAssembly() -> Void {
+    if IsDefined(this.m_restoreExtract) { this.m_restoreExtract.Unregister(); };
+    if IsDefined(this.m_restoreAttach) { this.m_restoreAttach.Unregister(); };
+    this.m_restoreExtract = null;
+    this.m_restoreAttach = null;
+    ArrayClear(this.m_restorePlans);
+    ArrayClear(this.m_restoreResources);
+  }
+
+  public func RestoreEquippedFinishes() -> Void {
+    if this.m_restored { return; };
+    let callbacks = GameInstance.GetCallbackSystem();
+    if !IsDefined(callbacks) { return; };
+    this.m_restored = true;
+    this.StopSavedAssembly();
+    let finish: ref<SCPStoredWeaponFinish>;
+    let recipe: ref<SCPStoredWeaponDecal>;
+    let resources: ref<SCPStoredWeaponResources>;
+    let depot = GameInstance.GetResourceDepot();
+    for finish in this.m_equippedFinishes {
+      if IsDefined(finish) && finish.version == 1 && ArraySize(finish.mapBytes) > 0 && ArraySize(finish.mapBytes) <= 65536 && ArraySize(finish.decals) <= 8 && ArraySize(finish.geometry) <= 128 && TDBID.IsValid(finish.variant) && this.Variant(finish.item) == finish.variant && IsDefined(TweakDBInterface.GetRecord(finish.variant)) {
+        ArrayPush(this.m_restorePlans, finish);
+        for recipe in finish.decals {
+          if IsDefined(recipe) && recipe.componentHash != Cast<Uint64>(0u) && recipe.meshHash != Cast<Uint64>(0u) && recipe.appearanceHash != Cast<Uint64>(0u) && IsDefined(depot) {
+            resources = new SCPStoredWeaponResources();
+            resources.recipe = recipe;
+            resources.mesh = depot.LoadResource(ResRef.FromHash(recipe.meshHash));
+            resources.appearance = depot.LoadResource(ResRef.FromHash(recipe.appearanceHash));
+            ArrayPush(this.m_restoreResources, resources);
+          };
+        };
+      };
+    };
+    if ArraySize(this.m_restoreResources) > 0 {
+      this.m_restoreExtract = callbacks.RegisterCallback(n"Entity/Extract", this, n"OnSavedExtract");
+      this.m_restoreAttach = callbacks.RegisterCallback(n"Entity/AfterAttach", this, n"OnSavedAttach").AddTarget(EntityTarget.Type(n"WeaponObject"));
+      if !IsDefined(this.m_restoreExtract) || !this.m_restoreExtract.IsRegistered() || !IsDefined(this.m_restoreAttach) || !this.m_restoreAttach.IsRegistered() {
+        this.StopSavedAssembly();
+      };
+    };
+  }
+
+  public func IsSavedAssembly(item: ItemID) -> Bool {
+    let finish: ref<SCPStoredWeaponFinish>;
+    for finish in this.m_restorePlans {
+      if this.SameInstance(item, finish.item) && this.Variant(item) == finish.variant { return true; };
+    };
+    return false;
+  }
+
+  public func SavedAssemblyReady(item: ItemID) -> Bool {
+    if !this.IsSavedAssembly(item) || !IsDefined(this.m_restoreExtract) || !this.m_restoreExtract.IsRegistered() { return false; };
+    let finish = this.SavedFinish(item);
+    if !IsDefined(finish) || ArraySize(finish.decals) == 0 { return false; };
+    let recipe: ref<SCPStoredWeaponDecal>;
+    let resource: ref<SCPStoredWeaponResources>;
+    let ready: Bool;
+    for recipe in finish.decals {
+      ready = false;
+      for resource in this.m_restoreResources {
+        if Equals(resource.recipe, recipe) && resource.attempts < 64 && IsDefined(resource.mesh) && resource.mesh.IsLoaded() && IsDefined(resource.appearance) && resource.appearance.IsLoaded() && !this.SavedRecipeAmbiguous(recipe) { ready = true; };
+      };
+      if !ready { return false; };
+    };
+    return true;
+  }
+
+  // A missed/late assembly may fall back to the existing resolver.
+  public func ReleaseSavedAssembly(item: ItemID) -> Void {
+    let i = ArraySize(this.m_restorePlans) - 1;
+    while i >= 0 {
+      if this.SameInstance(item, this.m_restorePlans[i].item) { ArrayErase(this.m_restorePlans, i); };
+      i -= 1;
+    };
+  }
+
+  private func SavedRecipeActive(recipe: ref<SCPStoredWeaponDecal>) -> Bool {
+    let finish: ref<SCPStoredWeaponFinish>;
+    let candidate: ref<SCPStoredWeaponDecal>;
+    for finish in this.m_restorePlans {
+      if this.Variant(finish.item) == finish.variant {
+        for candidate in finish.decals {
+          if Equals(candidate, recipe) { return true; };
+        };
+      };
+    };
+    return false;
+  }
+
+  private func SavedRecipeAmbiguous(recipe: ref<SCPStoredWeaponDecal>) -> Bool {
+    let resource: ref<SCPStoredWeaponResources>;
+    for resource in this.m_restoreResources {
+      let other = resource.recipe;
+      if IsDefined(other) && this.SavedRecipeActive(other) && Equals(other.marker, recipe.marker) && Equals(other.componentName, recipe.componentName) && (other.componentHash != recipe.componentHash || other.meshHash != recipe.meshHash || other.appearanceHash != recipe.appearanceHash) {
+        return true;
+      };
+    };
+    return false;
+  }
+
+  private func AddSavedGroup(group: ref<EntityBuilderAppearanceWrapper>) -> Bool {
+    if !IsDefined(group) { return false; };
+    let added = false;
+    let components = group.GetComponents();
+    let resource: ref<SCPStoredWeaponResources>;
+    let c: ref<IComponent>;
+    let marker: Bool;
+    let exists: Bool;
+    let mesh: ref<entSkinnedMeshComponent>;
+    let skin: ref<entSkinningBinding>;
+    let parent: ref<entHardTransformBinding>;
+    for resource in this.m_restoreResources {
+      let recipe = resource.recipe;
+      if resource.attempts < 64 && this.SavedRecipeActive(recipe) && !this.SavedRecipeAmbiguous(recipe) && IsDefined(resource.mesh) && resource.mesh.IsLoaded() && IsDefined(resource.appearance) && resource.appearance.IsLoaded() {
+        marker = false;
+        exists = false;
+        for c in components {
+          if IsDefined(c) {
+            if Equals(c.GetName(), recipe.marker) { marker = true; };
+            if Equals(c.GetName(), recipe.componentName) { exists = true; };
+          };
+        };
+        if marker && !exists {
+          mesh = new entSkinnedMeshComponent();
+          mesh.name = recipe.componentName;
+          mesh.id = ToCRUID(recipe.componentHash);
+          mesh.mesh *= ResRef.FromHash(recipe.meshHash);
+          mesh.meshResource = resource.mesh.GetResource() as CMesh;
+          mesh.appearancePath = resource.appearance.GetPath();
+          mesh.appearanceName = recipe.appearanceName;
+          mesh.meshAppearance = recipe.meshLook;
+          mesh.chunkMask = recipe.chunkMask;
+          mesh.LODMode = entMeshComponentLODMode.Appearance;
+          mesh.isEnabled = false;
+          skin = new entSkinningBinding();
+          skin.bindName = recipe.skinBind;
+          skin.enabled = true;
+          mesh.skinning = skin;
+          parent = new entHardTransformBinding();
+          parent.bindName = recipe.parentBind;
+          parent.enabled = true;
+          mesh.parentTransform = parent;
+          group.AddComponent(mesh);
+          ArrayPush(components, mesh);
+          resource.attempts += 1;
+          added = true;
+        };
+      };
+    };
+    return added;
+  }
+
+  protected cb func OnSavedExtract(evt: ref<EntityBuilderEvent>) -> Void {
+    let builder = evt.GetEntityBuilder();
+    if !IsDefined(builder) { return; };
+    if builder.HasCustomAppearances() {
+      let group: ref<EntityBuilderAppearanceWrapper>;
+      for group in builder.GetCustomAppearances() { if this.AddSavedGroup(group) { return; }; };
+    };
+    if builder.HasAppearance() { this.AddSavedGroup(builder.GetAppearance()); };
+  }
+
+  protected cb func OnSavedAttach(evt: ref<EntityLifecycleEvent>) -> Void {
+    let weapon = evt.GetEntity() as WeaponObject;
+    if !IsDefined(weapon) { return; };
+    let finish: ref<SCPStoredWeaponFinish>;
+    let recipe: ref<SCPStoredWeaponDecal>;
+    let c: ref<IComponent>;
+    for finish in this.m_restorePlans {
+      if this.SameInstance(weapon.GetItemID(), finish.item) && this.Variant(finish.item) == finish.variant {
+        for recipe in finish.decals {
+          for c in weapon.GetComponents() {
+            let decal = c as entSkinnedMeshComponent;
+            if IsDefined(decal) && Equals(decal.GetName(), recipe.componentName) && CRUIDToHash(decal.id) == recipe.componentHash {
+              c.Toggle(true);
+              let resource: ref<SCPStoredWeaponResources>;
+              for resource in this.m_restoreResources {
+                if Equals(resource.recipe, recipe) { resource.attempts = 0; };
+              };
+            };
+          };
+        };
+      };
+    };
+  }
+
 
   public static func Get() -> ref<SCPRuntimeWeaponSystem> {
     return GameInstance.GetScriptableSystemsContainer(GetGameInstance()).Get(n"SCPRuntimeWeaponSystem") as SCPRuntimeWeaponSystem;
@@ -127,6 +459,7 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
   }
 
   public func Forget(id: ItemID) -> Void {
+    this.DropEquippedFinish(id);
     if this.m_dexProbeStored && this.SameInstance(this.m_dexProbeItem, id) { this.ClearDexProbeID(); };
     let i = this.Find(id);
     while i >= 0 {

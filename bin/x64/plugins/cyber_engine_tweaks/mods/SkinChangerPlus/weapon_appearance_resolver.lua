@@ -71,6 +71,23 @@ local function geometry_snapshot(entity)
   return entries
 end
 
+-- Native save fields only contain primitive values. Decode in Lua rather
+-- than persisting a REDscript String or recreating a uint64 from decimal text.
+local function bytes_string(bytes)
+  if not bytes or #bytes==0 or #bytes>65536 then return "" end
+  local chunks={}
+  for i=1,#bytes,128 do
+    local part={}
+    for j=i,math.min(i+127,#bytes) do
+      local byte=bytes[j]
+      if type(byte)~="number" or byte<0 or byte>255 or byte%1~=0 then return "" end
+      part[#part+1]=string.char(byte)
+    end
+    chunks[#chunks+1]=table.concat(part)
+  end
+  return table.concat(chunks)
+end
+
 local function decode(blob)
   local map = {}
   for line in (blob or ""):gmatch("[^\n]+") do
@@ -98,7 +115,7 @@ local function menu_open()
 end
 
 function Resolver.new()
-  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {}, decalCapture = false, decalCache = {} }
+  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {}, decalCapture = false, decalCache = {}, recipeCache = {} }
 
   -- Debug TDBID strings are not record paths after a cold start. Keep the
   -- native value supplied by the save, never hash its printed representation.
@@ -218,6 +235,13 @@ function Resolver.new()
     if not variant or variant == "" then return nil end
     local system = state()
     local blob = system and system:ResolvedMap(self.record_id(variant)) or ""
+    if blob == "" and system and system.SavedVariant then
+      local saved=system:SavedVariant(self.record_id(variant))
+      if saved then
+        blob=bytes_string(saved.mapBytes)
+        if blob~="" and not system:StoreResolvedMap(self.record_id(variant),blob) then return nil end
+      end
+    end
     if blob == "" then return nil end
     self.sequence = self.sequence + 1
     local entry = self.cache[variant]
@@ -379,13 +403,13 @@ function Resolver.new()
           if not self.geometryCache[job.variant] then
             if #self.geometryOrder >= MAX_CACHE then
               local old = table.remove(self.geometryOrder, 1)
-              self.geometryCache[old], self.decalCache[old] = nil, nil
+              self.geometryCache[old], self.decalCache[old], self.recipeCache[old] = nil, nil, nil
             end
             self.geometryOrder[#self.geometryOrder + 1] = job.variant
           end
           self.geometryCache[job.variant] = descriptors
           if self.decalCapture then
-            local captured = {}
+            local captured, recipes = {}, {}
             local captureOk, captureError = pcall(function()
               local service = Game.GetScriptableServiceContainer():GetService(CName.new("SCPWeaponDecalAssembler"))
               if not service then error("decal service unavailable") end
@@ -398,9 +422,21 @@ function Resolver.new()
                 local name = names[i]
                 local prototype = service:CapturePrototype(latestEntity, CName.new(name))
                 if prototype then captured[name] = prototype end
+                -- Capture from the live target, before cloning drops resource data.
+                if sys.CaptureSavedDecal then
+                  for _, component in ipairs(latestEntity:GetComponents()) do
+                    if name_string(component:GetName()) == name then
+                      local success, recipe = pcall(function()
+                        return sys:CaptureSavedDecal(component, descriptors[name].hash, ResRef.GetHash(component.appearancePath))
+                      end)
+                      if success and recipe then recipes[name] = recipe end
+                      break
+                    end
+                  end
+                end
               end
             end)
-            if captureOk then self.decalCache[job.variant] = captured
+            if captureOk then self.decalCache[job.variant], self.recipeCache[job.variant] = captured, recipes
             else report("decal capture failed: " .. tostring(captureError)) end
           end
         end
@@ -425,11 +461,34 @@ function Resolver.new()
 
   function self.enable_decal_capture(value)
     self.decalCapture = value == true
-    if not self.decalCapture then self.decalCache = {} end
+    if not self.decalCapture then self.decalCache, self.recipeCache = {}, {} end
     return self.decalCapture
   end
   self.decal_prototypes = function(variant) return self.decalCache[variant] end
-  self.geometry = function(variant) return self.geometryCache[variant] end
+  function self.geometry(variant)
+    if not self.get(variant) then return nil end
+    local system = state()
+    local saved = system and system.SavedVariant and system:SavedVariant(self.record_id(variant))
+    if saved then
+      local result = {}
+      for _, row in ipairs(saved.geometry) do
+        local name, look = bytes_string(row.nameBytes), bytes_string(row.lookBytes)
+        local hash = row.meshHash
+        if name~="" and look~="" and hash then
+          result[name] = {name=name, hash=hash, hashKey=tostring(hash):gsub("[Uu][Ll][Ll]$", ""), look=look}
+        end
+      end
+      if next(result) then return result end
+    end
+    return self.geometryCache[variant]
+  end
+  self.saved_recipes = function(variant) return self.recipeCache[variant] end
+  function self.reset_session()
+    self.shutdown()
+    self.cache, self.cacheCount, self.geometryCache, self.geometryOrder = {}, 0, {}, {}
+    self.decalCache, self.recipeCache = {}, {}
+    recordIds = {}
+  end
   self.geometry_snapshot = geometry_snapshot
   self.mesh_key = mesh_key
   return self

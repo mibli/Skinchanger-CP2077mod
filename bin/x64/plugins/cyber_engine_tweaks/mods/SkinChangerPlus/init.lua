@@ -58,6 +58,20 @@ mod.weapon_geometry_test = function(apply) return weaponGeometry.test(apply == t
 mod.weapon_geometry_restore = function() return weaponGeometry.restore() end
 -- Console override retained for isolating resolver issues during testing.
 mod.weapon_resolver_enable = function(value) return weaponResolver.enable(value ~= false) end
+-- Concise persistence diagnostic, never dump component objects.
+mod.weapon_saved_finish_status = function()
+  local systems = Game.GetScriptableSystemsContainer()
+  local sys = systems and systems:Get("SCPRuntimeWeaponSystem")
+  if not sys then return "weapon save system unavailable" end
+  local counts = {"saved="..tostring(sys:SavedFinishCount()), "restore="..tostring(sys:SavedRestoreCount())}
+  for _,id in ipairs(weaponTransmog.equippedIDs() or {}) do
+    local finish = sys:SavedFinish(id)
+    if finish then
+      counts[#counts+1]="item "..utils.item_instance_key(id).." | meshes="..#finish.geometry.." | decals="..#finish.decals.." | bytes="..#finish.mapBytes
+    end
+  end
+  return table.concat(counts, "\n")
+end
 -- Manual cold-load proof only. No preview entity or persisted cache is used;
 -- the Dex record and resource were obtained from the in-game diagnostic.
 mod.weapon_fresh_dex_probe = function(slot, resourceHash, chunkMask, assignResource, cloneFresh)

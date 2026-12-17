@@ -228,6 +228,21 @@ return function(utils, weaponData, resolver)
 
   -- Read the real equipped slots before the rendered weapon is attached. This
   -- only requests target previews; it never changes the loadout or arms decals.
+  function Runtime.equippedIDs()
+    local player = Game.GetPlayer()
+    local container, ts = Game.GetScriptableSystemsContainer(), Game.GetTransactionSystem()
+    local es = container and container:Get("EquipmentSystem")
+    local equipment = player and es and es:GetPlayerData(player)
+    if not equipment or not ts then return nil end
+    local ids = {}
+    for slot = 0, 2 do
+      local id = equipment:GetItemInEquipSlot(gamedataEquipmentArea.Weapon, slot)
+      if id and ItemID.IsValid(id) and ts:HasItem(player,id) then ids[#ids+1] = id end
+    end
+    -- Do not prune saved data on a transient empty equipment view during load.
+    return #ids > 0 and ids or nil
+  end
+
   function Runtime.equippedFinishes()
     local player, system = Game.GetPlayer(), state()
     if not player or not system or not system:HasPreferences() then return nil end
@@ -259,6 +274,15 @@ return function(utils, weaponData, resolver)
     if elapsed < (fast and .05 or POLL_INTERVAL) then return end
     local step = elapsed
     elapsed = 0
+    local system = state()
+    if system and system.ClaimRuntimeSession and system:ClaimRuntimeSession() then
+      cache, cacheCount, sequence, reported, variantKeys, variantLabels = {}, 0, 0, {}, {}, {}
+      if resolver.reset_session then resolver.reset_session() end
+      if Runtime.geometry and Runtime.geometry.reset_session then Runtime.geometry.reset_session() end
+      if Runtime.decals and Runtime.decals.reset_session then Runtime.decals.reset_session() end
+      if Runtime.refreshBridge and Runtime.refreshBridge.reset_session then Runtime.refreshBridge.reset_session() end
+      if system.RestoreEquippedFinishes and system:SavedFinishCount()>0 then system:RestoreEquippedFinishes() end
+    end
     if Runtime.decals and Runtime.decals.prewarm then
       local ok, err = pcall(Runtime.decals.prewarm)
       if not ok then report_once("equipped prewarm unavailable: " .. tostring(err)) end
