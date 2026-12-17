@@ -60,27 +60,35 @@ held=nil;ticks(1);menu=true
 assert(refresh.queue("gun","dex",expected))
 menu=false;ticks(1);assert(rebuilds==2 and holsters==1)
 ticks(2);assert(#requests==1 and not held)
--- Another drawn weapon remains untouched, even if the menu hides its model.
-held=ent("other",21);ticks(1);menu=true;held=nil
+-- Intentional skin selection draws the modified weapon even if a different
+-- weapon was equipped in-hand when the menu opened.
+held=ent("other",21);ticks(1);menu=true
 assert(refresh.queue("gun","dex",expected))
-menu=false;ticks(1);assert(rebuilds==2 and holsters==1 and #requests==1)
+menu=false;ticks(1);assert(holsters==2 and held==nil and rebuilds==2)
+ticks(2);assert(rebuilds==3)
+ticks(2);assert(#requests==2 and requests[2].itemID=="gun" and requests[2].equipAnimationType=="FirstEquip")
+held=ent("gun",25,true);ticks(1)
+-- Passive load recovery must not switch away from a different drawn weapon.
+held=ent("other",26);ticks(1)
+assert(refresh.queue("gun","dex",expected,"restore"))
+ticks(1);assert(rebuilds==3 and holsters==2 and #requests==2)
 -- Slot changed during menu: cancel instead of overwriting.
 ticks(1);menu=true
 assert(refresh.queue("gun","dex",expected))
-menu=false;equipped="other";ticks(1);assert(rebuilds==2)
+menu=false;equipped="other";ticks(1);assert(rebuilds==3)
 -- A visible weapon already containing the decal needs no rebuild.
 equipped="gun";held=ent("gun",22,true);ticks(1);menu=true
 assert(refresh.queue("gun","dex",expected))
-menu=false;ticks(1);assert(rebuilds==2 and holsters==1)
+menu=false;ticks(1);assert(rebuilds==3 and holsters==2)
 -- Load recovery bypasses menu requirement and forces quick draw, not first equip.
 held=ent("gun",23);ticks(1)
 assert(refresh.queue("gun","dex",expected,"restore"))
-ticks(1);assert(holsters==2)
-ticks(2);assert(rebuilds==3)
-ticks(2);assert(#requests==2 and requests[2].equipAnimationType=="Instant")
+ticks(1);assert(holsters==3)
+ticks(2);assert(rebuilds==4)
+ticks(2);assert(#requests==3 and requests[3].equipAnimationType=="Instant")
 held=ent("gun",24,true);ticks(1)
 -- No forced draw or rebuild into a different loaded session.
 held=nil;ticks(1);menu=true
 assert(refresh.queue("gun","dex",expected))
-ready=false;ticks(1);ready=true;menu=false;ticks(1);assert(rebuilds==3)
+ready=false;ticks(1);ready=true;menu=false;ticks(1);assert(rebuilds==4)
 print("Preview refresh, in-place rebuild, preserved drawn state and animation tests passed")

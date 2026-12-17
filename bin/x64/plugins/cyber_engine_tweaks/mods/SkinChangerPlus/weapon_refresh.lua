@@ -61,8 +61,9 @@ function M.new(runtime,utils)
     local before=prior and prior.held or hand(p)
     local leftBefore=prior and prior.left or left_hand(p,ts)
     job={id=id,key=key(id),variant=variant,expected=expected,slot=s,owner=entity(p),stage="waiting",age=0,
-      wasHeld=before==key(id),heldKnown=prior~=nil or before~="",otherHeld=(before~="" and before~=key(id)) or leftBefore~="",
-      mode=origin=="restore" and "instant" or animation}
+      wasHeld=before~="" or leftBefore~="",heldKnown=prior~=nil or before~="" or leftBefore~="",
+      restoreOther=origin=="restore" and ((before~="" and before~=key(id)) or leftBefore~=""),
+      origin=origin,mode=origin=="restore" and "instant" or animation}
     log("queued slot "..s.." for one refresh")
     return true
   end
@@ -157,17 +158,21 @@ function M.new(runtime,utils)
       if menu or job.previewPending then return end
       if not matching_slot(p,e,ts) then finish("equipment changed; cancelled");return end
       local current,held=hand(p)
-      if job.otherHeld or (current~="" and current~=job.key) or left_hand(p,ts)~="" then
-        finish("another weapon is held; left untouched");return
+      local left=left_hand(p,ts)
+      -- An intentional selection may replace the previously drawn weapon.
+      -- A passive save recovery, however, must not switch weapons for V.
+      if job.origin=="restore" and (job.restoreOther or (current~="" and current~=job.key) or left~="") then
+        finish("saved finish deferred while another weapon is drawn");return
       end
-      if not job.heldKnown and current==job.key then job.wasHeld=true end
+      if not job.heldKnown and (current~="" or left~="") then job.wasHeld=true end
       if next(job.expected) and current==job.key and not missing(held,job.expected) then
         finish("held weapon already has selected decals");return
       end
-      if current==job.key then
-        if not extras or not extras:HolsterWeapon() then finish("instant holster refused; left untouched");return end
+      if current~="" or left~="" then
+        if not extras or not extras:HolsterWeapon() then finish("instant holster refused");return end
+        job.holsteringKey=current;job.holsteringLeft=left
         job.stage="holstering";job.age=0;job.emptyAge=0
-        log("instant holster requested")
+        log("instant holster requested"..(current~=job.key and " before switching to selected weapon" or ""))
       else
         rebuild(p,e,ts)
       end
@@ -177,12 +182,17 @@ function M.new(runtime,utils)
     if menu then return end
     if not matching_slot(p,e,ts) then finish("equipment changed; cancelled");return end
     local current=hand(p)
-    if (current~="" and current~=job.key) or left_hand(p,ts)~="" then
-      finish("another weapon drawn; left untouched");return
+    local left=left_hand(p,ts)
+    if job.stage=="holstering" then
+      if (current~="" and current~=job.holsteringKey) or (left~="" and left~=job.holsteringLeft) then
+        finish("weapon changed during rebuild; stopped");return
+      end
+    elseif (current~="" and current~=job.key) or left~="" then
+      finish("weapon changed during rebuild; stopped");return
     end
     job.age=job.age+step
     if job.stage=="holstering" then
-      if current~="" then
+      if current~="" or left~="" then
         job.emptyAge=0
         if job.age>=3 then finish("holster not confirmed; stopped") end
         return
