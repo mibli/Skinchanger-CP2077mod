@@ -173,6 +173,15 @@ function Decals.new(resolver,runtime,utils,geometry)
     local variantID = resolver.record_id(variant)
     local map = sys:ResolvedMap(variantID)
     if not map or map=="" then return false end
+    local unsupported = false
+    for _,e in ipairs(plan) do
+      if not recipes[e.name] then
+        local reason = resolver.recipe_rejection and resolver.recipe_rejection(variant,e.name) or "no captured recipe"
+        log("reconstruction recipe unsupported for "..e.name.." ("..reason.."); using preview fallback")
+        unsupported = true
+      end
+    end
+    if unsupported then return false end
     local rows, additions = {}, {}
     for name,e in pairs(target) do
       local row = NewObject("SCPStoredWeaponMesh")
@@ -183,7 +192,6 @@ function Decals.new(resolver,runtime,utils,geometry)
     local pairs_ = geometry.plan(source,target)
     for _,e in ipairs(plan) do
       local r = recipes[e.name]
-      if not r then log("reconstruction recipe unsupported for "..e.name.."; using preview fallback"); return false end
       local marker, score = nil, -1
       -- A source model's actual decal name, not a generic weapon template.
       -- Prefer the closest structurally paired decal in the same namespace.

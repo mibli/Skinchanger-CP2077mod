@@ -137,13 +137,29 @@ public class SCPRuntimeWeaponSystem extends ScriptableSystem {
 
   // Accept the exact class/binding/transform shape from the successful
   // extraction experiment. Other shapes stay on the preview fallback.
-  public func CaptureSavedDecal(mesh: ref<entSkinnedMeshComponent>, hash: Uint64, appHash: Uint64) -> ref<SCPStoredWeaponDecal> {
-    if !IsDefined(mesh) || hash == Cast<Uint64>(0u) || appHash == Cast<Uint64>(0u) || CRUIDToHash(mesh.id) == Cast<Uint64>(0u) || !mesh.isEnabled || !Equals(mesh.LODMode, entMeshComponentLODMode.Appearance) { return null; };
+  public func SavedDecalRejection(mesh: ref<entSkinnedMeshComponent>, hash: Uint64, appHash: Uint64) -> String {
+    if !IsDefined(mesh) { return "mesh undefined"; };
+    if hash == Cast<Uint64>(0u) { return "mesh resource hash zero"; };
+    if appHash == Cast<Uint64>(0u) { return "appearance resource hash zero"; };
+    if CRUIDToHash(mesh.id) == Cast<Uint64>(0u) { return "component CRUID zero"; };
+    if !mesh.isEnabled { return "component disabled"; };
+    if !Equals(mesh.LODMode, entMeshComponentLODMode.Appearance) { return "LODMode not Appearance"; };
     let skin = mesh.skinning as entSkinningBinding;
     let parent = mesh.parentTransform as entHardTransformBinding;
-    if !IsDefined(skin) || !IsDefined(parent) || !skin.enabled || !parent.enabled || (!Equals(parent.slotName, n"None") && !Equals(parent.slotName, n"")) { return null; };
+    if !IsDefined(skin) { return "skinning binding missing or wrong type"; };
+    if !IsDefined(parent) { return "parent binding missing or wrong type"; };
+    if !skin.enabled { return "skinning binding disabled"; };
+    if !parent.enabled { return "parent binding disabled"; };
+    if !Equals(parent.slotName, n"None") && !Equals(parent.slotName, n"") { return "parent slot: " + NameToString(parent.slotName); };
     let baseline = new entSkinnedMeshComponent();
-    if !Equals(mesh.localTransform, baseline.localTransform) { return null; };
+    if !Equals(mesh.localTransform, baseline.localTransform) { return "non-default local transform"; };
+    return "";
+  }
+
+  public func CaptureSavedDecal(mesh: ref<entSkinnedMeshComponent>, hash: Uint64, appHash: Uint64) -> ref<SCPStoredWeaponDecal> {
+    if StrLen(this.SavedDecalRejection(mesh, hash, appHash)) > 0 { return null; };
+    let skin = mesh.skinning as entSkinningBinding;
+    let parent = mesh.parentTransform as entHardTransformBinding;
     let recipe = new SCPStoredWeaponDecal();
     recipe.componentName = mesh.GetName();
     recipe.meshHash = hash;

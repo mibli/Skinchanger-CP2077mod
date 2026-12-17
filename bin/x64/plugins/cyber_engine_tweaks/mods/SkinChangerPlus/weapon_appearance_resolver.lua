@@ -115,7 +115,7 @@ local function menu_open()
 end
 
 function Resolver.new()
-  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {}, decalCapture = false, decalCache = {}, recipeCache = {} }
+  local self = { queue = {}, queued = {}, cache = {}, cacheCount = 0, sequence = 0, active = nil, failed = {}, installed = false, enabled = false, blocked = false, nextJob = 0, geometryCache = {}, geometryOrder = {}, decalCapture = false, decalCache = {}, recipeCache = {}, recipeRejections = {} }
 
   -- Debug TDBID strings are not record paths after a cold start. Keep the
   -- native value supplied by the save, never hash its printed representation.
@@ -403,13 +403,13 @@ function Resolver.new()
           if not self.geometryCache[job.variant] then
             if #self.geometryOrder >= MAX_CACHE then
               local old = table.remove(self.geometryOrder, 1)
-              self.geometryCache[old], self.decalCache[old], self.recipeCache[old] = nil, nil, nil
+              self.geometryCache[old], self.decalCache[old], self.recipeCache[old], self.recipeRejections[old] = nil, nil, nil, nil
             end
             self.geometryOrder[#self.geometryOrder + 1] = job.variant
           end
           self.geometryCache[job.variant] = descriptors
           if self.decalCapture then
-            local captured, recipes = {}, {}
+            local captured, recipes, rejections = {}, {}, {}
             local captureOk, captureError = pcall(function()
               local service = Game.GetScriptableServiceContainer():GetService(CName.new("SCPWeaponDecalAssembler"))
               if not service then error("decal service unavailable") end
@@ -426,17 +426,30 @@ function Resolver.new()
                 if sys.CaptureSavedDecal then
                   for _, component in ipairs(latestEntity:GetComponents()) do
                     if name_string(component:GetName()) == name then
+                      local appHash
                       local success, recipe = pcall(function()
-                        return sys:CaptureSavedDecal(component, descriptors[name].hash, ResRef.GetHash(component.appearancePath))
+                        appHash = ResRef.GetHash(component.appearancePath)
+                        return sys:CaptureSavedDecal(component, descriptors[name].hash, appHash)
                       end)
-                      if success and recipe then recipes[name] = recipe end
+                      if success and recipe then
+                        recipes[name] = recipe
+                      else
+                        local reason = success and "native capture returned no recipe" or ("capture error: " .. tostring(recipe))
+                        if success and sys.SavedDecalRejection then
+                          local ok, detail = pcall(function()
+                            return sys:SavedDecalRejection(component, descriptors[name].hash, appHash)
+                          end)
+                          if ok and type(detail) == "string" and detail ~= "" then reason = detail end
+                        end
+                        rejections[name] = reason
+                      end
                       break
                     end
                   end
                 end
               end
             end)
-            if captureOk then self.decalCache[job.variant], self.recipeCache[job.variant] = captured, recipes
+            if captureOk then self.decalCache[job.variant], self.recipeCache[job.variant], self.recipeRejections[job.variant] = captured, recipes, rejections
             else report("decal capture failed: " .. tostring(captureError)) end
           end
         end
@@ -461,7 +474,7 @@ function Resolver.new()
 
   function self.enable_decal_capture(value)
     self.decalCapture = value == true
-    if not self.decalCapture then self.decalCache, self.recipeCache = {}, {} end
+    if not self.decalCapture then self.decalCache, self.recipeCache, self.recipeRejections = {}, {}, {} end
     return self.decalCapture
   end
   self.decal_prototypes = function(variant) return self.decalCache[variant] end
@@ -483,10 +496,14 @@ function Resolver.new()
     return self.geometryCache[variant]
   end
   self.saved_recipes = function(variant) return self.recipeCache[variant] end
+  self.recipe_rejection = function(variant, name)
+    local rejected = self.recipeRejections[variant]
+    return rejected and rejected[name]
+  end
   function self.reset_session()
     self.shutdown()
     self.cache, self.cacheCount, self.geometryCache, self.geometryOrder = {}, 0, {}, {}
-    self.decalCache, self.recipeCache = {}, {}
+    self.decalCache, self.recipeCache, self.recipeRejections = {}, {}, {}
     recordIds = {}
   end
   self.geometry_snapshot = geometry_snapshot

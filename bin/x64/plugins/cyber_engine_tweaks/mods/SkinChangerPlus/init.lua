@@ -72,6 +72,51 @@ mod.weapon_saved_finish_status = function()
   end
   return table.concat(counts, "\n")
 end
+-- Read-only comparison of the currently held assembly and resolved target.
+-- A preview fallback or a partially applied geometry swap is visible here.
+mod.weapon_reconstruction_debug = function()
+  local p = Game.GetPlayer()
+  local w = p and p:GetWeaponRight()
+  if not w or not w:IsAttached() then return "draw the intended weapon first" end
+  local id = w:GetItemID()
+  local variant = weaponTransmog.current(id)
+  local target = weaponResolver.geometry(variant)
+  if not target then return "no resolved target; select the finish first: "..tostring(variant) end
+  local raw = weaponResolver.geometry_snapshot(w)
+  local source = {}
+  for name,e in pairs(raw) do source[name]=e end
+  source = weaponDecals.filterSource(w,source)
+  local plan, unmatchedSource, unmatchedTarget = weaponGeometryModule.plan(source,target)
+  local recipes = weaponResolver.saved_recipes(variant) or {}
+  local lines = {"variant="..tostring(variant).." | item="..utils.item_instance_key(id)..
+    " | entity="..tostring(w:GetEntityID().hash)}
+  local function rows(label, entries)
+    local names = {}
+    for name in pairs(entries) do names[#names+1]=name end
+    table.sort(names)
+    lines[#lines+1]=label.." ("..#names..")"
+    for i=1,math.min(#names,32) do
+      local name=names[i]
+      local entry=entries[name]
+      local status=""
+      if label=="UNMATCHED TARGET" and name:lower():find("decal",1,true) then
+        local reason=weaponResolver.recipe_rejection(variant,name)
+        status=" | recipe="..(recipes[name] and "captured" or (reason or "not captured"))
+        if raw[name] and raw[name].hashKey==entry.hashKey then status=status.." | present on held entity" end
+      end
+      lines[#lines+1]=name.." | "..entry.hashKey.." | "..entry.look..status
+    end
+    if #names>32 then lines[#lines+1]="... "..(#names-32).." more" end
+  end
+  lines[#lines+1]="REPLACEMENTS ("..#plan..")"
+  for i=1,math.min(#plan,32) do
+    local pair=plan[i]
+    lines[#lines+1]=pair.source.name.." -> "..pair.target.name
+  end
+  rows("UNMATCHED SOURCE",unmatchedSource)
+  rows("UNMATCHED TARGET",unmatchedTarget)
+  return table.concat(lines,"\n")
+end
 -- Manual cold-load proof only. No preview entity or persisted cache is used;
 -- the Dex record and resource were obtained from the in-game diagnostic.
 mod.weapon_fresh_dex_probe = function(slot, resourceHash, chunkMask, assignResource, cloneFresh)

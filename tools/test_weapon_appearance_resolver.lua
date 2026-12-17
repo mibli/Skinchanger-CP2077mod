@@ -190,3 +190,35 @@ assert(saved[delayedID] and not armed and not delayed.active and not delayed.blo
 assert(inspections==1 and delayed.inspectNext==nil)
 deferInit=false
 print("Menu-only recovery, cancellation, retry and one-shot inspection passed")
+
+-- Capture refusal is remembered per target component, alongside valid
+-- recipes, but never changes the legacy prototype path.
+local diagnostic=Resolver.new()
+local diagID="diagnostic"
+available=true
+TweakDB.GetRecord=function(_,id) assert(id==diagID);return {} end
+probe.Arm=function(_,id) assert(id==diagID);armed=true;return true end
+probe.CapturePrototype=function(_,_,name) return {name=name} end
+local function decal(name,hash)
+  local c=comp(name,hash,"default")
+  c.GetClassName=function() return "entSkinnedMeshComponent" end
+  c.appearancePath={hash="123ULL"}
+  return c
+end
+entity.GetComponents=function()return {decal("decal_good","12ULL"),decal("decal_rejected","34ULL")}end
+ResRef={GetHash=function(r)return r.hash end}
+state.CaptureSavedDecal=function(_,c,hash,appHash)
+  assert(appHash=="123ULL")
+  if c:GetName()=="decal_good" then return {meshHash=hash} end
+end
+state.SavedDecalRejection=function(_,c) assert(c:GetName()=="decal_rejected");return "non-default local transform" end
+diagnostic.install_hooks();diagnostic.enable(true);diagnostic.enable_decal_capture(true)
+diagnostic.request(diagID);diagnostic.tick(.25);diagnostic.tick(.25);diagnostic.tick(.25)
+assert(diagnostic.saved_recipes(diagID).decal_good.meshHash=="12ULL")
+assert(not diagnostic.saved_recipes(diagID).decal_rejected)
+assert(diagnostic.decal_prototypes(diagID).decal_rejected)
+assert(diagnostic.recipe_rejection(diagID,"decal_rejected")=="non-default local transform")
+assert(not diagnostic.recipe_rejection(diagID,"decal_good"))
+diagnostic.reset_session()
+assert(not diagnostic.recipe_rejection(diagID,"decal_rejected"))
+print("Per-component native rejection diagnostics and session cleanup passed")
