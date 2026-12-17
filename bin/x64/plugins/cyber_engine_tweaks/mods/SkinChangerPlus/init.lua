@@ -124,7 +124,7 @@ mod.weapon_dump_rtti = function(...)
 end
 -- Inspect the real target component before Clone() discards native resource
 -- state. The callback is one-shot and retains no entity or component handles.
-mod.weapon_decal_dump = function(mode, needle)
+mod.weapon_decal_dump = function(mode, needle, verbose)
   needle = needle or "decal_d01_dex"
   local function inspect(entity, label)
     if not entity or not entity:IsAttached() then return false end
@@ -148,6 +148,18 @@ mod.weapon_decal_dump = function(mode, needle)
     for _, c in ipairs(entity:GetComponents()) do
       local name = tostring(c:GetName())
       if name:find(needle, 1, true) then
+        local function read(fn)
+          local ok, value = pcall(fn)
+          return ok and tostring(value) or "unavailable"
+        end
+        local summary = "Decal " .. tostring(label) .. " | appearancePath.hash=" .. read(function() return c.appearancePath.hash end) ..
+          " | appearanceName=" .. read(function() return c.appearanceName end) ..
+          " | mesh.hash=" .. read(function() return c.mesh.hash end) ..
+          " | meshAppearance=" .. read(function() return c.meshAppearance end) ..
+          " | ID=" .. read(function() return c.id end) .. " | " .. name
+        weapon_diag_log(summary)
+        print("[SkinChangerPlus] " .. summary)
+        if verbose ~= true then return true end
         weapon_diag_log("Decal inspection " .. tostring(label) .. ": " .. name)
         properties(c, "entSkinnedMeshComponent", "component")
         for _, key in ipairs({"mesh", "appearancePath", "skinning", "localTransform", "parentTransform"}) do
