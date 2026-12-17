@@ -1,304 +1,252 @@
 import Codeware.UI.*
 
-// Prefer the live main-item display. The exact-ID search below is also used
-// as a fallback; a missing catalogue is distinct from a missing widget.
+// Bounded widget walks; never recurse without a depth and node budget.
+public abstract class SSPaletteUI {
+  public static func Visible(widget: wref<inkWidget>) -> Bool {
+    let depth = 0;
+    let parent: wref<inkWidget>;
+    while IsDefined(widget) && depth < 64 {
+      if !widget.IsVisible() { return false; };
+      parent = widget.GetParentWidget();
+      if Equals(parent, widget) { return false; };
+      widget = parent;
+      depth += 1;
+    };
+    return depth > 0 && !IsDefined(widget);
+  }
+
+  public static func FindTile(widget: wref<inkWidget>, id: ItemID, depth: Int32, out budget: Int32) -> wref<inkCompoundWidget> {
+    if !IsDefined(widget) || !ItemID.IsValid(id) || depth >= 32 || budget <= 0 { return null; };
+    budget -= 1;
+    let container = widget as inkCompoundWidget;
+    if !IsDefined(container) { return null; };
+    let display = widget.GetController() as InventoryItemDisplayController;
+    if !IsDefined(display) { display = widget.GetControllerByType(n"InventoryItemDisplayController") as InventoryItemDisplayController; };
+    if IsDefined(display) && display.GetItemID() == id && SSPaletteUI.Visible(widget) { return container; };
+    let i = 0;
+    let count = container.GetNumChildren();
+    let found: wref<inkCompoundWidget>;
+    while i < count && i < 512 && budget > 0 {
+      found = SSPaletteUI.FindTile(container.GetWidget(i), id, depth + 1, budget);
+      if IsDefined(found) { return found; };
+      i += 1;
+    };
+    return null;
+  }
+
+  // Layout coordinates relative to the inventory root; the tab itself is
+  // outside the item's hit-test ancestry, so it cannot bubble item hover.
+  public static func Locate(root: wref<inkCompoundWidget>, tile: wref<inkCompoundWidget>, out position: Vector2, out size: Vector2) -> Bool {
+    if !IsDefined(root) || !SSPaletteUI.Visible(tile) { return false; };
+    let widget: wref<inkWidget> = tile;
+    let parent: wref<inkCompoundWidget>;
+    let offset: Vector2;
+    let depth = 0;
+    position = Vector2(0.0, 0.0);
+    size = tile.GetSize();
+    while IsDefined(widget) && !Equals(widget, root) && depth < 64 {
+      parent = widget.GetParentWidget() as inkCompoundWidget;
+      if !IsDefined(parent) || Equals(widget, parent) { return false; };
+      offset = parent.GetChildPosition(widget);
+      if depth == 0 {
+        let measured = parent.GetChildSize(widget);
+        if measured.X > 0.0 && measured.Y > 0.0 { size = measured; };
+      };
+      position.X += offset.X;
+      position.Y += offset.Y;
+      widget = parent;
+      depth += 1;
+    };
+    if !Equals(widget, root) || size.X <= 0.0 || size.Y <= 0.0 { return false; };
+    let bounds = root.GetSize();
+    if bounds.X > 0.0 && (position.X + size.X < 0.0 || position.X + size.X > bounds.X) { return false; };
+    if bounds.Y > 0.0 && (position.Y + size.Y < 0.0 || position.Y > bounds.Y) { return false; };
+    return true;
+  }
+}
+
 @addMethod(InventoryGenericItemChooser)
 public final func SSWeaponTile(id: ItemID) -> wref<inkCompoundWidget> {
+  if !ItemID.IsValid(id) { return null; };
   let display = this.GetModifiedItem();
   if IsDefined(display) && display.GetItemID() == id {
     let root = display.GetRootWidget() as inkCompoundWidget;
-    if IsDefined(root) { return root; };
+    if SSPaletteUI.Visible(root) { return root; };
   };
-  if IsDefined(this.itemDisplay) && this.itemDisplay.GetItemID() == id {
+  if IsDefined(this.itemDisplay) && this.itemDisplay.GetItemID() == id && SSPaletteUI.Visible(this.itemDisplay.GetRootWidget()) {
     return this.itemDisplay.GetRootWidget() as inkCompoundWidget;
   };
   return null;
 }
 
+public class SSPaletteTab extends SimpleButton {
+  public static func Build() -> ref<SSPaletteTab> {
+    let tab = new SSPaletteTab();
+    tab.CreateInstance();
+    tab.SetText("SKIN");
+    tab.m_root.SetAnchor(inkEAnchor.TopLeft);
+    tab.m_root.SetAnchorPoint(Vector2(0.0, 0.0));
+    tab.m_root.SetAffectsLayoutWhenHidden(false);
+    tab.m_label.SetFitToContent(false);
+    tab.m_label.SetAnchor(inkEAnchor.Centered);
+    tab.m_label.SetAnchorPoint(Vector2(0.5, 0.5));
+    tab.m_label.SetRenderTransformPivot(Vector2(0.5, 0.5));
+    tab.m_label.SetRotation(-90.0);
+    tab.m_label.SetFontSize(24);
+    tab.m_label.SetInteractive(false);
+    tab.m_label.BindProperty(n"tintColor", n"MainColors.Red");
+    return tab;
+  }
+
+  public func Place(position: Vector2, size: Vector2) -> Void {
+    let height = size.Y * 0.68;
+    if height < 64.0 { height = 64.0; };
+    if height > 150.0 { height = 150.0; };
+    this.m_root.SetSize(Vector2(42.0, height));
+    this.m_root.SetTranslation(position.X + size.X + 2.0, position.Y + (size.Y - height) * 0.5 - size.Y * 0.07);
+    this.m_label.SetSize(Vector2(height, 40.0));
+    this.m_label.BindProperty(n"tintColor", n"MainColors.Red");
+  }
+
+  protected func ApplyHoveredState() {
+    super.ApplyHoveredState();
+    this.m_label.BindProperty(n"tintColor", n"MainColors.Red");
+  }
+}
+
 @addField(InventoryWeaponItemChooser)
 private let ssWeaponPalette: ref<SSPaletteTab>;
-
 @addField(InventoryWeaponItemChooser)
 private let ssScopePalette: ref<SSPaletteTab>;
-
 @addField(InventoryWeaponItemChooser)
 private let ssPaletteHost: wref<gameuiInventoryGameController>;
-
 @addField(InventoryWeaponItemChooser)
-private let ssOpenLeft: Bool;
+private let ssWeaponID: ItemID;
+@addField(InventoryWeaponItemChooser)
+private let ssScopeID: ItemID;
 
 @addMethod(InventoryWeaponItemChooser)
-private final func SSFindTile(widget: wref<inkWidget>, id: ItemID) -> wref<inkCompoundWidget> {
-  if !IsDefined(widget) || !ItemID.IsValid(id) { return null; };
-  let container = widget as inkCompoundWidget;
-  if !IsDefined(container) { return null; };
-  let display = widget.GetController() as InventoryItemDisplayController;
-  if !IsDefined(display) {
-    display = widget.GetControllerByType(n"InventoryItemDisplayController") as InventoryItemDisplayController;
+private final func SSUpdateTab(button: ref<SSPaletteTab>, show: Bool, tile: wref<inkCompoundWidget>, overlay: wref<inkCompoundWidget>, name: CName, callback: CName) -> ref<SSPaletteTab> {
+  let position: Vector2;
+  let size: Vector2;
+  if !show || !IsDefined(overlay) || !SSPaletteUI.Locate(this.ssPaletteHost.GetRootCompoundWidget(), tile, position, size) {
+    if IsDefined(button) { button.GetRootWidget().SetVisible(false); };
+    return button;
   };
-  if IsDefined(display) && display.GetItemID() == id { return container; };
-  let i: Int32 = 0;
-  let found: wref<inkCompoundWidget>;
-  while i < container.GetNumChildren() {
-    found = this.SSFindTile(container.GetWidget(i), id);
-    if IsDefined(found) { return found; };
-    i += 1;
+  if !IsDefined(button) || !Equals(button.GetRootWidget().GetParentWidget(), overlay) {
+    if IsDefined(button) { button.GetRootWidget().SetVisible(false); };
+    button = SSPaletteTab.Build();
+    button.SetName(name);
+    button.RegisterToCallback(n"OnBtnClick", this, callback);
+    button.Reparent(overlay, this.ssPaletteHost);
   };
-  return null;
-}
-
-@addMethod(InventoryWeaponItemChooser)
-private final func SSBuildTab(name: CName, callback: CName, parent: wref<inkCompoundWidget>) -> ref<SSPaletteTab> {
-  let button = SSPaletteTab.Build(parent);
-  button.SetName(name);
-  button.RegisterToCallback(n"OnBtnClick", this, callback);
-  button.Reparent(parent, this.ssPaletteHost);
-  return button;
-}
-
-@addMethod(InventoryWeaponItemChooser)
-private final func SSUpdateTab(button: ref<SSPaletteTab>, show: Bool, tile: wref<inkCompoundWidget>, name: CName, callback: CName) -> ref<SSPaletteTab> {
-  if !show || !IsDefined(tile) {
-    if IsDefined(button) { SSPaletteUI.Remove(button.GetRootWidget()); };
-    return null;
-  };
-  if !IsDefined(button) || !IsDefined(button.GetRootWidget()) || !Equals(button.GetRootWidget().GetParentWidget(), tile) {
-    if IsDefined(button) { SSPaletteUI.Remove(button.GetRootWidget()); };
-    return this.SSBuildTab(name, callback, tile);
-  };
-  button.Resize(tile);
+  button.Place(position, size);
   button.GetRootWidget().SetVisible(true);
   return button;
 }
 
 @addMethod(InventoryWeaponItemChooser)
-public final func SSUpdatePalettes(host: wref<gameuiInventoryGameController>, openLeft: Bool, secondary: Bool) -> Void {
-  if !IsDefined(host) { return; };
+public final func SSRunPalettes(host: wref<gameuiInventoryGameController>, overlay: wref<inkCompoundWidget>, secondary: Bool) -> Void {
   this.ssPaletteHost = host;
-  this.ssOpenLeft = openLeft;
   let service = SSPaletteService.Get();
   let data = this.GetModifiedItemData();
   let scope = SSPaletteItems.Scope(data);
+  this.ssWeaponID = data.ID;
+  this.ssScopeID = scope;
   let weaponTile = this.SSWeaponTile(data.ID);
-  if !IsDefined(weaponTile) { weaponTile = this.SSFindTile(this.GetRootWidget(), data.ID); };
-  let weaponCount = ArraySize(SSPaletteItems.WeaponOptions(data.ID));
-  let scopeCount = ArraySize(SSPaletteItems.ScopeOptions(scope));
+  let budget = 1024;
+  if !IsDefined(weaponTile) { weaponTile = SSPaletteUI.FindTile(this.GetRootWidget(), data.ID, 0, budget); };
+  let weaponOptions: array<ref<SSVariantOption>> = SSPaletteItems.WeaponOptions(data.ID);
+  let scopeOptions: array<ref<SSVariantOption>> = SSPaletteItems.ScopeOptions(scope);
+  let weaponCount = ArraySize(weaponOptions);
+  let scopeCount = ArraySize(scopeOptions);
   let scopeTile: wref<inkCompoundWidget>;
-  if scopeCount > 0 { scopeTile = this.SSFindTile(this.GetRootWidget(), scope); };
-  let ready = IsDefined(service) && service.IsReady();
-  this.ssWeaponPalette = this.SSUpdateTab(this.ssWeaponPalette, ready && weaponCount > 0, weaponTile, n"SSWeaponPalette", n"OnSSWeaponPalette");
-  this.ssScopePalette = this.SSUpdateTab(this.ssScopePalette, ready && scopeCount > 0, scopeTile, n"SSScopePalette", n"OnSSScopePalette");
+  budget = 1024;
+  if ItemID.IsValid(scope) { scopeTile = SSPaletteUI.FindTile(this.GetRootWidget(), scope, 0, budget); };
+  let ready = IsDefined(service) && service.IsReady() && SSPaletteUI.Visible(this.GetRootWidget());
+  this.ssWeaponPalette = this.SSUpdateTab(this.ssWeaponPalette, ready && SSPaletteItems.ValidCount(weaponCount, false), weaponTile, overlay, n"SSWeaponPalette", n"OnSSWeaponPalette");
+  this.ssScopePalette = this.SSUpdateTab(this.ssScopePalette, ready && SSPaletteItems.ValidCount(scopeCount, true), scopeTile, overlay, n"SSScopePalette", n"OnSSScopePalette");
+  let weaponTab = IsDefined(this.ssWeaponPalette) && this.ssWeaponPalette.GetRootWidget().IsVisible();
+  let scopeTab = IsDefined(this.ssScopePalette) && this.ssScopePalette.GetRootWidget().IsVisible();
   if IsDefined(service) {
     service.SetDiagnostics(secondary, "Weapon: " + SSRecordNames.Of(ItemID.GetTDBID(data.ID))
-      + " | options: " + ToString(weaponCount) + " | tile: " + ToString(IsDefined(weaponTile))
-      + " | scope options: " + ToString(scopeCount) + " | scope tile: " + ToString(IsDefined(scopeTile)));
+      + " | options: " + ToString(weaponCount) + " | tile: " + ToString(IsDefined(weaponTile)) + " | tab: " + ToString(weaponTab)
+      + " | scope: " + SSRecordNames.Of(ItemID.GetTDBID(scope)) + " | scope options: " + ToString(scopeCount) + " | scope tile: " + ToString(IsDefined(scopeTile)) + " | scope tab: " + ToString(scopeTab));
   };
 }
 
 @addMethod(InventoryWeaponItemChooser)
-private final func SSTabParent(tab: ref<SSPaletteTab>) -> wref<inkCompoundWidget> {
-  if !IsDefined(tab) || !SSPaletteUI.Visible(tab.GetRootWidget()) { return null; };
-  return tab.GetRootWidget().GetParentWidget() as inkCompoundWidget;
-}
-
-@addMethod(InventoryWeaponItemChooser)
-public final func SSCurrentPaletteTile(scopeMode: Bool) -> wref<inkCompoundWidget> {
-  if scopeMode { return this.SSTabParent(this.ssScopePalette); };
-  return this.SSTabParent(this.ssWeaponPalette);
-}
-
-@addMethod(InventoryWeaponItemChooser)
-public final func SSTargetTabMode(target: wref<inkWidget>) -> Int32 {
-  if IsDefined(this.SSTabParent(this.ssScopePalette)) && SSPaletteUI.Contains(this.ssScopePalette.GetRootWidget(), target) { return 2; };
-  if IsDefined(this.SSTabParent(this.ssWeaponPalette)) && SSPaletteUI.Contains(this.ssWeaponPalette.GetRootWidget(), target) { return 1; };
-  return 0;
-}
-
-// Target a slot using the actual event widget. If a direction event has no
-// target (e.g. pad navigation), use the native selected display, not a model.
-@addMethod(InventoryWeaponItemChooser)
-public final func SSTargetMode(target: wref<inkWidget>) -> Int32 {
-  let weaponTile = this.SSTabParent(this.ssWeaponPalette);
-  let scopeTile = this.SSTabParent(this.ssScopePalette);
-  let candidate = target;
-  if !IsDefined(candidate) {
-    let display = this.GetSelectedItem();
-    if IsDefined(display) { candidate = display.GetRootWidget(); };
-  };
-  if SSPaletteUI.Contains(scopeTile, candidate) { return 2; };
-  if SSPaletteUI.Contains(weaponTile, candidate) { return 1; };
-  return 0;
-}
-
-@addMethod(InventoryWeaponItemChooser)
-public final func SSOpenPalette(scopeMode: Bool) -> Bool {
+private final func SSRequestPalette(scopeMode: Bool) -> Void {
   let service = SSPaletteService.Get();
-  if !IsDefined(service) || !service.CanOpen() || !IsDefined(this.ssPaletteHost) { return false; };
-  let data = this.GetModifiedItemData();
-  if !SSPaletteItems.Equipped(data.ID) { return false; };
+  if !IsDefined(service) || !service.CanOpen() { return; };
+  let tab = scopeMode ? this.ssScopePalette : this.ssWeaponPalette;
+  if !IsDefined(tab) || !SSPaletteUI.Visible(tab.GetRootWidget()) { return; };
   let command = new SSPaletteCommand();
-  command.weapon = data.ID;
+  command.weapon = this.ssWeaponID;
+  command.scope = this.ssScopeID;
   command.isScope = scopeMode;
-  let tile: wref<inkCompoundWidget>;
+  service.RequestOpen(this, command);
+}
+
+@addMethod(InventoryWeaponItemChooser)
+public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
+  let service = SSPaletteService.Get();
+  if !IsDefined(service) || !service.CanOpen() || !IsDefined(this.ssPaletteHost) || !IsDefined(command) || !SSPaletteUI.Visible(this.GetRootWidget()) { return; };
+  let data = this.GetModifiedItemData();
+  if data.ID != command.weapon || !SSPaletteItems.Equipped(data.ID) { return; };
   let options: array<ref<SSVariantOption>>;
-  if scopeMode {
-    command.scope = SSPaletteItems.Scope(data);
+  if command.isScope {
+    if SSPaletteItems.Scope(data) != command.scope { return; };
     options = SSPaletteItems.ScopeOptions(command.scope);
-    tile = this.SSTabParent(this.ssScopePalette);
-    if !Equals(tile, this.SSFindTile(this.GetRootWidget(), command.scope)) { return false; };
   } else {
     options = SSPaletteItems.WeaponOptions(command.weapon);
-    tile = this.SSTabParent(this.ssWeaponPalette);
-    let actual = this.SSWeaponTile(command.weapon);
-    if !IsDefined(actual) { actual = this.SSFindTile(this.GetRootWidget(), command.weapon); };
-    if !Equals(tile, actual) { return false; };
   };
-  if !IsDefined(tile) || ArraySize(options) == 0 { return false; };
+  let count = ArraySize(options);
+  if !SSPaletteItems.ValidCount(count, command.isScope) { return; };
   let popup = new SSPalettePopup();
-  popup.Setup(this, command, options);
+  popup.Setup(command, options);
   service.SetPopup(popup);
-  if !popup.Open(this.ssPaletteHost, tile, this.ssOpenLeft) {
-    popup.Close();
-    return false;
-  };
-  return true;
+  popup.Open(this.ssPaletteHost);
 }
 
 @addMethod(InventoryWeaponItemChooser)
 protected cb func OnSSWeaponPalette(widget: wref<inkWidget>) {
-  this.SSOpenPalette(false);
+  this.SSRequestPalette(false);
 }
 
 @addMethod(InventoryWeaponItemChooser)
 protected cb func OnSSScopePalette(widget: wref<inkWidget>) {
-  this.SSOpenPalette(true);
+  this.SSRequestPalette(true);
 }
 
-@addField(InventoryItemModeLogicController)
-private let ssPaletteInputHost: wref<gameuiInventoryGameController>;
-
-@addField(InventoryItemModeLogicController)
-private let ssIgnoreRightRelease: Bool;
-
-@addMethod(InventoryItemModeLogicController)
-private final func SSUnregisterPaletteInput() -> Void {
-  if IsDefined(this.ssPaletteInputHost) {
-    this.ssPaletteInputHost.UnregisterFromGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPalettePress");
-    this.ssPaletteInputHost.UnregisterFromGlobalInputCallback(n"OnPreOnRelease", this, n"OnSSPaletteRelease");
-    this.ssPaletteInputHost = null;
-  };
-  this.ssIgnoreRightRelease = false;
-}
-
-@addMethod(InventoryItemModeLogicController)
-private final func SSRegisterPaletteInput() -> Void {
-  if Equals(this.ssPaletteInputHost, this.m_inventoryController) { return; };
-  this.SSUnregisterPaletteInput();
-  this.ssPaletteInputHost = this.m_inventoryController;
-  this.ssPaletteInputHost.RegisterToGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPalettePress");
-  this.ssPaletteInputHost.RegisterToGlobalInputCallback(n"OnPreOnRelease", this, n"OnSSPaletteRelease");
-}
-
-@addMethod(InventoryItemModeLogicController)
-private final func SSTryOpenPalette(evt: ref<inkPointerEvent>, tabOnly: Bool) -> Bool {
-  let service = SSPaletteService.Get();
-  if !IsDefined(service) || !service.CanOpen() { return false; };
-  let right = this.itemChooser as InventoryWeaponItemChooser;
-  let left = this.m_leftItemChooser as InventoryWeaponItemChooser;
-  let target = evt.GetTarget();
-  let rightMode: Int32;
-  let leftMode: Int32;
-  if IsDefined(right) { rightMode = tabOnly ? right.SSTargetTabMode(target) : right.SSTargetMode(target); };
-  if IsDefined(left) && !Equals(left, right) { leftMode = tabOnly ? left.SSTargetTabMode(target) : left.SSTargetMode(target); };
-  // Ambiguous direction events must remain vanilla.
-  if rightMode > 0 && leftMode == 0 { return right.SSOpenPalette(rightMode == 2); };
-  if leftMode > 0 && rightMode == 0 { return left.SSOpenPalette(leftMode == 2); };
-  return false;
-}
-
-@addMethod(InventoryItemModeLogicController)
-private final func SSActivePaletteHost() -> Bool {
-  let service = SSSelectionService.Get();
-  return IsDefined(service) && Equals(service.GetItemModeController(), this);
-}
-
-@addMethod(InventoryItemModeLogicController)
-protected cb func OnSSPalettePress(evt: ref<inkPointerEvent>) -> Bool {
-  if evt.IsHandled() || !this.SSActivePaletteHost() { return false; };
-  let service = SSPaletteService.Get();
-  if !IsDefined(service) { return false; };
-  let popup = service.GetPopup();
-  if IsDefined(popup) {
-    if popup.MatchesOwner() && popup.OwnsAction(evt) { evt.Handle(); return true; };
-    return false;
-  };
-  if evt.IsAction(n"navigate_right") && this.SSTryOpenPalette(evt, false) {
-    this.ssIgnoreRightRelease = true;
-    evt.Handle();
-    return true;
-  };
-  return false;
-}
-
-@addMethod(InventoryItemModeLogicController)
-protected cb func OnSSPaletteRelease(evt: ref<inkPointerEvent>) -> Bool {
-  if this.ssIgnoreRightRelease && evt.IsAction(n"navigate_right") {
-    this.ssIgnoreRightRelease = false;
-    evt.Handle();
-    return true;
-  };
-  if evt.IsHandled() || !this.SSActivePaletteHost() { return false; };
-  let service = SSPaletteService.Get();
-  if !IsDefined(service) { return false; };
-  let popup = service.GetPopup();
-  if IsDefined(popup) {
-    if !popup.MatchesOwner() { popup.Close(); return false; };
-    if popup.HandleInput(evt) { evt.Handle(); return true; };
-    if evt.IsAction(n"click") || evt.IsAction(n"mouse_left") {
-      let target = evt.GetTarget();
-      if IsDefined(target) && !popup.OwnsTarget(target) { popup.Close(); };
-      return false;
-    };
-    if evt.IsAction(n"prior_menu") || evt.IsAction(n"next_menu") {
-      popup.Close();
-      return false;
-    };
-    return false;
-  };
-  // Confirm on the SKIN tab itself, never hijack the vanilla item confirm.
-  if !evt.IsAction(n"mouse_left") && !evt.IsAction(n"click") && (evt.IsAction(n"select") || evt.IsAction(n"proceed"))
-    && this.SSTryOpenPalette(evt, true) {
-    evt.Handle();
-    return true;
-  };
-  if evt.IsAction(n"navigate_right") && this.SSTryOpenPalette(evt, false) {
-    evt.Handle();
-    return true;
-  };
-  return false;
-}
-
-// Sync the actual left/right detail choosers after the game's own UI updates.
+// Native callbacks only mark dirty. Widget construction and popup opening
+// happen on the existing CET update after the native event has unwound.
 @addMethod(InventoryItemModeLogicController)
 public final func SSUpdatePalettes() -> Void {
+  let service = SSPaletteService.Get();
+  if IsDefined(service) { service.RequestUpdate(this); };
+}
+
+@addMethod(InventoryItemModeLogicController)
+public final func SSRunPaletteUpdate() -> Void {
   if !IsDefined(this.m_inventoryController) { return; };
-  this.SSRegisterPaletteInput();
+  let service = SSPaletteService.Get();
+  if !IsDefined(service) { return; };
   let right = this.itemChooser as InventoryWeaponItemChooser;
   let left = this.m_leftItemChooser as InventoryWeaponItemChooser;
-  let dual = IsDefined(left) && !Equals(left, right) && SSPaletteUI.Visible(left.GetRootWidget());
-  if IsDefined(right) { right.SSUpdatePalettes(this.m_inventoryController, dual, false); };
-  if IsDefined(left) && !Equals(left, right) { left.SSUpdatePalettes(this.m_inventoryController, false, true); };
-  let service = SSPaletteService.Get();
-  if IsDefined(service) { service.ValidatePopup(); };
+  if Equals(left, right) { left = null; };
+  let overlay = service.EnsureOverlay(this.m_inventoryController, right, left);
+  if IsDefined(right) { right.SSRunPalettes(this.m_inventoryController, overlay, false); } else { service.SetDiagnostics(false, "No weapon chooser"); };
+  if IsDefined(left) { left.SSRunPalettes(this.m_inventoryController, overlay, true); } else { service.SetDiagnostics(true, "No weapon chooser"); };
 }
 
 @wrapMethod(InventoryItemModeLogicController)
 protected cb func OnUninitialize() -> Bool {
-  this.SSUnregisterPaletteInput();
   let host = SSSelectionService.Get();
   if IsDefined(host) && Equals(host.GetItemModeController(), this) {
+    host.SetItemModeController(null);
     let service = SSPaletteService.Get();
-    if IsDefined(service) { service.ClosePopup(); };
+    if IsDefined(service) { service.CancelUI(); };
   };
   return wrappedMethod();
 }

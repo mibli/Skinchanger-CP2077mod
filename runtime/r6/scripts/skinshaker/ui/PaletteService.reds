@@ -1,3 +1,5 @@
+import Codeware.UI.*
+
 // The menu passes actual ItemIDs, never a slot index or a record-name guess.
 public class SSPaletteCommand extends IScriptable {
   public let weapon: ItemID;
@@ -10,7 +12,13 @@ public class SSPaletteService extends ScriptableService {
   private let m_ready: Bool;
   private let m_pending: ref<SSPaletteCommand>;
   private let m_popup: wref<SSPalettePopup>;
-  private let m_retired: ref<SSPalettePopup>;
+  private let m_update: wref<InventoryItemModeLogicController>;
+  private let m_openOwner: wref<InventoryWeaponItemChooser>;
+  private let m_openCommand: ref<SSPaletteCommand>;
+  private let m_overlay: ref<inkCanvas>;
+  private let m_right: wref<InventoryWeaponItemChooser>;
+  private let m_left: wref<InventoryWeaponItemChooser>;
+  private let m_removeOverlay: Bool;
   private let m_primaryDiagnostic: String;
   private let m_secondaryDiagnostic: String;
 
@@ -20,44 +28,14 @@ public class SSPaletteService extends ScriptableService {
 
   public func SetReady(ready: Bool) -> Void {
     this.m_ready = ready;
-    if !ready {
-      this.m_pending = null;
-      this.ClosePopup();
-      this.CleanupRetired();
-    };
+    if !ready { this.m_pending = null; this.CancelUI(); };
   }
 
   public func IsReady() -> Bool { return this.m_ready; }
-  public func CanOpen() -> Bool { return this.m_ready && !IsDefined(this.m_popup) && !IsDefined(this.m_retired) && !IsDefined(this.m_pending); }
+  public func CanOpen() -> Bool { return this.m_ready && !IsDefined(this.m_popup) && !IsDefined(this.m_pending) && !IsDefined(this.m_openCommand); }
   public func SetPopup(popup: wref<SSPalettePopup>) -> Void { this.m_popup = popup; }
-  public func GetPopup() -> wref<SSPalettePopup> { return this.m_popup; }
   public func ClearPopup(popup: wref<SSPalettePopup>) -> Void {
     if Equals(this.m_popup, popup) { this.m_popup = null; };
-  }
-
-  // Retire the UI immediately, but detach its widget after the pointer
-  // callback has unwound (the existing CET tick calls Take every frame).
-  public func Retire(popup: ref<SSPalettePopup>) -> Void {
-    if Equals(this.m_popup, popup) {
-      this.m_popup = null;
-      this.m_retired = popup;
-    };
-  }
-
-  private func CleanupRetired() -> Void {
-    if IsDefined(this.m_retired) {
-      let popup = this.m_retired;
-      this.m_retired = null;
-      popup.Destroy();
-    };
-  }
-
-  public func ClosePopup() -> Void {
-    if IsDefined(this.m_popup) { this.m_popup.Close(); };
-  }
-
-  public func ValidatePopup() -> Void {
-    if IsDefined(this.m_popup) && !this.m_popup.MatchesOwner() { this.m_popup.Close(); };
   }
 
   public func SetDiagnostics(secondary: Bool, status: String) -> Void {
@@ -66,6 +44,60 @@ public class SSPaletteService extends ScriptableService {
 
   public func Diagnostics() -> String {
     return "Primary: " + this.m_primaryDiagnostic + "\nSecondary: " + this.m_secondaryDiagnostic;
+  }
+
+  public func RequestUpdate(controller: wref<InventoryItemModeLogicController>) -> Void {
+    this.m_update = controller;
+  }
+
+  public func RequestOpen(owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>) -> Void {
+    if !this.CanOpen() || !IsDefined(owner) || !IsDefined(command) { return; };
+    this.m_openOwner = owner;
+    this.m_openCommand = command;
+  }
+
+  public func CancelUI() -> Void {
+    this.m_update = null;
+    this.m_openOwner = null;
+    this.m_openCommand = null;
+    this.m_removeOverlay = true;
+    if IsDefined(this.m_overlay) { this.m_overlay.SetVisible(false); };
+    if IsDefined(this.m_popup) { this.m_popup.Invalidate(); };
+  }
+
+  private func RemoveOverlay() -> Void {
+    if IsDefined(this.m_overlay) {
+      this.m_overlay.SetVisible(false);
+      let parent = this.m_overlay.GetParentWidget() as inkCompoundWidget;
+      if IsDefined(parent) { parent.RemoveChild(this.m_overlay); };
+      this.m_overlay = null;
+    };
+    this.m_right = null;
+    this.m_left = null;
+    this.m_removeOverlay = false;
+  }
+
+  public func EnsureOverlay(host: wref<gameuiInventoryGameController>, right: wref<InventoryWeaponItemChooser>, left: wref<InventoryWeaponItemChooser>) -> wref<inkCompoundWidget> {
+    let root = host.GetRootCompoundWidget();
+    if !IsDefined(root) || !this.m_ready || (!IsDefined(right) && !IsDefined(left)) {
+      this.RemoveOverlay();
+      return null;
+    };
+    if IsDefined(this.m_overlay) && (!Equals(this.m_overlay.GetParentWidget(), root) || !Equals(this.m_right, right) || !Equals(this.m_left, left)) {
+      this.RemoveOverlay();
+    };
+    if !IsDefined(this.m_overlay) {
+      this.m_overlay = new inkCanvas();
+      this.m_overlay.SetName(n"SSInventoryOverlay");
+      this.m_overlay.SetAnchor(inkEAnchor.Fill);
+      this.m_overlay.SetInteractive(false);
+      this.m_overlay.SetAffectsLayoutWhenHidden(false);
+      this.m_overlay.Reparent(root);
+      this.m_right = right;
+      this.m_left = left;
+    };
+    this.m_overlay.SetVisible(true);
+    return this.m_overlay;
   }
 
   public func Queue(command: ref<SSPaletteCommand>) -> Bool {
@@ -83,7 +115,23 @@ public class SSPaletteService extends ScriptableService {
   }
 
   public func Take() -> ref<SSPaletteCommand> {
-    this.CleanupRetired();
+    if this.m_removeOverlay {
+      if IsDefined(this.m_popup) { this.m_popup.Cancel(); };
+      this.RemoveOverlay();
+    };
+    let selection = SSSelectionService.Get();
+    let active: wref<InventoryItemModeLogicController>;
+    if IsDefined(selection) { active = selection.GetItemModeController(); };
+    let update = this.m_update;
+    this.m_update = null;
+    if IsDefined(update) && Equals(active, update) { update.SSRunPaletteUpdate(); };
+    let owner = this.m_openOwner;
+    let openCommand = this.m_openCommand;
+    this.m_openOwner = null;
+    this.m_openCommand = null;
+    if IsDefined(active) && IsDefined(owner) && (Equals(owner, this.m_right) || Equals(owner, this.m_left)) && IsDefined(openCommand) {
+      owner.SSOpenPalette(openCommand);
+    };
     let command = this.m_pending;
     this.m_pending = null;
     return command;
@@ -91,6 +139,10 @@ public class SSPaletteService extends ScriptableService {
 }
 
 public abstract class SSPaletteItems {
+  public static func ValidCount(count: Int32, scopeMode: Bool) -> Bool {
+    return count > 0 && count <= (scopeMode ? 11 : 128);
+  }
+
   public static func Equipped(id: ItemID) -> Bool {
     let player = GetPlayer(GetGameInstance());
     if !IsDefined(player) || !ItemID.IsValid(id) { return false; };
@@ -121,7 +173,10 @@ public abstract class SSPaletteItems {
     let part: InnerItemData;
     let id: ItemID;
     let slot: TweakDBID;
-    for attachment in InventoryItemData.GetAttachments(data) {
+    let attachments = InventoryItemData.GetAttachments(data);
+    let count = ArraySize(attachments);
+    if count < 0 || count > 128 { return empty; };
+    for attachment in attachments {
       if IsDefined(attachment) {
         slot = attachment.SlotID;
         if StrContains(StrLower(TDBID.ToStringDEBUG(slot)), "scope") && weapon.HasPartInSlot(slot) {
@@ -140,7 +195,7 @@ public abstract class SSPaletteItems {
   public static func ScopeOptions(id: ItemID) -> array<ref<SSVariantOption>> {
     let result: array<ref<SSVariantOption>>;
     if ItemID.IsValid(id) {
-      return SSInventoryVariants.GetScopeVariants(SSRecordNames.Of(ItemID.GetTDBID(id)));
+      result = SSInventoryVariants.GetScopeVariants(SSRecordNames.Of(ItemID.GetTDBID(id)));
     };
     return result;
   }

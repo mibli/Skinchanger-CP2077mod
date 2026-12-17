@@ -33,18 +33,18 @@ has not yet been verified.
 
 ## Native palette and runtime testing
 
-On a backed-up save with vanilla weapons, equip an original weapon in a
-weapon slot and open its inventory detail screen. A narrow SKIN tab sits
-on the right edge of each supported weapon or scope tile. Click it (or use
-the inventory's navigate-right action while targeting that tile) to open
-a compact contextual picker. Directional navigation moves the red focus
-frame through the grid; blue marks the saved finish. Select/proceed applies
-the focused look, and cancel or clicking outside dismisses without a change.
-The original-appearance option remains available. The picker has no modal
-notification, fade or fullscreen dimming. It closes when its exact owner
-changes; selecting a finish refreshes only the matching detail column.
-Both tabs use the exact weapon and fitted scope IDs. The runtime rejects stale
-selections if either item was replaced while the picker was open.
+Stability test: equip an original weapon in a weapon slot and open its
+inventory detail screen. A narrow red SKIN tab is positioned to the right
+of supported weapon and scope tiles in a separate inventory overlay, so
+the controls are not children of the attachment hit-test widget.
+This build temporarily restores the previously working menu popup and
+mouse-only opening while the contextual picker and directional navigation
+are isolated. Red marks the hovered finish; blue marks the saved finish.
+The original-appearance option remains available. The runtime validates
+exact weapon and fitted scope IDs before any change, and refreshes only
+the matching detail column. Native callbacks request updates; construction
+and opening are deferred to the existing CET tick. Invalid catalogue
+counts fail closed (scope: 1–11, weapon: 1–128).
 
 If a SKIN tab is missing, inspect the live UI diagnostics in the CET console:
 
@@ -52,8 +52,8 @@ If a SKIN tab is missing, inspect the live UI diagnostics in the CET console:
 print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteService")):Diagnostics())
 ```
 
-This reports the weapon's record name, catalogue option count, and whether
-the actual weapon and scope display widgets were found.
+This reports the weapon and scope record names, materialized catalogue option
+counts, whether their display widgets were found, and whether tabs are visible.
 
 The original console commands remain available for testing:
 

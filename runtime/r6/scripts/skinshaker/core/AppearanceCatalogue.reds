@@ -24,7 +24,8 @@ public class SSRecordNames extends ScriptableService {
   }
 
   public static func ShippedLooks() -> array<CName> {
-    return TweakDBInterface.GetCNameArray(t"SkinShaker.shippedLookNames");
+    let values = TweakDBInterface.GetCNameArray(t"SkinShaker.shippedLookNames");
+    return values;
   }
 
   public static func Key(id: TweakDBID) -> Uint64 {
@@ -65,7 +66,10 @@ public class SSRecordNames extends ScriptableService {
     let name: String;
     this.m_names = new inkHashMap();
     this.m_built = true;
-    for value in SSRecordNames.ShippedLooks() {
+    let looks = SSRecordNames.ShippedLooks();
+    let count = ArraySize(looks);
+    if count < 0 || count > 20000 { return; };
+    for value in looks {
       name = NameToString(value);
       if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(name))) {
         this.Remember(name);
@@ -99,7 +103,8 @@ public abstract class SSInventoryVariants {
   }
 
   private static func IsIconic(id: TweakDBID) -> Bool {
-    return ArrayContains(TweakDBInterface.GetCNameArray(id + t".tags"), n"IconicWeapon");
+    let tags = TweakDBInterface.GetCNameArray(id + t".tags");
+    return ArrayContains(tags, n"IconicWeapon");
   }
 
   // Shared .app does not imply these distinct weapon lines are interchangeable.
@@ -118,11 +123,13 @@ public abstract class SSInventoryVariants {
   }
 
   public static func GetVariants(base: String) -> array<ref<SSVariantOption>> {
-    return SSInventoryVariants.Options(base, false);
+    let options = SSInventoryVariants.Options(base, false);
+    return options;
   }
 
   public static func GetIconicVariants(base: String) -> array<ref<SSVariantOption>> {
-    return SSInventoryVariants.Options(base, true);
+    let options = SSInventoryVariants.Options(base, true);
+    return options;
   }
 
   private static func Options(base: String, iconic: Bool) -> array<ref<SSVariantOption>> {
@@ -138,7 +145,10 @@ public abstract class SSInventoryVariants {
     if !StrBeginsWith(base, "Items.Preset_") || StrLen(resource) == 0 || !IsDefined(TweakDBInterface.GetRecord(baseId)) { return result; };
     if iconic && !SSInventoryVariants.IsIconic(baseId) { return result; };
     if !iconic && SSInventoryVariants.IsIconic(baseId) { return result; };
-    for v in SSRecordNames.ShippedLooks() {
+    let looks = SSRecordNames.ShippedLooks();
+    let count = ArraySize(looks);
+    if count < 0 || count > 20000 { return result; };
+    for v in looks {
       variant = NameToString(v);
       if (iconic && StrBeginsWith(variant, "Items.SCPI_Preset_")) || (!iconic && StrBeginsWith(variant, "Items.SCP_Preset_")) {
         parent = SSRecordNames.Parent(variant);
@@ -203,7 +213,10 @@ public abstract class SSInventoryVariants {
 
   public static func GetScopeVariants(base: String) -> array<ref<SSVariantOption>> {
     let result: array<ref<SSVariantOption>>;
-    for variant in SSInventoryVariants.ScopeCandidates(base) {
+    let variants = SSInventoryVariants.ScopeCandidates(base);
+    let count = ArraySize(variants);
+    if count < 0 || count > 11 { return result; };
+    for variant in variants {
       if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(variant))) {
         ArrayPush(result, SSVariantOption.Create(variant, SSInventoryVariants.Tag(variant)));
       };
