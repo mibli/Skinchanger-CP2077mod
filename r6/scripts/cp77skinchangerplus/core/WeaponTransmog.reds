@@ -482,6 +482,8 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   // Explicit, session-only proof of concept for the known Dex decal.
   // Never enabled by the normal runtime pipeline or written to a save.
   private let m_freshDex: Bool;
+  private let m_freshAssignResource: Bool;
+  private let m_freshClone: Bool;
   private let m_freshHash: Uint64;
   private let m_freshMask: Uint64;
   private let m_entity: wref<WeaponObject>;
@@ -528,10 +530,12 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     return true;
   }
 
-  public func ArmFreshDex(item: ItemID, variant: TweakDBID, resourceHash: Uint64, chunkMask: Uint64) -> Bool {
+  public func ArmFreshDex(item: ItemID, variant: TweakDBID, resourceHash: Uint64, chunkMask: Uint64, assignResource: Bool, cloneFresh: Bool) -> Bool {
     if variant != t"Items.SCP_Preset_Liberty_Default__dex" || resourceHash == Cast<Uint64>(0u) { return false; };
     if !this.Arm(item, variant) { return false; };
     this.m_freshDex = true;
+    this.m_freshAssignResource = assignResource;
+    this.m_freshClone = cloneFresh;
     this.m_freshHash = resourceHash;
     this.m_freshMask = chunkMask;
     return true;
@@ -544,7 +548,9 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     let skinning = new entSkinningBinding();
     let parent = new entHardTransformBinding();
     mesh.name = n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136";
-    mesh.mesh *= ResRef.FromHash(this.m_freshHash);
+    if this.m_freshAssignResource {
+      mesh.mesh *= ResRef.FromHash(this.m_freshHash);
+    };
     mesh.meshAppearance = n"default";
     mesh.chunkMask = this.m_freshMask;
     mesh.LODMode = entMeshComponentLODMode.Appearance;
@@ -598,8 +604,16 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
         };
       };
       let fresh = this.BuildFreshDex();
+      if this.m_freshClone {
+        fresh = fresh.Clone() as entSkinnedMeshComponent;
+        if !IsDefined(fresh) {
+          this.Trace(weapon, line + " | fresh Dex control clone failed");
+          return;
+        };
+        line += " | cloned fresh component";
+      };
       weapon.AddComponent(fresh);
-      this.Trace(weapon, line + " | fresh Dex constructed with resource assigned before AddComponent");
+      this.Trace(weapon, line + " | fresh Dex constructed | after AddComponent: " + IntToString(ArraySize(weapon.GetComponents())) + (this.m_freshAssignResource ? " | resource assigned" : " | empty resource"));
       return;
     };
     for prototype in this.m_templates {
@@ -637,6 +651,8 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     this.m_entity = null;
     this.m_passes = 0;
     this.m_freshDex = false;
+    this.m_freshAssignResource = false;
+    this.m_freshClone = false;
     this.m_freshHash = 0u;
     this.m_freshMask = 0u;
     ArrayClear(this.m_templates);

@@ -60,7 +60,7 @@ mod.weapon_geometry_restore = function() return weaponGeometry.restore() end
 mod.weapon_resolver_enable = function(value) return weaponResolver.enable(value ~= false) end
 -- Manual cold-load proof only. No preview entity or persisted cache is used;
 -- the Dex record and resource were obtained from the in-game diagnostic.
-mod.weapon_fresh_dex_probe = function(slot, resourceHash, chunkMask)
+mod.weapon_fresh_dex_probe = function(slot, resourceHash, chunkMask, assignResource, cloneFresh)
   slot = slot or 0
   if type(slot) ~= "number" or slot < 0 or slot > 2 or slot % 1 ~= 0 then return false end
   if tostring(resourceHash):gsub("[Uu][Ll][Ll]$", "") ~= "10519318086033445989" or
@@ -91,7 +91,7 @@ mod.weapon_fresh_dex_probe = function(slot, resourceHash, chunkMask)
   -- decal state; the opt-in test ends at restart or explicit Clear().
   mod.weapon_decals_enable(false)
   mod.weapon_resolver_enable(false)
-  local armed = assembler:ArmFreshDex(id, variant, resourceHash, chunkMask)
+  local armed = assembler:ArmFreshDex(id, variant, resourceHash, chunkMask, assignResource ~= false and not cloneFresh, cloneFresh == true)
   print("[SkinChangerPlus] Fresh Dex probe armed: " .. tostring(armed))
   return armed
 end
