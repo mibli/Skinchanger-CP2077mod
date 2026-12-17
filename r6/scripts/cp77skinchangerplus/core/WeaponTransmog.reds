@@ -521,6 +521,11 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private let m_freshID: CRUID;
   private let m_freshMeshToken: ref<ResourceToken>;
   private let m_freshAppToken: ref<ResourceToken>;
+  private let m_freshEarlyHandler: ref<CallbackSystemHandler>;
+  private let m_freshEarlyAttachHandler: ref<CallbackSystemHandler>;
+  private let m_freshEarlyTemplate: Uint64;
+  private let m_freshEarlyAttempted: Bool;
+  private let m_freshEarlyEntity: wref<WeaponObject>;
   private let m_entity: wref<WeaponObject>;
   private let m_passes: Int32;
   private let m_trace: array<String>;
@@ -603,6 +608,60 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     return true;
   }
 
+  // Experimental one-shot early registration. The item ID is not yet known
+  // at Assemble, so scope to the explicitly supplied template and leave the
+  // component disabled until AfterAttach confirms the exact selected item.
+  public func SetFreshDexEarlyProbe(templateHash: Uint64) -> Bool {
+    if !this.m_freshDex || !this.IsArmed() || !this.m_freshHasID || IsDefined(this.m_freshEarlyHandler) || templateHash == Cast<Uint64>(0u) { return false; };
+    this.m_freshEarlyTemplate = templateHash;
+    this.m_freshEarlyAttempted = false;
+    this.m_freshEarlyHandler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Assemble", this, n"OnFreshEarlyAssemble").AddTarget(EntityTarget.Type(n"WeaponObject"));
+    this.m_freshEarlyAttachHandler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/AfterAttach", this, n"OnFreshEarlyAttach").AddTarget(EntityTarget.Type(n"WeaponObject"));
+    if IsDefined(this.m_freshEarlyHandler) && this.m_freshEarlyHandler.IsRegistered() && IsDefined(this.m_freshEarlyAttachHandler) && this.m_freshEarlyAttachHandler.IsRegistered() { return true; };
+    this.Clear();
+    return false;
+  }
+
+  protected cb func OnFreshEarlyAssemble(evt: ref<EntityLifecycleEvent>) -> Void {
+    let weapon = evt.GetEntity() as WeaponObject;
+    if !IsDefined(weapon) || this.m_freshEarlyAttempted { return; };
+    if ResRef.GetHash(weapon.GetTemplatePath()) != this.m_freshEarlyTemplate {
+      this.Trace(weapon, "early Assemble: template hash mismatch or not assigned");
+      return;
+    };
+    let system = SCPRuntimeWeaponSystem.Get();
+    if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant { return; };
+    this.m_freshEarlyAttempted = true;
+    this.m_freshEarlyEntity = weapon;
+    let c: ref<IComponent>;
+    for c in weapon.GetComponents() {
+      if IsDefined(c) && Equals(c.GetName(), n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136") { this.Trace(weapon, "early Assemble: decal already present"); return; };
+    };
+    let fresh = this.BuildFreshDex();
+    fresh.isEnabled = false;
+    weapon.AddComponent(fresh);
+    this.Trace(weapon, "early Assemble: added disabled fresh decal");
+  }
+
+  protected cb func OnFreshEarlyAttach(evt: ref<EntityLifecycleEvent>) -> Void {
+    let weapon = evt.GetEntity() as WeaponObject;
+    if !IsDefined(weapon) || !IsDefined(this.m_freshEarlyEntity) || weapon.GetEntityID() != this.m_freshEarlyEntity.GetEntityID() { return; };
+    let system = SCPRuntimeWeaponSystem.Get();
+    if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant || ItemID.GetTDBID(weapon.GetItemID()) != ItemID.GetTDBID(this.m_item) || ItemID.GetCombinedHash(weapon.GetItemID()) != ItemID.GetCombinedHash(this.m_item) {
+      this.Trace(weapon, "early AfterAttach: item mismatch, leave disabled");
+      return;
+    };
+    let c: ref<IComponent>;
+    for c in weapon.GetComponents() {
+      if IsDefined(c) && Equals(c.GetName(), n"w_handgun__constitutional_liberty__base1_01_decal_d01_dex5136") {
+        c.Toggle(true);
+        this.Trace(weapon, "early AfterAttach: exact item, decal enabled");
+        return;
+      };
+    };
+    this.Trace(weapon, "early AfterAttach: exact item, component missing");
+  }
+
   // Keep the save-to-assembly handoff native. CET never needs to recreate
   // the CRUID from its 64-bit numerical representation.
   public func UseSavedFreshDexID() -> Bool {
@@ -663,6 +722,10 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     let system = SCPRuntimeWeaponSystem.Get();
     if !IsDefined(system) || system.Variant(this.m_item) != this.m_variant {
       this.Trace(weapon, "matching ItemID, preference unavailable or different");
+      return;
+    };
+    if this.m_freshDex && IsDefined(this.m_freshEarlyHandler) {
+      this.Trace(weapon, "Reassemble skipped: early Assemble control active");
       return;
     };
     if !IsDefined(this.m_entity) || this.m_entity.GetEntityID() != weapon.GetEntityID() {
@@ -728,6 +791,12 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   public func TemplateCount() -> Int32 { return ArraySize(this.m_templates); }
 
   public func Clear() -> Void {
+    if IsDefined(this.m_freshEarlyHandler) { this.m_freshEarlyHandler.Unregister(); };
+    if IsDefined(this.m_freshEarlyAttachHandler) { this.m_freshEarlyAttachHandler.Unregister(); };
+    this.m_freshEarlyHandler = null;
+    this.m_freshEarlyAttachHandler = null;
+    this.m_freshEarlyAttempted = false;
+    this.m_freshEarlyEntity = null;
     if IsDefined(this.m_handler) { this.m_handler.Unregister(); };
     this.m_handler = null;
     this.m_entity = null;
