@@ -520,6 +520,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
   private let m_freshHasID: Bool;
   private let m_freshID: CRUID;
   private let m_freshMeshToken: ref<ResourceToken>;
+  private let m_freshAppToken: ref<ResourceToken>;
   private let m_entity: wref<WeaponObject>;
   private let m_passes: Int32;
   private let m_trace: array<String>;
@@ -595,6 +596,13 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     return true;
   }
 
+  public func SetFreshDexAppearanceToken(token: ref<ResourceToken>) -> Bool {
+    if !this.m_freshDex || !this.IsArmed() || !IsDefined(token) || !token.IsLoaded() { return false; };
+    if token.GetHash() != 9110952330735885843ul { return false; };
+    this.m_freshAppToken = token;
+    return true;
+  }
+
   // Keep the save-to-assembly handoff native. CET never needs to recreate
   // the CRUID from its 64-bit numerical representation.
   public func UseSavedFreshDexID() -> Bool {
@@ -617,6 +625,10 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     };
     if IsDefined(this.m_freshMeshToken) {
       mesh.meshResource = this.m_freshMeshToken.GetResource() as CMesh;
+    };
+    if IsDefined(this.m_freshAppToken) {
+      mesh.appearancePath = this.m_freshAppToken.GetPath();
+      mesh.appearanceName = n"dex";
     };
     mesh.meshAppearance = n"default";
     mesh.chunkMask = this.m_freshMask;
@@ -673,6 +685,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
       let fresh = this.BuildFreshDex();
       if this.m_freshHasID { line += " | typed CRUID copied"; };
       if IsDefined(this.m_freshMeshToken) { line += " | loaded mesh handle assigned"; };
+      if IsDefined(this.m_freshAppToken) { line += " | source appearance assigned"; };
       if this.m_freshClone {
         fresh = fresh.Clone() as entSkinnedMeshComponent;
         if !IsDefined(fresh) {
@@ -724,6 +737,7 @@ public class SCPWeaponDecalAssembler extends ScriptableService {
     this.m_freshClone = false;
     this.m_freshHasID = false;
     this.m_freshMeshToken = null;
+    this.m_freshAppToken = null;
     this.m_freshHash = 0u;
     this.m_freshMask = 0u;
     ArrayClear(this.m_templates);
