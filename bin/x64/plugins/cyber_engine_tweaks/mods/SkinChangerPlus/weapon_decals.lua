@@ -159,7 +159,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     local container = Game.GetScriptableSystemsContainer and Game.GetScriptableSystemsContainer()
     return container and container:Get("SCPRuntimeWeaponSystem")
   end
-  local function save_recipe(id,variant,source,target,plan)
+  local function save_recipe(id,variant,source,target,plan,nativeOnly)
     if not runtime.equippedIDs or not resolver.saved_recipes then return false end
     local ids, sys = runtime.equippedIDs(), saved_state()
     if not ids or not sys or not sys.StoreEquippedFinish then return false end
@@ -231,7 +231,9 @@ function Decals.new(resolver,runtime,utils,geometry)
     local finish = NewObject("SCPStoredWeaponFinish")
     finish.version, finish.item, finish.variant, finish.mapBytes = 1,id,variantID,byte_array(map)
     finish.geometry, finish.decals = rows,additions
-    sys:PruneEquippedFinishes(ids)
+    -- A gameplay preparation must not prune a loadout that is still
+    -- settling. The stable inventory lifecycle will clear stale snapshots.
+    if not nativeOnly then sys:PruneEquippedFinishes(ids) end
     if sys:StoreEquippedFinish(finish) then
       log("saved equipped reconstruction | "..#rows.." meshes | "..#additions.." decals")
       return true
@@ -298,7 +300,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     log("armed "..#plan.." decal(s); cached components can be re-enabled immediately")
     return #plan,expected
   end
-  local function prepare(w,id,variant,apply,quiet,forceClone)
+  local function prepare(w,id,variant,apply,quiet,forceClone,nativeOnly)
     if not w or not w:IsAttached() then return false end
     local key=utils.item_instance_key(id)
     if key=="" or runtime.current(id)~=variant or variant=="" then return false end
@@ -335,7 +337,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
     if not apply then return #plan end
     local saved=false
-    local ok,result=pcall(save_recipe,id,variant,source,target,plan)
+    local ok,result=pcall(save_recipe,id,variant,source,target,plan,nativeOnly)
     if ok then saved=result==true
     else log("save reconstruction unavailable: "..tostring(result)) end
     if #plan==0 then return 0,{} end
@@ -359,8 +361,11 @@ function Decals.new(resolver,runtime,utils,geometry)
         log("armed fresh extraction | "..#plan.." decal(s); waiting for resource tokens")
         return #plan,expected,"native",plan
       end
-      log("fresh extraction refused; using legacy clone")
+      if not nativeOnly then log("fresh extraction refused; using legacy clone") end
     end
+    -- A cache-only natural draw may arm the proven native builder, but must
+    -- not enter the clone/preview fallback behind the player's inventory.
+    if nativeOnly then return false,nil,"defer" end
     return arm_clone(id,variant,plan,prototypes)
   end
   function self.queue(id,variant,origin,forceClone)
@@ -430,9 +435,10 @@ function Decals.new(resolver,runtime,utils,geometry)
     if not menu then
       -- A menu exit while tokens are pending must not produce a delayed,
       -- unexpected weapon swap. A ready native plan may still schedule a
-      -- passive rebuild; unresolved recipes wait until inventory is open.
+      -- passive rebuild. A resolved recipe can be prepared from the exact
+      -- newly drawn item; uncached or unsupported data still waits for menu.
       job.origin="restore"
-      if not job.native then return end
+      if not job.native and (job.menuOnly or job.forceClone or not resolver.saved_recipes or not resolver.saved_recipes(job.variant)) then return end
     end
 
     if job.native then
@@ -462,7 +468,17 @@ function Decals.new(resolver,runtime,utils,geometry)
 
     if not resolver.geometry(job.variant) or not resolver.decal_prototypes(job.variant) then return end
     local w
-    if runtime.assemblyFor then w=runtime.assemblyFor(job.id) else w=drawn() end
+    if not menu then
+      w=drawn()
+      if not w or not w:IsAttached() or utils.item_instance_key(w:GetItemID())~=job.key then return end
+      -- An exact currently equipped inventory item is required; the source
+      -- must never be an unrelated held weapon or a temporary preview.
+      local equipped=false
+      for _,id in ipairs(runtime.equippedIDs and runtime.equippedIDs(true) or {}) do
+        if utils.item_instance_key(id)==job.key then equipped=true;break end
+      end
+      if not equipped then return end
+    elseif runtime.assemblyFor then w=runtime.assemblyFor(job.id) else w=drawn() end
     if not w or not w:IsAttached() then return end
     if not runtime.assemblyFor and utils.item_instance_key(w:GetItemID())~=job.key then return end
     local parts={}
@@ -470,8 +486,14 @@ function Decals.new(resolver,runtime,utils,geometry)
     table.sort(parts)
     local sig=entity_key(w)..":"..table.concat(parts,"\n")
     if #parts==0 or job.sig~=sig then job.sig=sig;return end
-    local result,expected,path,plan=prepare(w,job.id,job.variant,true,true,job.forceClone)
+    local result,expected,path,plan=prepare(w,job.id,job.variant,true,true,job.forceClone,not menu)
+    if path=="defer" then
+      job.menuOnly=true
+      log("cached recipe not safe for natural draw; waiting for inventory")
+      return
+    end
     if path=="native" then
+      if not menu then log("prepared cached finish on exact natural draw") end
       job.native,job.count,job.expected,job.plan,job.wait=true,result,expected,plan,0
       pending=job
       -- Resources may already be loaded because the target preview resolved
@@ -686,6 +708,8 @@ function Decals.new(resolver,runtime,utils,geometry)
         local score
         local sys=j.native and saved_state()
         if j.native and sys and sys.SavedAssemblyReady and sys:SavedAssemblyReady(j.id) then score=4
+        elseif not menu and not j.native and k==liveKey and equippedNow and equippedNow[k] and not j.menuOnly and not j.forceClone
+          and resolver.saved_recipes and resolver.saved_recipes(j.variant) and resolver.geometry(j.variant) and resolver.decal_prototypes(j.variant) then score=3
         elseif (j.origin~="restore" or menu) and (k==previewKey or k==liveKey) then score=3
         elseif j.native and menu then score=1
         elseif (j.origin~="restore" or menu) and runtime.assemblyFor and runtime.assemblyFor(j.id) then score=2

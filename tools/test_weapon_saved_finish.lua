@@ -186,3 +186,50 @@ ids={"gun"};owns=true
 life.tick(.25);life.tick(.25);life.tick(.25)
 assert(life.deferPreview("gun","finish") and variant=="finish" and asked>0)
 print("Stash cancels original preparation; same remembered item re-equipped queues passive recovery")
+
+-- Reproduce the offhand gap: resolve A while its source is absent, select B,
+-- close inventory, then naturally draw A. Its already-resolved target must
+-- produce a native recipe and passive rebuild without reopening inventory.
+id="other";inMenu=true;ready=true;activeRecipe=false
+local naturalRefresh=0
+local naturalRuntime={
+  current=function(v)return v=="gun" and "finish" or "unresolved"end,
+  equippedIDs=function()return equipped end,owns=function()return true end,
+  menuOpen=function()return inMenu end,
+  assemblyFor=function(v)return id==v and w or nil end,
+  refreshBridge={queue=function(v,look,expected,origin)
+    assert(v=="gun" and look=="finish" and origin=="restore")
+    assert(expected[extra].hash==high);naturalRefresh=naturalRefresh+1;return true
+  end}
+}
+local cachedResolver={
+  enable_decal_capture=function()end,geometry=function(v)if v=="finish" then return target end end,
+  decal_prototypes=function(v)if v=="finish" then return {[extra]={}} end end,
+  saved_recipes=function(v)if v=="finish" then return {[extra]=recipe} end end,
+  geometry_snapshot=function()return source end,record_id=function(v)return v end,
+  request=function()error("natural cached recovery must not open a preview")end
+}
+native.IsSavedAssembly=function(_,v)return v=="gun" and activeRecipe end
+local natural=Decals.new(cachedResolver,naturalRuntime,{item_instance_key=function(x)return x end},Geometry)
+natural.enable(true);natural.queue("gun","finish");natural.tick(.25)
+natural.queue("other","unresolved")
+inMenu=false
+natural.tick(.25);natural.tick(.25)
+assert(naturalRefresh==0 and armCalls==3 and cloneCalls==2)
+id="gun"
+natural.tick(.25);natural.tick(.25)
+assert(naturalRefresh==1 and armCalls==4 and cloneCalls==2 and activeRecipe)
+assert(not natural.deferPreview("gun","finish"))
+print("Resolved offhand selection completes on exact natural draw; no preview or unexpected switch")
+
+-- Unsupported cached additions remain pending until inventory opens; they
+-- must not arm the old clone bridge during gameplay.
+activeRecipe=false;inMenu=false
+cachedResolver.saved_recipes=function(v)return v=="finish" and {} or nil end
+local unsupported=Decals.new(cachedResolver,naturalRuntime,{item_instance_key=function(x)return x end},Geometry)
+unsupported.enable(true);unsupported.queue("gun","finish")
+unsupported.tick(.25);unsupported.tick(.25);unsupported.tick(.25)
+assert(armCalls==4 and cloneCalls==2 and naturalRefresh==1 and unsupported.deferPreview("gun","finish"))
+inMenu=true;unsupported.tick(.25)
+assert(cloneCalls==3 and naturalRefresh==2)
+print("Unsupported cached recipe stays menu-only; no background clone")
