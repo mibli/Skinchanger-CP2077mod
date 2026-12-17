@@ -92,6 +92,7 @@ mod.weapon_fresh_dex_probe = function(slot, resourceHash, chunkMask, assignResou
   mod.weapon_decals_enable(false)
   mod.weapon_resolver_enable(false)
   local armed = assembler:ArmFreshDex(id, variant, resourceHash, chunkMask, assignResource ~= false and not cloneFresh, cloneFresh == true)
+  if armed then weaponDecals.isolateProbe(id) end
   print("[SkinChangerPlus] Fresh Dex probe armed: " .. tostring(armed))
   return armed
 end

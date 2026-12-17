@@ -36,6 +36,7 @@ end
 function Decals.new(resolver,runtime,utils,geometry)
   local active, pending, enabled, elapsed = nil, nil, false, 0
   local resume, prewarmDone = false, false
+  local probeKey -- explicit opt-in isolation from the normal visibility worker
   -- Remember injected resources by exact inventory instance, not transient
   -- entity ID. The engine can move/re-enable cached components on redraw.
   local owned, ownedCount = {}, 0
@@ -63,7 +64,9 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   local function reconcile_visibility(w)
     if not w or not w:IsAttached() then return end
-    local entries=ownership(utils.item_instance_key(w:GetItemID()),false)
+    local key=utils.item_instance_key(w:GetItemID())
+    if probeKey and probeKey==key then return end
+    local entries=ownership(key,false)
     if not entries then return end
     for _,c in ipairs(w:GetComponents()) do
       local name,hash=name_of(c),hash_of(c)
@@ -87,6 +90,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     return player and player:GetWeaponRight()
   end
   local function clear()
+    probeKey=nil
     pending=nil
     resume=false
     local sys=service()
@@ -100,10 +104,18 @@ function Decals.new(resolver,runtime,utils,geometry)
   end
   local self={}
   function self.enable(value)
+    probeKey=nil
     enabled=value==true
     resolver.enable_decal_capture(enabled)
     if not enabled then clear() else resume=true;prewarmDone=false end
     return enabled
+  end
+  function self.isolateProbe(id)
+    if enabled then return false end
+    local key=utils.item_instance_key(id)
+    if not key or key=="" then return false end
+    probeKey=key
+    return true
   end
   local function prepare(w,id,variant,apply,quiet)
     if not w or not w:IsAttached() then return false end
