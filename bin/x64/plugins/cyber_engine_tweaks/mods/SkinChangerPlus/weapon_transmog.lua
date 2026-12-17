@@ -141,19 +141,31 @@ return function(utils, weaponData, resolver)
 
   -- A copied preview must correspond to this exact inventory item.
   -- Absence of a rendered assembly is normal for an inventory item.
+  function Runtime.preview()
+    local defs = Game.GetAllBlackboardDefs()
+    local menu = Game.GetBlackboardSystem():Get(defs.UI_System):GetBool(defs.UI_System.IsInMenu)
+    local puppet = menu and Game.GetPlayerSystem():GetInventoryPuppet()
+    return puppet and puppet:IsAttached() and Game.GetTransactionSystem():GetItemInSlot(puppet, TweakDBID.new("AttachmentSlots.WeaponRight"))
+  end
+
   local function selected_assembly(player, ts, id)
     local key = utils.item_instance_key(id)
     local weapon = player:GetWeaponRight()
     if weapon and weapon:IsAttached() and key ~= "" and key == utils.item_instance_key(weapon:GetItemID()) then
       return weapon
     end
-    local puppet = Game.GetPlayerSystem():GetInventoryPuppet()
-    local preview = puppet and puppet:IsAttached() and ts:GetItemInSlot(puppet, TweakDBID.new("AttachmentSlots.WeaponRight"))
+    local preview = Game.GetPlayerSystem():GetInventoryPuppet()
+    preview = preview and preview:IsAttached() and ts:GetItemInSlot(preview, TweakDBID.new("AttachmentSlots.WeaponRight"))
     if preview then
       local previewKey = utils.item_instance_key(preview:GetItemID())
       local expected = utils.item_instance_key(ts:CreatePreviewItemID(id))
       if previewKey ~= "" and (previewKey == key or previewKey == expected) then return preview end
     end
+  end
+
+  function Runtime.assemblyFor(id)
+    local player = Game.GetPlayer()
+    return player and selected_assembly(player, Game.GetTransactionSystem(), id)
   end
 
   local function refresh()
@@ -249,6 +261,7 @@ return function(utils, weaponData, resolver)
       return { ok = false, message = "Could not store weapon finish." }
     end
     resolver.request(target, true)
+    if Runtime.decals then Runtime.decals.queue(weapon.itemID, target) end
     elapsed = POLL_INTERVAL
     local message = deferred and ("Weapon finish saved; applies to compatible meshes when available: " .. look)
       or ("Runtime weapon finish: " .. look)
@@ -318,3 +331,4 @@ return function(utils, weaponData, resolver)
 
   return Runtime
 end
+

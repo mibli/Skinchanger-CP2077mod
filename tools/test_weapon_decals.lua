@@ -32,3 +32,45 @@ d.tick(.25);d.tick(.25)
 assert(c.mesh.hash=="3" and c.enabled==true)
 variant="";d.tick(.25);assert(not s.armed and c.enabled==false)
 print("Generic decal planner and explicit assembly test passed")
+
+-- Automatic preparation uses the exact selected inventory ID while the player
+-- has another weapon out or no weapon out. Both entities settle independently.
+local function make_entity(eid,item)
+  local list={}
+  return {
+    GetItemID=function()return item end,
+    IsAttached=function()return true end,
+    GetEntityID=function()return {hash=eid}end,
+    GetComponents=function()return list end,
+  },list
+end
+local preview,pc=make_entity(456,"gun")
+local wrong,wc=make_entity(789,"wrong")
+local held=wrong
+Game.GetPlayer=function()return {GetWeaponRight=function()return held end}end
+variant="special"
+source[p.."decal_extra"]=nil
+local resolvedSource=nil
+local runtime={
+  current=function(id)assert(id=="gun");return variant end,
+  assemblyFor=function(id)assert(id=="gun");return resolvedSource end,
+  preview=function()return preview end,
+}
+local auto=D.new(resolver,runtime,{item_instance_key=function(x)return x end},G)
+auto.enable(true)
+auto.queue("gun","special")
+auto.tick(.25);auto.tick(.25);assert(not s.armed) -- unrelated drawn gun is not a source
+resolvedSource=preview
+auto.tick(.25);assert(not s.armed)
+auto.tick(.25);assert(s.armed) -- armed before the selected gun is drawn
+local function new_clone()
+  return {mesh={hash="0"},meshAppearance="default",GetName=c.GetName,ChangeResource=c.ChangeResource,ChangeAppearance=c.ChangeAppearance,Toggle=c.Toggle}
+end
+pc[1]=new_clone()
+local actual,ac=make_entity(999,"gun")
+held=actual;ac[1]=new_clone()
+auto.tick(.25);auto.tick(.25)
+assert(pc[1].mesh.hash=="3" and ac[1].mesh.hash=="3")
+auto.clear();auto.tick(.25)
+assert(pc[1].enabled==false and ac[1].enabled==false)
+print("Automatic selected-item preparation and independent preview/live reconciliation passed")

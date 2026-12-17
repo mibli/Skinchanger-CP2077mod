@@ -152,3 +152,17 @@ items or inventory previews. Extra source decals are not hidden yet; overlap
 can occur. The first-person injected clone/animation and save/reload behavior
 remain unverified. Only the original runtime preference is persisted; there
 are no inventory transactions or persistent injected components.
+
+### Automatic preparation on selection (experimental)
+
+While decal capture is enabled, selecting a variant queues its original exact
+inventory ItemID for decal preparation. Once target prototypes and a stable
+matching live or inventory-character source assembly are available, the plan
+arms before leaving the menu when possible. The held and matching attached
+inventory-preview assemblies are reconciled independently. The native bridge
+still requires the exact record and combined inventory instance hash; no
+forced equipment or attachment changes occur. A cached existing component can
+be re-enabled after Clear. This still supports only one active decal plan at
+a time and cannot guarantee new geometry on a previously cached gameplay
+entity until the engine actually reassembles it. A weapon with no matching
+source assembly is deferred until one becomes available.

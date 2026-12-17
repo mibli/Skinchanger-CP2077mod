@@ -1,4 +1,4 @@
--- Opt-in, one drawn item at a time. No weapon/skin-specific overrides.
+-- Opt-in, one selected item at a time; arm before its next assembly.
 -- Resource hashes are read from the resolved preview; never converted to Lua numbers.
 local Decals = {}
 local function log(s) print("[SkinChangerPlus] Decals: "..s) end
@@ -34,7 +34,7 @@ function Decals.plan(source,target,prototypes,geometry)
 end
 
 function Decals.new(resolver,runtime,utils,geometry)
-  local active, enabled, elapsed = nil, false, 0
+  local active, pending, enabled, elapsed = nil, nil, false, 0
   -- Clearing cannot remove a component from an already assembled entity.
   -- Retain scalar ownership for cached entities so the same decal is reusable.
   local owned, clock = {}, 0
@@ -65,6 +65,7 @@ function Decals.new(resolver,runtime,utils,geometry)
     return player and player:GetWeaponRight()
   end
   local function clear()
+    pending=nil
     local sys=service()
     if sys then sys:Clear() end
     if active then
@@ -95,17 +96,18 @@ function Decals.new(resolver,runtime,utils,geometry)
     if not enabled then clear() end
     return enabled
   end
-  function self.test(apply)
-    if not enabled then log("enable decal capture before selecting the finish"); return false end
-    local w=drawn()
-    if not w or not w:IsAttached() then log("draw the intended weapon"); return false end
-    local id=w:GetItemID()
-    local variant=runtime.current(id)
+  local function prepare(w,id,variant,apply,quiet)
+    if not w or not w:IsAttached() then return false end
+    local key=utils.item_instance_key(id)
+    if key=="" or runtime.current(id)~=variant or variant=="" then return false end
     local target=resolver.geometry(variant)
     local prototypes=resolver.decal_prototypes(variant)
     if not target or not prototypes then
-      resolver.request(variant,true)
-      log("resolve the selected finish in the weapon modification screen first"); return false
+      if not quiet then
+        resolver.request(variant,true)
+        log("resolve the selected finish in the weapon modification screen first")
+      end
+      return false
     end
     local source={}
     for name,entry in pairs(resolver.geometry_snapshot(w)) do source[name]=entry end
@@ -131,7 +133,13 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
     if not apply or #plan==0 then return #plan end
     if #plan>8 then log("too many additions; refusing experimental assembly"); return false end
-    if active then log("clear the previous decal test and re-equip first"); return false end
+    if active then
+      if active.key==key and active.variant==variant then
+        log("already armed for this item")
+        return active.count
+      end
+      clear()
+    end
     local sys=service()
     if not sys or not sys:Arm(id,TweakDBID.new(variant)) then log("assembly bridge refused item"); return false end
     for _,entry in ipairs(plan) do
@@ -139,17 +147,49 @@ function Decals.new(resolver,runtime,utils,geometry)
     end
     local expected={}
     for _,entry in ipairs(plan) do expected[entry.name]=entry end
-    active={id=id,key=utils.item_instance_key(id),variant=variant,expected=expected,loaded={}}
+    active={id=id,key=key,variant=variant,expected=expected,count=#plan,polls={},pollClock=0}
+    pending=nil
     log("armed "..#plan.." decal(s); cached components can be re-enabled immediately")
     return #plan
   end
-  function self.tick(dt)
-    if not active and next(owned)==nil then return end
-    elapsed=elapsed+(dt or 0)
-    if elapsed<0.25 then return end
-    elapsed=0
-    if active and runtime.current(active.id)~=active.variant then clear() end
+  function self.queue(id,variant)
+    if not enabled or not variant or variant=="" then return end
+    local key=utils.item_instance_key(id)
+    if key=="" then return end
+    if active and active.key==key and active.variant==variant then return end
+    if active then clear() end
+    pending={id=id,key=key,variant=variant}
+    log("queued selected item for automatic decal preparation")
+  end
+  function self.test(apply)
+    if not enabled then log("enable decal capture before selecting the finish"); return false end
     local w=drawn()
+    if not w or not w:IsAttached() then log("draw the intended weapon"); return false end
+    local id=w:GetItemID()
+    local variant=runtime.current(id)
+    return prepare(w,id,variant,apply,false)
+  end
+  local function prepare_pending()
+    local job=pending
+    if not job then return end
+    if runtime.current(job.id)~=job.variant then pending=nil;return end
+    if not resolver.geometry(job.variant) or not resolver.decal_prototypes(job.variant) then return end
+    local w
+    if runtime.assemblyFor then w=runtime.assemblyFor(job.id) else w=drawn() end
+    if not w or not w:IsAttached() then return end
+    if not runtime.assemblyFor and utils.item_instance_key(w:GetItemID())~=job.key then return end
+    local parts={}
+    for name,e in pairs(resolver.geometry_snapshot(w)) do parts[#parts+1]=name.."	"..e.hashKey end
+    table.sort(parts)
+    local sig=entity_key(w)..":"..table.concat(parts,"\n")
+    if #parts==0 or job.sig~=sig then job.sig=sig;return end
+    -- Exact original inventory ItemID, not the temporary preview ID.
+    local result=prepare(w,job.id,job.variant,true,true)
+    pending=nil
+    if result==0 then log("selected finish needs no additional decals")
+    elseif result==false then log("automatic decal plan refused") end
+  end
+  local function reconcile(w)
     if not w or not w:IsAttached() then return end
     local known=ownership(w,false) or {}
     -- A cleared weapon may have been holstered; hide its clones when it is
@@ -161,11 +201,23 @@ function Decals.new(resolver,runtime,utils,geometry)
       end
     end
     if not active or utils.item_instance_key(w:GetItemID())~=active.key then return end
-    local entity=tostring(w:GetEntityID().hash)
+    local entity=entity_key(w)
     local components=w:GetComponents()
-    local sig=entity..":"..#components
-    if active.entity~=entity then active.entity=entity; active.loaded={} end
-    if active.sig~=sig then active.sig=sig; return end
+    local sig=tostring(#components)
+    active.pollClock=active.pollClock+1
+    local poll=active.polls[entity]
+    if not poll then
+      local count,oldest,age=0,nil,nil
+      for k,v in pairs(active.polls) do
+        count=count+1
+        if not age or v.used<age then oldest,age=k,v.used end
+      end
+      if count>=16 and oldest then active.polls[oldest]=nil end
+      poll={}
+      active.polls[entity]=poll
+    end
+    poll.used=active.pollClock
+    if poll.sig~=sig then poll.sig=sig; return end
     local byName={}
     for _,c in ipairs(components) do
       local name=name_of(c)
@@ -184,14 +236,12 @@ function Decals.new(resolver,runtime,utils,geometry)
           if not c:ChangeResource(entry.hash,true) then return false end
           local entries=ownership(w,true)
           entries[name]={hashKey=entry.hashKey,item=active.key,wanted=true,shown=true}
-          active.loaded[name]=entry
           c:Toggle(true)
           if tostring(c.meshAppearance):find("[[ "..entry.look.." --]]",1,true) or c.meshAppearance==entry.look then return true end
           return c:ChangeAppearance(CName.new(entry.look),true)
         end)
         if ok and result then
-          active.loaded[name]=entry
-          log("loaded "..name)
+          log("loaded "..name.." | entity "..tostring(w:GetEntityID().hash))
         else log("resource load failed: "..name); clear(); return end
       elseif #list==1 and hash_of(list[1])==entry.hashKey then
         local cached=known[name]
@@ -205,14 +255,28 @@ function Decals.new(resolver,runtime,utils,geometry)
           end)
           if ok then
             cached.wanted=true;cached.shown=true
-            active.loaded[name]=entry
-            log("re-enabled cached "..name)
+              log("re-enabled cached "..name.." | entity "..tostring(w:GetEntityID().hash))
           else log("could not restore cached "..name);clear();return end
         end
       end
     end
   end
+  function self.tick(dt)
+    if not pending and not active and next(owned)==nil then return end
+    elapsed=elapsed+(dt or 0)
+    if elapsed<0.25 then return end
+    elapsed=0
+    if active and runtime.current(active.id)~=active.variant then clear() end
+    if pending then prepare_pending() end
+    local live=drawn()
+    local preview=runtime.preview and runtime.preview() or nil
+    reconcile(live)
+    -- Only exact instance keyed native clones are loaded; preview identity
+    -- authorization follows the same combined hash as the armed bridge.
+    if preview and (not live or entity_key(preview)~=entity_key(live)) then reconcile(preview) end
+  end
   self.clear=clear
   return self
 end
 return Decals
+

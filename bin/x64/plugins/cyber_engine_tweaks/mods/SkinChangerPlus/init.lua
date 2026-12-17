@@ -43,6 +43,7 @@ mod.weapon_geometry_enable = function(value)
   return weaponGeometry.enable(value ~= false)
 end
 local weaponDecals = dofile("weapon_decals.lua").new(weaponResolver, weaponTransmog, utils, weaponGeometryModule)
+weaponTransmog.decals = weaponDecals
 mod.weapon_decals_enable = function(value)
   if value ~= false and not mod.weapon_geometry_enable(true) then return false end
   return weaponDecals.enable(value ~= false)
@@ -373,5 +374,6 @@ end
 mod.prepare_uninstall = function() uninstall.from_console() end
 
 return mod
+
 
 
