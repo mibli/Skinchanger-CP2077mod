@@ -673,13 +673,58 @@ public final func SSPickerHintHolder() -> wref<inkCompoundWidget> {
   return inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
 }
 
+// Use the very same native raw-key glyph path as Change appearance.
 @addMethod(ButtonHints)
-public final func SSCreatePickerHints() -> wref<inkWidget> {
+public final func SSCreatePickerResetHint(key: EInputKey) -> Bool {
+  let holder = this.SSPickerHintHolder();
+  if !IsDefined(holder) { return false; };
+  let row = this.SpawnFromLocal(holder, n"ButtonHintListItem");
+  if !IsDefined(row) { return false; };
+  let item = row.GetController() as ButtonHintListItem;
+  if !IsDefined(item) {
+    holder.RemoveChild(row);
+    return false;
+  };
+  item.m_actionName = n"SSAppearanceReset";
+  inkTextRef.SetText(item.m_label, "Reset appearance");
+  if !this.SSSetAppearanceHintKey(row, key) {
+    holder.RemoveChild(row);
+    return false;
+  };
+  return true;
+}
+
+@addMethod(ButtonHints)
+public final func SSSetPickerResetHintKey(strip: wref<inkWidget>, key: EInputKey) -> Bool {
+  let canvas = strip as inkCompoundWidget;
+  if !IsDefined(canvas) || canvas.GetNumChildren() == 0 { return false; };
+  let nativeRoot = canvas.GetWidget(0);
+  if !IsDefined(nativeRoot) { return false; };
+  let native = nativeRoot.GetController() as ButtonHints;
+  if !IsDefined(native) { return false; };
+  let holder = native.SSPickerHintHolder();
+  if !IsDefined(holder) { return false; };
+  let i = 0;
+  while i < holder.GetNumChildren() {
+    let row = holder.GetWidget(i);
+    if IsDefined(row) {
+      let item = row.GetController() as ButtonHintListItem;
+      if IsDefined(item) && item.CheckAction(n"SSAppearanceReset") {
+        return native.SSSetAppearanceHintKey(row, key);
+      };
+    };
+    i += 1;
+  };
+  return false;
+}
+
+@addMethod(ButtonHints)
+public final func SSCreatePickerHints(resetKey: EInputKey) -> wref<inkWidget> {
   let holder = this.SSPickerHintHolder();
   if !IsDefined(holder) { return null; };
   let strip = new inkCanvas();
   strip.SetName(n"SSPickerHints");
-  strip.SetSize(Vector2(456.0, 58.0));
+  strip.SetSize(Vector2(720.0, 58.0));
   strip.SetVAlign(inkEVerticalAlign.Center);
   strip.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
   strip.SetInteractive(false);
@@ -698,6 +743,10 @@ public final func SSCreatePickerHints() -> wref<inkWidget> {
       // This native holder displays the last registered hint on the left.
       native.AddButtonHint(n"cancel", "Back");
       native.AddButtonHint(n"proceed", "Apply");
+      if !nativeController.SSCreatePickerResetHint(resetKey) {
+        holder.RemoveChild(strip);
+        return null;
+      };
       native.Show();
       let nativeHolder = nativeController.SSPickerHintHolder();
       if IsDefined(nativeHolder) {

@@ -58,6 +58,7 @@ public class SSPaletteService extends ScriptableService {
   private let m_hiddenHints: wref<inkWidget>;
   private let m_hintsWereVisible: Bool;
   private let m_pickerHintRow: wref<inkWidget>;
+  private let m_pickerResetKey: EInputKey;
   private let m_pickerHintHolder: wref<inkCompoundWidget>;
   private let m_hiddenHintRows: array<ref<SSHiddenHintState>>;
   private let m_hintRow: wref<inkWidget>;
@@ -238,12 +239,17 @@ public class SSPaletteService extends ScriptableService {
     return this.IsPadInput() ? this.ControllerKey() : this.KeyboardKey();
   }
 
+  private func ResetHintKey() -> EInputKey {
+    return this.IsPadInput() ? EInputKey.IK_Pad_RightThumb : EInputKey.IK_X;
+  }
+
   private func BlockPadOpenConflict(evt: ref<inkPointerEvent>) -> Bool {
     // Preserve the established default R3 behavior. Custom overlapping
     // bindings are left to the player rather than stealing native actions.
-    return this.IsOpenKey(EInputKey.IK_Pad_RightThumb) && this.IsPadInput()
+    return this.IsPadInput()
       && (evt.IsAction(n"sort_list") || evt.IsAction(n"sell_junk"))
-      && (this.m_padOpenGuard > 0.0 || (this.m_layoutReady && this.FocusValid()) || IsDefined(this.m_popup));
+      && (this.m_padOpenGuard > 0.0 || IsDefined(this.m_popup)
+        || (this.IsOpenKey(EInputKey.IK_Pad_RightThumb) && this.m_layoutReady && this.FocusValid()));
   }
 
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
@@ -356,24 +362,32 @@ public class SSPaletteService extends ScriptableService {
     if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) { return; };
     let key = evt.GetKey();
     let openKey = this.IsOpenKey(key);
-    let padOpen = openKey && Equals(key, EInputKey.IK_Pad_RightThumb);
+    let reset = SSPaletteInput.IsResetKey(key) && IsDefined(this.m_popup);
+    let padOpen = (openKey || reset) && Equals(key, EInputKey.IK_Pad_RightThumb);
     let direction = this.IsDirectionKey(key);
     let confirm = Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape);
     let wheel = Equals(key, EInputKey.IK_MouseWheelUp) || Equals(key, EInputKey.IK_MouseWheelDown);
-    if !openKey && !direction && !confirm && !wheel { return; };
+    if !openKey && !reset && !direction && !confirm && !wheel { return; };
     if Equals(evt.GetAction(), EInputAction.IACT_Release) {
       if padOpen && this.m_padOpenGuard > 0.0 { this.m_padOpenGuard = 0.10; };
       if Equals(key, this.m_closeHeldKey) { this.m_closeHeldKey = EInputKey.IK_None; };
       if ArrayContains(this.m_heldDirections, key) { ArrayRemove(this.m_heldDirections, key); };
-      if IsDefined(this.m_popup) && (direction || confirm) { this.m_popup.NoteInputActivity(); };
+      if IsDefined(this.m_popup) && (direction || confirm || reset) { this.m_popup.NoteInputActivity(); };
       return;
     };
     if !Equals(evt.GetAction(), EInputAction.IACT_Press) { return; };
     // Mod Settings can bind a modifier itself. Do not discard the chosen
     // raw key merely because that modifier is currently down.
-    if !openKey && (evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown()) { return; };
+    if !openKey && !reset && (evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown()) { return; };
     if padOpen && (IsDefined(this.m_popup) || (this.m_layoutReady && this.FocusValid())) { this.m_padOpenGuard = 0.20; };
     if IsDefined(this.m_popup) {
+      // Reset takes priority over an identical configured open shortcut only
+      // while the picker is active. A new press during closing can reopen it.
+      if reset && !this.m_popup.IsClosing() {
+        this.m_closeHeldKey = key;
+        this.m_rawKey = key;
+        return;
+      };
       if openKey && !direction && !confirm && !wheel {
         if this.m_popup.IsClosing() { this.m_reopenRequested = true; };
         return;
@@ -406,6 +420,7 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(parent) { parent.RemoveChild(this.m_pickerHintRow); };
     };
     this.m_pickerHintRow = null;
+    this.m_pickerResetKey = EInputKey.IK_None;
     this.m_pickerHintHolder = null;
     let state: ref<SSHiddenHintState>;
     for state in this.m_hiddenHintRows {
@@ -427,14 +442,19 @@ public class SSPaletteService extends ScriptableService {
     let holder = hints.SSPickerHintHolder();
     let root = hints.GetRootWidget();
     if !IsDefined(holder) || !IsDefined(root) { this.RestoreHints(); return; };
+    let resetKey = this.ResetHintKey();
     if !Equals(holder, this.m_pickerHintHolder) || !Equals(root, this.m_hiddenHints) || !IsDefined(this.m_pickerHintRow)
       || !Equals(this.m_pickerHintRow.GetParentWidget(), holder) {
       this.RestoreHints();
       this.m_hiddenHints = root;
       this.m_hintsWereVisible = root.IsVisible();
       this.m_pickerHintHolder = holder;
-      this.m_pickerHintRow = hints.SSCreatePickerHints();
+      this.m_pickerHintRow = hints.SSCreatePickerHints(resetKey);
       if !IsDefined(this.m_pickerHintRow) { this.RestoreHints(); return; };
+      this.m_pickerResetKey = resetKey;
+    };
+    if !Equals(this.m_pickerResetKey, resetKey) && hints.SSSetPickerResetHintKey(this.m_pickerHintRow, resetKey) {
+      this.m_pickerResetKey = resetKey;
     };
     // Only the ordinary rows are hidden. Keep the actual native hint holder
     // and its own layout alive, rather than drawing into a different layer.

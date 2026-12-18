@@ -2,6 +2,10 @@ import Codeware.UI.*
 
 // Several different action names can be emitted for the same menu arrows.
 public abstract class SSPaletteInput {
+  public static func IsResetKey(key: EInputKey) -> Bool {
+    return Equals(key, EInputKey.IK_X) || Equals(key, EInputKey.IK_Pad_RightThumb);
+  }
+
   public static func Wheel(evt: ref<inkPointerEvent>) -> Int32 {
     if !IsDefined(evt) { return 0; };
     if evt.IsAction(n"MouseWheelUp") || evt.IsAction(n"mouse_wheel_up") || evt.IsAction(n"scroll_up") { return -1; };
@@ -543,7 +547,7 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_pageSize = this.m_columns * this.m_rows;
     this.m_cellWidth = command.isScope ? 96.0 : 313.0;
     this.m_cellHeight = 98.0;
-    this.m_options = [SSVariantOption.Create("original", "Original appearance")];
+    ArrayClear(this.m_options);
     let option: ref<SSVariantOption>;
     let count = ArraySize(options);
     if SSPaletteItems.ValidCount(count, command.isScope) {
@@ -556,14 +560,15 @@ public class SSPalettePopup extends InMenuPopup {
       let weapons = SSRuntimeWeaponSystem.Get();
       if IsDefined(weapons) { this.m_current = weapons.Variant(command.weapon); };
     };
-    let i = 1;
+    this.m_keyFocus = 0;
+    this.m_appliedIndex = -1;
+    let i = 0;
     while i < ArraySize(this.m_options) {
-      if this.m_options[i].record == this.m_current { this.m_keyFocus = i; break; };
+      if this.m_options[i].record == this.m_current { this.m_keyFocus = i; this.m_appliedIndex = i; break; };
       i += 1;
     };
-    this.m_appliedIndex = this.m_keyFocus;
     this.m_lastHovered = -1;
-    this.m_lastLabel = -1;
+    this.m_lastLabel = -2;
     this.m_highlightedIndex = -1;
     let totalRows = (ArraySize(this.m_options) + this.m_columns - 1) / this.m_columns;
     this.m_maxRow = totalRows - this.m_rows;
@@ -852,13 +857,8 @@ public class SSPalettePopup extends InMenuPopup {
     let current: Bool;
     while i < stop {
       option = this.m_options[i];
-      if Equals(option.id, "original") {
-        id = ItemID.GetTDBID(this.m_command.isScope ? this.m_command.scope : this.m_command.weapon);
-        current = !TDBID.IsValid(this.m_current);
-      } else {
-        id = option.record;
-        current = id == this.m_current;
-      };
+      id = option.record;
+      current = i == this.m_appliedIndex;
       cell = SSPaletteCell.Build(this.m_command.isScope, this.m_cellWidth, this.m_cellHeight, current);
       cell.RegisterToCallback(n"OnBtnClick", this, n"OnSSChoose");
       cell.Reparent(this.m_scrollBody, this.GetGameController());
@@ -951,8 +951,10 @@ public class SSPalettePopup extends InMenuPopup {
       this.m_lastLabelFocused = red;
       if index >= 0 && index < ArraySize(this.m_options) {
         this.m_skinLabel.SetText(this.m_options[index].label);
-        this.m_skinLabel.SetTintColor(red ? new HDRColor(0.835294, 0.274510, 0.243137, 1.0) : new HDRColor(0.333333, 0.862745, 0.898039, 1.0));
+      } else {
+        this.m_skinLabel.SetText("Original appearance");
       };
+      this.m_skinLabel.SetTintColor(red ? new HDRColor(0.835294, 0.274510, 0.243137, 1.0) : new HDRColor(0.333333, 0.862745, 0.898039, 1.0));
     };
   }
 
@@ -1117,10 +1119,11 @@ public class SSPalettePopup extends InMenuPopup {
     if Equals(key, EInputKey.IK_Up) { this.m_input = 3; };
     if Equals(key, EInputKey.IK_Down) { this.m_input = 4; };
     if Equals(key, EInputKey.IK_Enter) { this.m_input = 5; };
+    if SSPaletteInput.IsResetKey(key) { this.m_input = 7; };
     if Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape) { this.m_input = 6; };
   }
 
-  public func IsClosing() -> Bool { return this.m_closing || this.m_input == 6; }
+  public func IsClosing() -> Bool { return this.m_closing || this.m_input == 6 || this.m_input == 7; }
   public func NoteInputActivity() -> Void { if this.m_closing { this.m_closeQuietAge = 0.0; }; }
 
   private func FinishOrphan() -> Void {
@@ -1198,6 +1201,12 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_input = 0;
     if action == 0 || this.m_invalidated || !IsDefined(this.GetRootWidget()) || !this.IsTopPopup() { return; };
     if action == 6 { this.Close(); return; };
+    if action == 7 {
+      this.m_command.target = "original";
+      this.m_apply = true;
+      this.Close();
+      return;
+    };
     if !this.m_gridReady { return; };
     let count = ArraySize(this.m_options);
     if count <= 0 { return; };
