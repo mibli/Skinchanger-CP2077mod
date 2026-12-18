@@ -270,12 +270,12 @@ public class SSPaletteCell extends CustomButton {
   private let m_fill: ref<inkWidget>;
   private let m_applied: Bool;
   private let m_keyFocused: Bool;
-  private let m_scopeMode: Bool;
   private let m_iconBox: Vector2;
   private let m_iconPending: Bool;
   private let m_iconFitDesired: Vector2;
   private let m_iconFitSource: String;
   private let m_iconAge: Float;
+  private let m_iconNextMeasure: Float;
   private let m_iconFade: Float;
   private let m_iconFading: Bool;
   private let m_lastId: TweakDBID;
@@ -297,7 +297,6 @@ public class SSPaletteCell extends CustomButton {
   private func Configure(scopeMode: Bool, width: Float, height: Float, applied: Bool) -> Void {
     this.m_applied = applied;
     this.m_root.SetSize(Vector2(width, height));
-    this.m_scopeMode = scopeMode;
     // Center the art with at least four reference pixels clear of the inner frame.
     let inset = applied ? 7.0 : 6.0;
     this.m_iconBox = Vector2(width - inset * 2.0, height - inset * 2.0);
@@ -360,9 +359,13 @@ public class SSPaletteCell extends CustomButton {
       this.m_icon.SetFitToContent(true);
       this.m_icon.SetSize(Vector2(0.0, 0.0));
       this.m_iconAge = 0.0;
+      this.m_iconNextMeasure = 0.10;
       this.m_iconFitDesired = Vector2(0.0, 0.0);
       this.m_iconPending = SSPaletteThumb.Apply(id, this.m_icon);
       this.m_iconFitSource = this.m_iconPending ? "pending" : "missing atlas";
+      // Keep the unresolved image transparent, rather than hidden, so Ink
+      // can lay out its atlas part when it streams in (including after scroll).
+      this.m_icon.SetVisible(this.m_iconPending);
     };
     this.m_applied = applied;
     this.RefreshFrames();
@@ -378,26 +381,20 @@ public class SSPaletteCell extends CustomButton {
     };
     if !this.m_iconPending { return; };
     this.m_iconAge += dt;
-    if this.m_iconAge < 0.10 { return; };
+    if this.m_iconAge < this.m_iconNextMeasure { return; };
     let natural = this.m_icon.GetDesiredSize();
-    if natural.X > 0.0 && natural.Y > 0.0 {
-      this.m_iconFitDesired = natural;
-      this.m_iconFitSource = "natural";
-      let scale = this.m_iconBox.X / natural.X;
-      if natural.Y * scale > this.m_iconBox.Y { scale = this.m_iconBox.Y / natural.Y; };
-      this.m_icon.SetScale(Vector2(scale, scale));
-    } else {
-      if this.m_iconAge < 0.30 { return; };
-      this.m_iconFitDesired = natural;
-      this.m_iconFitSource = "fallback";
-      // Fallback for an atlas whose natural size is not reported by ink.
-      let aspect = this.m_scopeMode ? 1.44 : 2.58;
-      let w = this.m_iconBox.X;
-      let h = w / aspect;
-      if h > this.m_iconBox.Y { h = this.m_iconBox.Y; w = h * aspect; };
-      this.m_icon.SetFitToContent(false);
-      this.m_icon.SetSize(Vector2(w, h));
+    if natural.X <= 0.0 || natural.Y <= 0.0 {
+      // The texture may not have streamed in yet. Never freeze a guessed
+      // aspect ratio into the widget (SetSize would mask the real dimensions).
+      // Retry at a bounded cadence; this does not block the rest of the picker.
+      this.m_iconNextMeasure = this.m_iconAge + 0.05;
+      return;
     };
+    this.m_iconFitDesired = natural;
+    this.m_iconFitSource = "natural";
+    let scale = this.m_iconBox.X / natural.X;
+    if natural.Y * scale > this.m_iconBox.Y { scale = this.m_iconBox.Y / natural.Y; };
+    this.m_icon.SetScale(Vector2(scale, scale));
     this.m_icon.SetOpacity(0.0);
     this.m_icon.SetVisible(true);
     this.m_iconFading = true;
@@ -410,6 +407,9 @@ public class SSPaletteCell extends CustomButton {
     let desired = this.m_icon.GetDesiredSize();
     let size = this.m_icon.GetSize();
     let scale = this.m_icon.GetScale();
+    // Fit-to-content images legitimately have zero explicit size in Ink.
+    let effective = size;
+    if size.X <= 0.0 || size.Y <= 0.0 { effective = desired; };
     return "part=" + NameToString(this.m_icon.GetTexturePart())
       + " | atlas=" + ToString(ResourceAsyncRef.GetHash(this.m_icon.textureAtlas))
       + " | fit=" + this.m_iconFitSource + " @" + ToString(this.m_iconAge)
@@ -417,7 +417,7 @@ public class SSPaletteCell extends CustomButton {
       + " | desired now=" + ToString(desired.X) + "x" + ToString(desired.Y)
       + " | size=" + ToString(size.X) + "x" + ToString(size.Y)
       + " | scale=" + ToString(scale.X) + "," + ToString(scale.Y)
-      + " | drawn local=" + ToString(size.X * scale.X) + "x" + ToString(size.Y * scale.Y)
+      + " | estimated local=" + ToString(effective.X * scale.X) + "x" + ToString(effective.Y * scale.Y)
       + " | box=" + ToString(this.m_iconBox.X) + "x" + ToString(this.m_iconBox.Y);
   }
 
@@ -900,7 +900,7 @@ public class SSPalettePopup extends InMenuPopup {
     if this.m_gridReady || !this.m_chromeVisible || ArraySize(this.m_buttons) != ArraySize(this.m_options) { return; };
     let cell: ref<SSPaletteCell>;
     // All cells are constructed once. Atlas readiness is independent of
-    // layout and each thumbnail already has its own fade/timeout.
+    // layout and each thumbnail has its own readiness check and fade.
     if IsDefined(this.m_scroll) {
       this.m_scroll.UpdateScrollPositionFromScrollArea();
       this.m_scrollTarget = Cast<Float>(this.m_firstRow) / Cast<Float>(this.m_maxRow);
