@@ -519,7 +519,7 @@ protected cb func OnItemModUpdatedEquiped(value: Variant) -> Bool {
 // the game's own hint rows.
 @addMethod(ButtonHints)
 public final func SSCreateAppearanceHint() -> wref<inkWidget> {
-  let holder = inkCompoundRef.Get(this.m_horizontalHolder);
+  let holder = inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
   if !IsDefined(holder) { return null; };
   let widget = this.SpawnFromLocal(holder, n"ButtonHintListItem");
   if !IsDefined(widget) { return null; };

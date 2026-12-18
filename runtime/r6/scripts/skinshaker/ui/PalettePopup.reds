@@ -234,21 +234,20 @@ public class SSPalettePopup extends InMenuPopup {
     panel.Reparent(root);
     this.SetContainerWidget(panel);
 
-    // Translate from inventory logical coordinates to the notification
-    // canvas, then flip to the left when the right edge would clip.
+    // Translate inventory coordinates to the notification canvas.
+    // If the contextual position won't fit, center the whole picker.
     if bounds.X > 0.0 && bounds.Y > 0.0 && this.m_hostSize.X > 0.0 && this.m_hostSize.Y > 0.0 {
       let sx = bounds.X / this.m_hostSize.X;
       let sy = bounds.Y / this.m_hostSize.Y;
       let x = (this.m_origin.X + this.m_tileSize.X + 55.0) * sx;
       let y = this.m_origin.Y * sy;
-      if x + this.m_panelWidth > bounds.X - 12.0 { x = this.m_origin.X * sx - this.m_panelWidth - 10.0; };
-      x = this.Limit(x, 12.0, bounds.X - this.m_panelWidth - 12.0);
-      y = this.Limit(y, 12.0, bounds.Y - this.m_panelHeight - 12.0);
-      panel.SetTranslation(x, y);
-    } else {
-      panel.SetAnchor(inkEAnchor.Centered);
-      panel.SetAnchorPoint(Vector2(0.5, 0.5));
+      if x >= 12.0 && y >= 12.0 && x + this.m_panelWidth <= bounds.X - 12.0 && y + this.m_panelHeight <= bounds.Y - 12.0 {
+        panel.SetTranslation(x, y);
+        return;
+      };
     };
+    panel.SetAnchor(inkEAnchor.Centered);
+    panel.SetAnchorPoint(Vector2(0.5, 0.5));
   }
 
   private func PlaceWidget(widget: wref<inkWidget>, x: Float, y: Float, width: Float, height: Float) -> Void {

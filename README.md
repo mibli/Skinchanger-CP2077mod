@@ -46,7 +46,7 @@ Click a tab, or press **V** while the mouse or virtual cursor is on
 the actual equipped weapon/attachment tile or its SKIN tab. V is the
 default contextual hotkey; the native bottom-right button-hint list uses a
 dedicated V / Change appearance row over eligible equipped items or tabs.
-The compact picker is anchored next to the selected tile, flips sides when
+The compact picker is anchored next to the selected tile, centers when
 space is limited, and does not dim the inventory. It retains Codeware's
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
