@@ -143,7 +143,7 @@ public class SSPaletteTab extends SimpleButton {
   }
 
   public func SetAppliedLook(applied: Bool) -> Void {
-    if this.m_appliedLook != applied {
+    if !Equals(this.m_appliedLook, applied) {
       this.m_appliedLook = applied;
       this.ApplyTabColors();
     };
@@ -424,7 +424,8 @@ protected cb func OnItemDisplayHoverOut(evt: ref<ItemDisplayHoverOutEvent>) -> B
 @wrapMethod(InventoryItemModeLogicController)
 protected cb func OnUninitialize() -> Bool {
   let host = SSSelectionService.Get();
-  if IsDefined(host) && Equals(host.GetItemModeController(), this) {
+  let controller: wref<InventoryItemModeLogicController> = this;
+  if IsDefined(host) && Equals(host.GetItemModeController(), controller) {
     host.SetItemModeController(null);
     let service = SSPaletteService.Get();
     if IsDefined(service) { service.CancelUI(); };

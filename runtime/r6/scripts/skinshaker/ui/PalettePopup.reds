@@ -264,11 +264,11 @@ public class SSPalettePopup extends InMenuPopup {
 
   public func QueueRawKey(key: EInputKey) -> Void {
     if this.m_closing || this.m_invalidated || !this.IsTopPopup() { return; };
-    if key == EInputKey.IK_Left { this.m_input = 1; };
-    if key == EInputKey.IK_Right { this.m_input = 2; };
-    if key == EInputKey.IK_Up { this.m_input = 3; };
-    if key == EInputKey.IK_Down { this.m_input = 4; };
-    if key == EInputKey.IK_Enter { this.m_input = 5; };
+    if Equals(key, EInputKey.IK_Left) { this.m_input = 1; };
+    if Equals(key, EInputKey.IK_Right) { this.m_input = 2; };
+    if Equals(key, EInputKey.IK_Up) { this.m_input = 3; };
+    if Equals(key, EInputKey.IK_Down) { this.m_input = 4; };
+    if Equals(key, EInputKey.IK_Enter) { this.m_input = 5; };
   }
 
   public func TickInput() -> Void {

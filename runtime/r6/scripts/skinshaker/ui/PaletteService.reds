@@ -78,22 +78,22 @@ public class SSPaletteService extends ScriptableService {
   }
 
   private cb func OnSSRawKey(evt: ref<KeyInputEvent>) {
-    if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) || evt.GetAction() != EInputAction.IACT_Release
+    if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) || !Equals(evt.GetAction(), EInputAction.IACT_Release)
       || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
     let key = evt.GetKey();
     // Raw callbacks must not open widgets or consume vanilla input.
-    if key == EInputKey.IK_V || IsDefined(this.m_popup) { this.m_rawKey = key; };
+    if Equals(key, EInputKey.IK_V) || IsDefined(this.m_popup) { this.m_rawKey = key; };
   }
 
   private func ProcessRawKey() -> Void {
     let key = this.m_rawKey;
     this.m_rawKey = EInputKey.IK_None;
-    if key == EInputKey.IK_None || !IsDefined(this.m_screenHost) { return; };
+    if Equals(key, EInputKey.IK_None) || !IsDefined(this.m_screenHost) { return; };
     if IsDefined(this.m_popup) {
       this.m_popup.QueueRawKey(key);
       return;
     };
-    if key != EInputKey.IK_V { return; };
+    if !Equals(key, EInputKey.IK_V) { return; };
     if !this.CanOpen() { this.m_inputDiagnostic = "V received; palette busy"; return; };
     let rightMode: Int32;
     let leftMode: Int32;
