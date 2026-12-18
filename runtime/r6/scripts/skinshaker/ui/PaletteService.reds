@@ -8,6 +8,12 @@ public class SSPaletteCommand extends IScriptable {
   public let target: String;
 }
 
+public class SSHiddenHintState extends IScriptable {
+  public let widget: wref<inkWidget>;
+  public let visible: Bool;
+  public let layout: Bool;
+}
+
 public class SSPaletteService extends ScriptableService {
   private let m_ready: Bool;
   private let m_shapeAttempted: Bool;
@@ -26,6 +32,10 @@ public class SSPaletteService extends ScriptableService {
   private let m_navGuard: Float;
   private let m_hiddenHints: wref<inkWidget>;
   private let m_hintsWereVisible: Bool;
+  private let m_pickerHintRow: wref<inkWidget>;
+  private let m_pickerHintHolder: wref<inkCompoundWidget>;
+  private let m_hiddenHintRows: array<ref<SSHiddenHintState>>;
+  private let m_hostConsumed: Int32;
   private let m_geometryDiagnostic: String;
   private let m_hintRow: wref<inkWidget>;
   private let m_hintController: wref<ButtonHints>;
@@ -97,8 +107,19 @@ public class SSPaletteService extends ScriptableService {
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
     return this.IsScreenHost(host) && (IsDefined(this.m_popup) || this.m_navGuard > 0.0 || ArraySize(this.m_heldDirections) > 0) && IsDefined(evt) && (SSPaletteInput.Direction(evt) > 0 || SSPaletteInput.Wheel(evt) != 0);
   }
+  public func GuardHostDirection(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>, press: Bool) -> Bool {
+    if !IsDefined(evt) || !this.IsScreenHost(host) { return false; };
+    let direction = SSPaletteInput.Direction(evt);
+    if direction <= 0 || !this.BlockInventoryNavigation(host, evt) { return false; };
+    if press && IsDefined(this.m_popup) && !evt.IsConsumed() { this.m_popup.QueueNativeDirection(direction); };
+    evt.Consume();
+    evt.Handle();
+    this.m_hostConsumed += 1;
+    return true;
+  }
+
   public func ClearPopup(popup: wref<SSPalettePopup>) -> Void {
-    if Equals(this.m_popup, popup) { this.m_popup = null; this.m_navGuard = ArraySize(this.m_heldDirections) > 0 ? 0.60 : 0.16; };
+    if Equals(this.m_popup, popup) { this.m_popup = null; this.m_navGuard = ArraySize(this.m_heldDirections) > 0 ? 0.75 : 0.35; };
   }
 
   public func SetDiagnostics(secondary: Bool, status: String) -> Void {
@@ -110,7 +131,7 @@ public class SSPaletteService extends ScriptableService {
     let secondary = this.m_secondaryDiagnostic;
     if IsDefined(this.m_right) { primary += this.m_right.SSTabStatus(); };
     if IsDefined(this.m_left) { secondary += this.m_left.SSTabStatus(); };
-    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + "\nGeometry: " + this.m_geometryDiagnostic + "\nShapes: " + this.ShapeStatus();
+    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + " | host guard: " + ToString(this.m_hostConsumed) + "\nGeometry: " + this.m_geometryDiagnostic + "\nShapes: " + this.ShapeStatus();
   }
 
   public func TextureDiagnostics() -> String {
@@ -136,7 +157,7 @@ public class SSPaletteService extends ScriptableService {
     let key = evt.GetKey();
     if Equals(evt.GetAction(), EInputAction.IACT_Release) {
       if Equals(key, this.m_closeHeldKey) { this.m_closeHeldKey = EInputKey.IK_None; };
-      if ArrayContains(this.m_heldDirections, key) { ArrayRemove(this.m_heldDirections, key); this.m_navGuard = 0.16; };
+      if ArrayContains(this.m_heldDirections, key) { ArrayRemove(this.m_heldDirections, key); this.m_navGuard = 0.35; };
       return;
     };
     if !Equals(evt.GetAction(), EInputAction.IACT_Press) || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
@@ -145,6 +166,7 @@ public class SSPaletteService extends ScriptableService {
       if Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape) { this.m_closeHeldKey = key; };
       this.m_rawKey = key;
     } else {
+      if this.IsDirectionKey(key) && ArraySize(this.m_heldDirections) == 0 { this.m_navGuard = 0.0; };
       if Equals(key, EInputKey.IK_V) { this.m_rawKey = key; };
     };
   }
@@ -159,28 +181,71 @@ public class SSPaletteService extends ScriptableService {
   }
 
   private func RestoreHints() -> Void {
+    if IsDefined(this.m_pickerHintRow) {
+      let parent = this.m_pickerHintRow.GetParentWidget() as inkCompoundWidget;
+      if IsDefined(parent) { parent.RemoveChild(this.m_pickerHintRow); };
+    };
+    this.m_pickerHintRow = null;
+    this.m_pickerHintHolder = null;
+    let state: ref<SSHiddenHintState>;
+    for state in this.m_hiddenHintRows {
+      if IsDefined(state.widget) {
+        state.widget.SetAffectsLayoutWhenHidden(state.layout);
+        state.widget.SetVisible(state.visible);
+      };
+    };
+    ArrayClear(this.m_hiddenHintRows);
     if IsDefined(this.m_hiddenHints) { this.m_hiddenHints.SetVisible(this.m_hintsWereVisible); };
     this.m_hiddenHints = null;
   }
 
+  private func UpdatePickerHints(active: wref<InventoryItemModeLogicController>) -> Void {
+    this.RemoveHint();
+    if !IsDefined(active) { this.RestoreHints(); return; };
+    let hints = active.SSGetButtonHints();
+    if !IsDefined(hints) { this.RestoreHints(); return; };
+    let holder = hints.SSPickerHintHolder();
+    let root = hints.GetRootWidget();
+    if !IsDefined(holder) || !IsDefined(root) { this.RestoreHints(); return; };
+    if !Equals(holder, this.m_pickerHintHolder) || !Equals(root, this.m_hiddenHints) || !IsDefined(this.m_pickerHintRow)
+      || !Equals(this.m_pickerHintRow.GetParentWidget(), holder) {
+      this.RestoreHints();
+      this.m_hiddenHints = root;
+      this.m_hintsWereVisible = root.IsVisible();
+      this.m_pickerHintHolder = holder;
+      this.m_pickerHintRow = hints.SSCreatePickerHints();
+      if !IsDefined(this.m_pickerHintRow) { this.RestoreHints(); return; };
+    };
+    // Only the ordinary rows are hidden. Keep the actual native hint holder
+    // and its own layout alive, rather than drawing into a different layer.
+    root.SetVisible(true);
+    let i = 0;
+    let count = holder.GetNumChildren();
+    while i < count && i < 64 {
+      let widget = holder.GetWidget(i);
+      if IsDefined(widget) && !Equals(widget, this.m_pickerHintRow) {
+        let known = false;
+        let saved: ref<SSHiddenHintState>;
+        for saved in this.m_hiddenHintRows { if Equals(saved.widget, widget) { known = true; break; }; };
+        if !known {
+          let state = new SSHiddenHintState();
+          state.widget = widget;
+          state.visible = widget.IsVisible();
+          state.layout = widget.GetAffectsLayoutWhenHidden();
+          ArrayPush(this.m_hiddenHintRows, state);
+        };
+        widget.SetAffectsLayoutWhenHidden(false);
+        widget.SetVisible(false);
+      };
+      i += 1;
+    };
+    this.m_pickerHintRow.SetVisible(true);
+    this.m_hintDiagnostic = "picker keycaps in native holder; shown=" + ToString(SSPaletteUI.Visible(this.m_pickerHintRow));
+  }
+
   private func UpdateHint(active: wref<InventoryItemModeLogicController>, step: Float) -> Void {
     if IsDefined(this.m_popup) {
-      this.RemoveHint();
-      if IsDefined(active) {
-        let controller = active.SSGetButtonHints();
-        if IsDefined(controller) {
-          let root = controller.GetRootWidget();
-          if IsDefined(root) {
-            if !Equals(root, this.m_hiddenHints) {
-              this.RestoreHints();
-              this.m_hiddenHints = root;
-              this.m_hintsWereVisible = root.IsVisible();
-            };
-            root.SetVisible(false);
-          };
-        };
-      };
-      this.m_hintDiagnostic = "picker keycaps; native rows suppressed";
+      this.UpdatePickerHints(active);
       return;
     };
     this.RestoreHints();
@@ -252,6 +317,8 @@ public class SSPaletteService extends ScriptableService {
     if !IsDefined(host) { return; };
     if IsDefined(this.m_screenHost) && !Equals(host, this.m_screenHost) { this.CancelUI(); };
     this.m_screenHost = host;
+    host.SSRegisterPaletteGuard();
+    this.m_hostConsumed = 0;
     this.m_hintFailed = null;
     this.m_consumed = 0;
     this.m_hoveredTile = null;

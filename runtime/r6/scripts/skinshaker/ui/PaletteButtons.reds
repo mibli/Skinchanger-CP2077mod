@@ -458,16 +458,6 @@ public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
   if !SSPaletteUI.Locate(root, tile, position, size) { return; };
   let tab = command.isScope ? this.ssScopePalette : this.ssWeaponPalette;
   if !IsDefined(tab) || !tab.IsSettled() { return; };
-  let hintEnd: Vector2;
-  let hintValid: Bool;
-  let selection = SSSelectionService.Get();
-  if IsDefined(selection) {
-    let active = selection.GetItemModeController();
-    if IsDefined(active) {
-      let hints = active.SSGetButtonHints();
-      if IsDefined(hints) { hintValid = hints.SSLocateHintEnd(root, hintEnd); };
-    };
-  };
   // Capture real draw-space coordinates while the inventory is still visible.
   let tileRect = GetScreenPosition(tile);
   let tabRect = GetScreenPosition(tab.GetRootWidget());
@@ -476,7 +466,7 @@ public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
   let screenValid = tileRect.Right > tileRect.Left && screenTileHeight > 0.0 && tabRect.Right > tabRect.Left
     && tabRect.Bottom > tabRect.Top && tabRect.Left > 0.0 && tileRect.Top > 0.0;
   let popup = new SSPalettePopup();
-  popup.Setup(command, options, position, size, root.GetSize(), tab.LeftEdge(), hintEnd, hintValid, screenAnchor, screenTileHeight, screenValid);
+  popup.Setup(command, options, position, size, root.GetSize(), tab.LeftEdge(), screenAnchor, screenTileHeight, screenValid);
   service.SetPopup(popup);
   popup.Open(this.ssPaletteHost);
 }
@@ -695,11 +685,49 @@ public final func SSCreateAppearanceHint() -> wref<inkWidget> {
 }
 
 @addMethod(ButtonHints)
-public final func SSLocateHintEnd(root: wref<inkCompoundWidget>, out anchor: Vector2) -> Bool {
-  let holder = inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
-  let pos: Vector2;
-  let size: Vector2;
-  if !SSPaletteUI.Locate(root, holder, pos, size) { return false; };
-  anchor = Vector2(pos.X + size.X, pos.Y + size.Y);
-  return true;
+public final func SSPickerHintHolder() -> wref<inkCompoundWidget> {
+  return inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
+}
+
+@addMethod(ButtonHints)
+public final func SSCreatePickerHints() -> wref<inkWidget> {
+  let holder = this.SSPickerHintHolder();
+  if !IsDefined(holder) { return null; };
+  let strip = new inkCanvas();
+  strip.SetName(n"SSPickerHints");
+  strip.SetSize(Vector2(420.0, 52.0));
+  strip.SetVAlign(inkEVerticalAlign.Center);
+  strip.SetMargin(inkMargin(12.0, 0.0, 12.0, 0.0));
+  strip.SetInteractive(false);
+  strip.Reparent(holder);
+  let apply = SSPaletteHint.Create(strip, "ENTER", "Apply", 110.0, 215.0);
+  let close = SSPaletteHint.Create(strip, "ESC", "Close", 72.0, 195.0);
+  apply.SetTranslation(0.0, 0.0);
+  close.SetTranslation(225.0, 0.0);
+  return strip;
+}
+
+@addField(gameuiInventoryGameController)
+private let ssPaletteGuardRegistered: Bool;
+
+@addMethod(gameuiInventoryGameController)
+public final func SSRegisterPaletteGuard() -> Void {
+  if this.ssPaletteGuardRegistered { return; };
+  this.RegisterToGlobalInputCallback(n"OnPreOnPress", this, n"SSPaletteGuardPress");
+  this.RegisterToGlobalInputCallback(n"OnPreOnRelease", this, n"SSPaletteGuardOther");
+  this.RegisterToGlobalInputCallback(n"OnPreOnHold", this, n"SSPaletteGuardOther");
+  this.RegisterToGlobalInputCallback(n"OnPreOnRepeat", this, n"SSPaletteGuardOther");
+  this.ssPaletteGuardRegistered = true;
+}
+
+@addMethod(gameuiInventoryGameController)
+protected cb func SSPaletteGuardPress(evt: ref<inkPointerEvent>) -> Bool {
+  let service = SSPaletteService.Get();
+  return IsDefined(service) && service.GuardHostDirection(this, evt, true);
+}
+
+@addMethod(gameuiInventoryGameController)
+protected cb func SSPaletteGuardOther(evt: ref<inkPointerEvent>) -> Bool {
+  let service = SSPaletteService.Get();
+  return IsDefined(service) && service.GuardHostDirection(this, evt, false);
 }

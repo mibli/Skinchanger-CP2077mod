@@ -11,10 +11,10 @@ public abstract class SSPaletteInput {
   }
   public static func Direction(evt: ref<inkPointerEvent>) -> Int32 {
     if !IsDefined(evt) { return 0; };
-    if evt.IsAction(n"navigate_left") || evt.IsAction(n"left_button") || evt.IsAction(n"UI_MoveLeft") || evt.IsAction(n"dpad_left") { return 1; };
-    if evt.IsAction(n"navigate_right") || evt.IsAction(n"right_button") || evt.IsAction(n"UI_MoveRight") || evt.IsAction(n"dpad_right") { return 2; };
-    if evt.IsAction(n"navigate_up") || evt.IsAction(n"up_button") || evt.IsAction(n"UI_MoveUp") || evt.IsAction(n"dpad_up") { return 3; };
-    if evt.IsAction(n"navigate_down") || evt.IsAction(n"down_button") || evt.IsAction(n"UI_MoveDown") || evt.IsAction(n"dpad_down") { return 4; };
+    if evt.IsAction(n"navigate_left") || evt.IsAction(n"popup_navigate_left") || evt.IsAction(n"left_button") || evt.IsAction(n"UI_MoveLeft") || evt.IsAction(n"dpad_left") { return 1; };
+    if evt.IsAction(n"navigate_right") || evt.IsAction(n"popup_navigate_right") || evt.IsAction(n"right_button") || evt.IsAction(n"UI_MoveRight") || evt.IsAction(n"dpad_right") { return 2; };
+    if evt.IsAction(n"navigate_up") || evt.IsAction(n"popup_navigate_up") || evt.IsAction(n"up_button") || evt.IsAction(n"UI_MoveUp") || evt.IsAction(n"dpad_up") { return 3; };
+    if evt.IsAction(n"navigate_down") || evt.IsAction(n"popup_navigate_down") || evt.IsAction(n"down_button") || evt.IsAction(n"UI_MoveDown") || evt.IsAction(n"dpad_down") { return 4; };
     return 0;
   }
 }
@@ -58,45 +58,13 @@ public abstract class SSPaletteShapes {
   }
 
   public static func Path() -> ResRef {
-    return ResRef.FromString("skinshaker_palette_shapes_v4.inkshapecollection");
+    return ResRef.FromString("skinshaker_palette_shapes_v5.inkshapecollection");
   }
 
   private static func BevelName(w: Float, h: Float, leftCut: Float, rightCut: Float) -> CName {
     return StringToName("SSB_" + ToString(Cast<Int32>(w * 1000.0 + 0.5)) + "_" + ToString(Cast<Int32>(h * 1000.0 + 0.5))
       + "_" + ToString(Cast<Int32>(leftCut * 1000.0 + 0.5))
       + "_" + ToString(Cast<Int32>(rightCut * 1000.0 + 0.5)));
-  }
-
-  private static func FrameName(w: Float, h: Float, side: Int32) -> CName {
-    return StringToName("SSW_" + ToString(Cast<Int32>(w)) + "_" + ToString(Cast<Int32>(h)) + "_" + ToString(side));
-  }
-
-  // Six convex quads form a true one-pixel vector ring. All vertices lie
-  // inside the panel, so Ink cannot clip half of a centered native stroke.
-  private static func FrameEdge(w: Float, h: Float, side: Int32, out origin: Vector2, out size: Vector2) -> array<Vector2> {
-    let outer: array<Vector2> = [Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, h - 26.0),
-      Vector2(w - 26.0, h), Vector2(7.0, h), Vector2(0.0, h - 7.0)];
-    let inner: array<Vector2> = [Vector2(1.0, 1.0), Vector2(w - 1.0, 1.0), Vector2(w - 1.0, h - 26.414214),
-      Vector2(w - 26.414214, h - 1.0), Vector2(7.414214, h - 1.0), Vector2(1.0, h - 7.414214)];
-    let next = (side + 1) % 6;
-    let points: array<Vector2> = [outer[side], outer[next], inner[next], inner[side]];
-    let lo = points[0];
-    let hi = points[0];
-    let point: Vector2;
-    for point in points {
-      if point.X < lo.X { lo.X = point.X; };
-      if point.Y < lo.Y { lo.Y = point.Y; };
-      if point.X > hi.X { hi.X = point.X; };
-      if point.Y > hi.Y { hi.Y = point.Y; };
-    };
-    origin = lo;
-    size = Vector2(hi.X - lo.X, hi.Y - lo.Y);
-    let i = 0;
-    while i < ArraySize(points) {
-      points[i] = Vector2(points[i].X - lo.X, points[i].Y - lo.Y);
-      i += 1;
-    };
-    return points;
   }
 
   private static func AddPreset(out presets: array<inkShapePreset>, name: CName, points: array<Vector2>) -> Void {
@@ -140,17 +108,10 @@ public abstract class SSPaletteShapes {
           while scroll < 2 {
             let width = 23.0 + columns * (w + 4.0) - 4.0 + (scroll == 0 ? 7.0 : 17.0);
             SSPaletteShapes.AddBevel(presets, width, h, 7.0, 26.0);
-            let side = 0;
-            let origin: Vector2;
-            let size: Vector2;
-            while side < 6 {
-              let edge = SSPaletteShapes.FrameEdge(width, h, side, origin, size);
-              SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(width, h, side), edge);
-              side += 1;
-            };
+            SSPaletteShapes.AddBevel(presets, width - 2.0, h - 2.0, 6.414214, 25.414214);
             scroll += 1;
           };
-          SSPaletteShapes.AddBevel(presets, 14.0, h - 1.6, 6.531371, 0.0);
+          SSPaletteShapes.AddBevel(presets, 14.0, h - 2.0, 6.414214, 0.0);
           rows += 1;
         };
         mode += 1;
@@ -203,31 +164,18 @@ public abstract class SSPaletteShapes {
     return SSPaletteShapes.Rect(parent, x, y, w, h, tint);
   }
 
-  // Dark native fill, without an opaque red silhouette underneath.
+  // The proven native nested silhouette. The whole panel stays effectively
+  // transparent during its first draw passes to avoid exposing the red backing.
   public static func Window(parent: wref<inkCompoundWidget>, w: Float, h: Float, edge: HDRColor, fill: HDRColor) -> Void {
     let service = SSPaletteService.Get();
     if IsDefined(service) && service.ShapeResourceReady() {
       let name = SSPaletteShapes.BevelName(w, h, 7.0, 26.0);
-      SSPaletteShapes.Preset(parent, 0.0, 0.0, w, h, name, fill);
+      SSPaletteShapes.Preset(parent, 0.0, 0.0, w, h, name, edge);
+      SSPaletteShapes.Bevel(parent, 1.0, 1.0, w - 2.0, h - 2.0, 6.414214, 25.414214, fill);
       return;
     };
     SSPaletteShapes.Rect(parent, 0.0, 0.0, w, h, edge);
     SSPaletteShapes.Rect(parent, 1.0, 1.0, w - 2.0, h - 2.0, fill);
-  }
-
-  // Paint the six native vector border faces above the margin details.
-  public static func WindowBorder(parent: wref<inkCompoundWidget>, w: Float, h: Float, edge: HDRColor) -> Void {
-    let service = SSPaletteService.Get();
-    if IsDefined(service) && service.ShapeResourceReady() {
-      let side = 0;
-      let origin: Vector2;
-      let size: Vector2;
-      while side < 6 {
-        SSPaletteShapes.FrameEdge(w, h, side, origin, size);
-        SSPaletteShapes.Preset(parent, origin.X, origin.Y, size.X, size.Y, SSPaletteShapes.FrameName(w, h, side), edge);
-        side += 1;
-      };
-    };
   }
 
   public static func Tab(parent: wref<inkCompoundWidget>, height: Float, inner: Bool, tint: HDRColor) -> ref<inkWidget> {
@@ -260,6 +208,7 @@ public abstract class SSPaletteShapes {
 // the applied state uses its own thicker outline and cyan corner accents.
 public class SSPaletteCell extends CustomButton {
   private let m_icon: ref<inkImage>;
+  private let m_equippedTexture: ref<inkImage>;
   private let m_outline: ref<inkWidget>;
   private let m_fill: ref<inkWidget>;
   private let m_applied: Bool;
@@ -301,6 +250,24 @@ public class SSPaletteCell extends CustomButton {
       this.m_fill = SSPaletteShapes.Bevel(this.m_root, 2.5, 3.0, width - 4.0, height - 4.5, 0.0, 25.121320, dark);
     } else {
       this.m_fill = SSPaletteShapes.Bevel(this.m_root, 2.0, 2.0, width - 3.0, height - 3.0, 0.0, 25.414214, dark);
+    };
+
+    if applied {
+      // The exact equipped-item pattern identified by the runtime probe.
+      // Set the atlas once; focus changes only its tint/opacity.
+      this.m_equippedTexture = new inkImage();
+      this.m_equippedTexture.SetName(n"SSAppliedPattern");
+      this.m_equippedTexture.SetFitToContent(false);
+      this.m_equippedTexture.SetAnchor(inkEAnchor.TopLeft);
+      this.m_equippedTexture.SetAnchorPoint(Vector2(0.0, 0.0));
+      this.m_equippedTexture.SetSize(Vector2(width - 4.0, height - 4.5));
+      this.m_equippedTexture.SetTranslation(2.5, 3.0);
+      this.m_equippedTexture.SetAtlasResource(r"base\\gameplay\\gui\\fullscreen\\inventory\\atlas_inventory.inkatlas");
+      this.m_equippedTexture.SetTexturePart(scopeMode ? n"texture_1slot" : n"texture_2slot");
+      this.m_equippedTexture.SetTintColor(new HDRColor(0.368627, 0.964706, 1.0, 1.0));
+      this.m_equippedTexture.SetOpacity(0.03);
+      this.m_equippedTexture.SetInteractive(false);
+      this.m_equippedTexture.Reparent(this.m_root);
     };
 
     this.m_icon = new inkImage();
@@ -389,6 +356,7 @@ public class SSPaletteCell extends CustomButton {
       : (this.m_keyFocused ? new HDRColor(0.113725, 0.058824, 0.094118, 1.0) : new HDRColor(0.058824, 0.054902, 0.086275, 1.0));
     if IsDefined(this.m_outline) { this.m_outline.SetTintColor(border); };
     if IsDefined(this.m_fill) { this.m_fill.SetTintColor(bg); };
+    if IsDefined(this.m_equippedTexture) { this.m_equippedTexture.SetOpacity(this.m_keyFocused ? 0.06 : 0.03); };
   }
 }
 
@@ -458,9 +426,8 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_modelPanelPosition: Vector2;
   private let m_alignmentDiagnostic: String;
   private let m_geometryBase: String;
-  private let m_hintEnd: Vector2;
-  private let m_hintAnchorValid: Bool;
-  private let m_hintStrip: ref<inkCanvas>;
+  private let m_chromeAge: Float;
+  private let m_chromeVisible: Bool;
   private let m_tileSize: Vector2;
   private let m_hostSize: Vector2;
   private let m_columns: Int32;
@@ -505,15 +472,13 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_input: Int32;
   private let m_captureRegistered: Bool;
 
-  public func Setup(command: ref<SSPaletteCommand>, options: array<ref<SSVariantOption>>, position: Vector2, tileSize: Vector2, hostSize: Vector2, tabX: Float, hintEnd: Vector2, hintAnchorValid: Bool, screenAnchor: Vector2, screenTileHeight: Float, screenAnchorValid: Bool) -> Void {
+  public func Setup(command: ref<SSPaletteCommand>, options: array<ref<SSVariantOption>>, position: Vector2, tileSize: Vector2, hostSize: Vector2, tabX: Float, screenAnchor: Vector2, screenTileHeight: Float, screenAnchorValid: Bool) -> Void {
     this.m_command = command;
     this.m_origin = position;
     this.m_tabX = tabX;
     this.m_screenAnchor = screenAnchor;
     this.m_screenTileHeight = screenTileHeight;
     this.m_screenAnchorValid = screenAnchorValid;
-    this.m_hintEnd = hintEnd;
-    this.m_hintAnchorValid = hintAnchorValid;
     this.m_tileSize = tileSize;
     this.m_hostSize = hostSize;
     this.m_columns = command.isScope ? 3 : 2;
@@ -605,7 +570,7 @@ public class SSPalettePopup extends InMenuPopup {
     let width = this.m_panelWidth * unit;
     let height = this.m_panelHeight * unit;
     let x = this.m_tabX * sx;
-    let y = this.m_origin.Y * sy;
+    let y = this.m_origin.Y * sy - unit;
     let fits = valid && x >= 8.0 * unit && y >= 8.0 * unit && x + width <= bounds.X - 8.0 * unit && y + height <= bounds.Y - 8.0 * unit;
     this.m_modelUnit = unit;
     this.m_modelAnchor = Vector2(x, y);
@@ -620,8 +585,8 @@ public class SSPalettePopup extends InMenuPopup {
     };
     // Keep the first layout nearly transparent until native screen alignment
     // is measured. The input shield and root lifecycle are unchanged.
-    if this.m_screenAnchorValid { panel.SetOpacity(0.001); } else { this.m_alignStep = 3; };
-    this.CreatePickerHints(root, bounds, unit, sx, sy);
+    panel.SetOpacity(0.001);
+    if !this.m_screenAnchorValid { this.m_alignStep = 3; };
     let service = SSPaletteService.Get();
     if IsDefined(service) {
       this.m_geometryBase = "tile " + ToString(this.m_origin.X) + "," + ToString(this.m_origin.Y) + " size " + ToString(this.m_tileSize.X) + "x" + ToString(this.m_tileSize.Y)
@@ -633,7 +598,6 @@ public class SSPalettePopup extends InMenuPopup {
 
   private func RevealAligned(status: String) -> Void {
     this.m_alignStep = 3;
-    this.m_container.SetOpacity(1.0);
     let service = SSPaletteService.Get();
     if IsDefined(service) { service.SetGeometryDiagnostic(this.m_geometryBase + " | screen " + status); };
   }
@@ -649,7 +613,7 @@ public class SSPalettePopup extends InMenuPopup {
       if this.m_alignAge >= 0.12 { this.RevealAligned("layout fallback"); };
       return;
     };
-    let target = Vector2(Cast<Float>(Cast<Int32>(this.m_screenAnchor.X + 0.5)), Cast<Float>(Cast<Int32>(this.m_screenAnchor.Y + 0.5)));
+    let target = Vector2(Cast<Float>(Cast<Int32>(this.m_screenAnchor.X + 0.5)), Cast<Float>(Cast<Int32>(this.m_screenAnchor.Y + 0.5)) - 1.0);
     if this.m_alignStep == 1 {
       // Read back the placed panel once. Do not feed stale coordinates back
       // into a second translation or apply its scale a second time.
@@ -712,33 +676,6 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_alignStep = 1;
   }
 
-  // The game's ordinary hints are hidden while the modal owns input.
-  // Place our own keycaps at the captured native hint holder's bottom-right.
-  private func CreatePickerHints(root: wref<inkCompoundWidget>, bounds: Vector2, unit: Float, sx: Float, sy: Float) -> Void {
-    let scale = unit * 0.5;
-    let width: Float = 420.0;
-    let height: Float = 52.0;
-    let endX = bounds.X - 30.0 * unit;
-    let endY = bounds.Y - 22.0 * unit;
-    if this.m_hintAnchorValid {
-      endX = this.m_hintEnd.X * sx;
-      endY = this.m_hintEnd.Y * sy;
-    };
-    let strip = new inkCanvas();
-    strip.SetName(n"SSPickerHints");
-    strip.SetRenderTransformPivot(Vector2(0.0, 0.0));
-    strip.SetInteractive(false);
-    strip.Reparent(root);
-    this.PlaceWidget(strip, this.Limit(endX - width * scale, 0.0, bounds.X - width * scale),
-      this.Limit(endY - height * scale, 0.0, bounds.Y - height * scale), width, height);
-    strip.SetScale(Vector2(scale, scale));
-    let apply = SSPaletteHint.Create(strip, "ENTER", "Apply", 110.0, 215.0);
-    let close = SSPaletteHint.Create(strip, "ESC", "Close", 72.0, 195.0);
-    apply.SetTranslation(0.0, 0.0);
-    close.SetTranslation(225.0, 0.0);
-    this.m_hintStrip = strip;
-  }
-
   private func PlaceWidget(widget: wref<inkWidget>, x: Float, y: Float, width: Float, height: Float) -> Void {
     widget.SetAnchor(inkEAnchor.TopLeft);
     widget.SetAnchorPoint(Vector2(0.0, 0.0));
@@ -778,10 +715,9 @@ public class SSPalettePopup extends InMenuPopup {
     let edge = new HDRColor(0.941176, 0.298039, 0.274510, 1.0);
     let fill = new HDRColor(0.058824, 0.054902, 0.086275, 1.0);
     SSPaletteShapes.Window(this.m_container, this.m_panelWidth, this.m_bodyHeight, edge, fill);
-    SSPaletteShapes.Bevel(this.m_container, 0.8, 0.8, 14.0, this.m_bodyHeight - 1.6, 6.531371, 0.0,
+    SSPaletteShapes.Bevel(this.m_container, 1.0, 1.0, 14.0, this.m_bodyHeight - 2.0, 6.414214, 0.0,
       new HDRColor(0.282353, 0.109804, 0.141176, 1.0)); // #481c24
-    this.PanelRect(15.6, 0.8, 0.8, this.m_bodyHeight - 1.6, new HDRColor(0.482353, 0.145098, 0.149020, 1.0)); // #7b2526
-    SSPaletteShapes.WindowBorder(this.m_container, this.m_panelWidth, this.m_bodyHeight, edge);
+    this.PanelRect(15.8, 1.0, 0.8, this.m_bodyHeight - 2.0, new HDRColor(0.482353, 0.145098, 0.149020, 1.0)); // #7b2526
   }
 
   // A native clipped viewport with one persistent content canvas. Native
@@ -876,7 +812,7 @@ public class SSPalettePopup extends InMenuPopup {
   }
 
   private func FinishPreload() -> Void {
-    if this.m_gridReady || ArraySize(this.m_buttons) != ArraySize(this.m_options) { return; };
+    if this.m_gridReady || !this.m_chromeVisible || ArraySize(this.m_buttons) != ArraySize(this.m_options) { return; };
     let cell: ref<SSPaletteCell>;
     for cell in this.m_buttons { if !cell.IconReady() { return; }; };
     if IsDefined(this.m_scroll) {
@@ -1115,6 +1051,12 @@ public class SSPalettePopup extends InMenuPopup {
     return super.OnGlobalReleaseInput(evt);
   }
 
+  public func QueueNativeDirection(direction: Int32) -> Void {
+    if !this.m_closing && !this.m_invalidated && direction >= 1 && direction <= 4 {
+      this.m_input = direction;
+    };
+  }
+
   public func QueueRawKey(key: EInputKey) -> Void {
     if this.m_closing || this.m_invalidated || !IsDefined(this.GetRootWidget()) || !this.IsTopPopup() { return; };
     if Equals(key, EInputKey.IK_MouseWheelUp) { this.m_scrollDelta = -1; return; };
@@ -1130,6 +1072,11 @@ public class SSPalettePopup extends InMenuPopup {
   public func TickInput(dt: Float) -> Void {
     if !this.m_closing && !this.m_invalidated && IsDefined(this.m_scrollBody) {
       this.AlignScreen(dt);
+      this.m_chromeAge += dt;
+      if !this.m_chromeVisible && this.m_alignStep >= 3 && this.m_chromeAge >= 0.14 {
+        this.m_container.SetOpacity(1.0);
+        this.m_chromeVisible = true;
+      };
       if !this.m_gridReady { this.BuildNextCells(); };
       let cell: ref<SSPaletteCell>;
       for cell in this.m_buttons { cell.TickIcon(dt); };
@@ -1243,7 +1190,6 @@ public class SSPalettePopup extends InMenuPopup {
     let held = this.m_closeButtonHeld || (IsDefined(service) && service.HasClosingKeyHeld());
     if held && this.m_closeAge < 0.85 && !this.m_invalidated {
       if IsDefined(this.m_container) { this.m_container.SetOpacity(0.0); this.m_container.SetInteractive(false); };
-      if IsDefined(this.m_hintStrip) { this.m_hintStrip.SetOpacity(0.0); };
       return;
     };
     this.m_closeSent = true;

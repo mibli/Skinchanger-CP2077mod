@@ -52,7 +52,7 @@ scaling and validates the actual drawn tile bounds in the panel's parent coordin
 and 96 x 98 scope cells at the 1080p reference). The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The popup releases its whole widget tree on dismissal;
 the Close control is right aligned beside the shared caption inside the opaque, native vector-beveled picker body. It has a frame only on hover. The applied or focused
 finish name is shown in a shared caption below the grid. The V hint uses a literal keycap and the vanilla
-hint strip is temporarily hidden while the picker is open, replaced by Enter Apply / Esc Close keycaps aligned with the native hint holder. It retains Codeware's
+hint rows are temporarily hidden while the picker is open, replaced by Enter Apply / Esc Close keycaps inside the native hint holder. It retains Codeware's
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
 consumed while it is open. Arrow keys move focus on press, Enter confirms,
@@ -124,7 +124,7 @@ popup open/close behaviour, live catalogue coverage, instant redraw, cold save
 recovery, and loading after removal need game-side testing. The initial palette
 does not include per-finish swatch tints or legacy extra buttons.
 
-The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v4.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker outline is six closed vector faces and the SKIN tabs use native beveled presets as well. Palette diagnostics report the collection load state under `Shapes`.
+The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v5.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker outline uses nested native vector fills revealed after initial layout; SKIN tabs also use native beveled presets. Applied appearances use the game's equipped-item atlas pattern with focus-sensitive tint opacity. Palette diagnostics report the collection load state under `Shapes`.
 
 To inspect native equipped/highlight textures without changing the inventory, run in CET while the weapon detail screen is open:
 ```lua
