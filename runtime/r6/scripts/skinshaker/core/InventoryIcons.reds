@@ -12,7 +12,18 @@ public abstract class SSInventoryIcons {
         icon = UIInventoryItemsManager.ResolveItemIconName(variant, rec, GetPlayer(GetGameInstance()));
       };
     };
-    return Equals(icon, "None") ? "" : icon;
+    if StrLen(icon) == 0 || Equals(icon, "None") { return ""; };
+    // ResolveItemIconName returns a qualified UIIcon record name, whereas
+    // both inventory icon-path APIs expect the unqualified suffix. Validate
+    // through the typed record before handing that suffix to the native
+    // async loader. Never resolve a TweakDBID back to a name.
+    let qualified = StrBeginsWith(icon, "UIIcon.") ? icon : "UIIcon." + icon;
+    let record = TweakDBInterface.GetUIIconRecord(TDBID.Create(qualified));
+    if !IsDefined(record) || !ResRef.IsValid(record.AtlasResourcePath()) || Equals(record.AtlasPartName(), n"") { return ""; };
+    if StrBeginsWith(icon, "UIIcon.") {
+      return StrMid(icon, StrLen("UIIcon."), StrLen(icon) - StrLen("UIIcon."));
+    };
+    return icon;
   }
 
   public static func ForItem(id: ItemID) -> String {
