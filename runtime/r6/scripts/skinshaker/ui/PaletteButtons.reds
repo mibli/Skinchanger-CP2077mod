@@ -373,8 +373,15 @@ public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
       if IsDefined(hints) { hintValid = hints.SSLocateHintEnd(root, hintEnd); };
     };
   };
+  // Capture real draw-space coordinates while the inventory is still visible.
+  let tileRect = GetScreenPosition(tile);
+  let tabRect = GetScreenPosition(tab.GetRootWidget());
+  let screenAnchor = Vector2(tabRect.Left, tileRect.Top);
+  let screenTileHeight = tileRect.Bottom - tileRect.Top;
+  let screenValid = tileRect.Right > tileRect.Left && screenTileHeight > 0.0 && tabRect.Right > tabRect.Left
+    && tabRect.Bottom > tabRect.Top && tabRect.Left > 0.0 && tileRect.Top > 0.0;
   let popup = new SSPalettePopup();
-  popup.Setup(command, options, position, size, root.GetSize(), tab.LeftEdge(), hintEnd, hintValid);
+  popup.Setup(command, options, position, size, root.GetSize(), tab.LeftEdge(), hintEnd, hintValid, screenAnchor, screenTileHeight, screenValid);
   service.SetPopup(popup);
   popup.Open(this.ssPaletteHost);
 }
