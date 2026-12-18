@@ -19,7 +19,7 @@ local parts={inspect_weapon_parts=function(data)
 end}
 local utils={is_valid_item_id=function(id)return id and id.key~=nil end,
   item_instance_key=function(id)return id.key end,base_id_from_item_id=function(id)return id.base end}
-local s={ready=false,Take=function(self)local cmd=self.pending;self.pending=nil;return cmd end,
+local s={ready=false,Take=function(self,dt)self.dt=dt;local cmd=self.pending;self.pending=nil;return cmd end,
   SetReady=function(self,value)self.ready=value end,Refresh=function(_,cmd)refreshes[#refreshes+1]=cmd end}
 CName={new=function(v)return v end}
 Game={GetPlayer=function()return {}end,GetTransactionSystem=function()return {GetItemData=function(_,p,id)return id end}end,
@@ -28,7 +28,7 @@ local bridge=dofile(path.."palette_bridge.lua")(reader,parts,{select=select("wea
   {trace=function()end,warn=function(_,message)warnings[#warnings+1]=message end})
 bridge.ready(true);assert(s.ready)
 s.pending={weapon=gunB,target="gold",isScope=false}
-bridge.tick();bridge.tick()
+bridge.tick(0.025);assert(s.dt==0.025);bridge.tick();assert(s.dt==0)
 assert(#calls==1 and calls[1].id==gunB.key and #refreshes==1)
 s.pending={weapon=gunB,scope=scopeB,target="original",isScope=true}
 bridge.tick()

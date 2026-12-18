@@ -34,21 +34,24 @@ has not yet been verified.
 ## Native palette and runtime testing
 
 Equip an original weapon in a weapon slot and open its inventory detail
-screen. A narrow red SKIN tab is positioned to the right of supported
-weapon and scope tiles in a separate inventory overlay. The overlay follows
-the native detail-screen entry/exit events and retries layout twice after
-the transition. The tab uses a subdued red hover outline rather than the
-standard animated cyan frame.
+screen. A narrow SKIN tab sits beside supported weapon and scope tiles in
+a separate inventory overlay. Cached live tile coordinates are sampled
+on CET updates, including after the native slide-in animation; while the
+geometry is moving the tab is faded out and noninteractive. After the
+geometry settles for 90 ms the tab fades in over 90 ms. The outline alone
+changes on hover. A configured finish uses the subdued teal tab background
+and border; the original appearance retains the normal red styling.
 
-Click a tab, or try navigate-right while targeting its exact native tile
-or tab. Directional input opening is experimental; it goes through the
-existing inventory release handler and queues opening for the CET tick.
-The previously working menu popup remains temporarily; use directional
-navigation to move the red focus frame, proceed/select to apply, or cancel
-to dismiss. Blue marks the saved finish. The original-appearance option
-remains available. The runtime validates exact weapon and fitted scope IDs
-before any change, and refreshes only the matching detail column. Invalid
-catalogue counts fail closed (scope: 1–11, weapon: 1–128).
+Click a tab, or release **V** while the mouse or virtual cursor is on
+the actual equipped weapon/attachment tile or its SKIN tab. V is the
+default experimental contextual hotkey; ordinary arrow navigation in
+inventory remains untouched. Codeware's raw key callback records the key
+without consuming vanilla input; selection and popup construction happen
+on the existing CET update. The temporary menu popup accepts arrow keys
+and Enter, with its native cancel action. Red marks focus and blue marks
+the applied finish in the picker. The runtime validates exact weapon and
+fitted scope IDs before any change, and refreshes only the matching detail
+column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
 
 If a SKIN tab is missing, inspect the live UI diagnostics in the CET console:
 
@@ -57,7 +60,8 @@ print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteServic
 ```
 
 This reports the weapon and scope record names, materialized catalogue option
-counts, whether their display widgets were found, and whether tabs are visible.
+counts, whether their display widgets were found, whether the tabs have
+settled, and the most recent contextual V-key result.
 
 The original console commands remain available for testing:
 

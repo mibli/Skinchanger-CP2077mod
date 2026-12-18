@@ -346,7 +346,7 @@ registerForEvent("onInit",function()
 end)
 registerForEvent("onUpdate",function(dt)
   if not mod.ready then return end
-  guarded("palette selection",palette.tick)
+  guarded("palette selection",palette.tick,dt)
   guarded("scope updates",scopeTransmog.tick,dt)
   guarded("resolver visibility",weaponResolver.hide_worker)
   guarded("weapon runtime",weaponTransmog.tick,dt)

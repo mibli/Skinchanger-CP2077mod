@@ -13,7 +13,14 @@ public class SSPaletteService extends ScriptableService {
   private let m_pending: ref<SSPaletteCommand>;
   private let m_popup: wref<SSPalettePopup>;
   private let m_screenHost: wref<gameuiInventoryGameController>;
-  private let m_layoutRetry: Int32;
+  private let m_layoutReady: Bool;
+  private let m_layoutAge: Float;
+  private let m_layoutNext: Float;
+  private let m_layoutRetries: Int32;
+  private let m_rawRegistered: Bool;
+  private let m_rawKey: EInputKey;
+  private let m_hoveredTile: wref<inkWidget>;
+  private let m_inputDiagnostic: String;
   private let m_update: wref<InventoryItemModeLogicController>;
   private let m_openOwner: wref<InventoryWeaponItemChooser>;
   private let m_openCommand: ref<SSPaletteCommand>;
@@ -31,6 +38,20 @@ public class SSPaletteService extends ScriptableService {
   public func SetReady(ready: Bool) -> Void {
     this.m_ready = ready;
     if !ready { this.m_pending = null; this.CancelUI(); };
+    if ready && !this.m_rawRegistered {
+      let callbacks = GameInstance.GetCallbackSystem();
+      if IsDefined(callbacks) {
+        callbacks.RegisterCallback(n"Input/Key", this, n"OnSSRawKey")
+          .AddTarget(InputTarget.Key(EInputKey.IK_V))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Left))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Right))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Up))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Down))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Enter));
+        this.m_rawRegistered = true;
+        this.m_inputDiagnostic = "V ready";
+      };
+    };
   }
 
   public func IsReady() -> Bool { return this.m_ready; }
@@ -45,7 +66,48 @@ public class SSPaletteService extends ScriptableService {
   }
 
   public func Diagnostics() -> String {
-    return "Primary: " + this.m_primaryDiagnostic + "\nSecondary: " + this.m_secondaryDiagnostic;
+    let primary = this.m_primaryDiagnostic;
+    let secondary = this.m_secondaryDiagnostic;
+    if IsDefined(this.m_right) { primary += this.m_right.SSTabStatus(); };
+    if IsDefined(this.m_left) { secondary += this.m_left.SSTabStatus(); };
+    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic;
+  }
+
+  public func HoverTile(host: wref<gameuiInventoryGameController>, tile: wref<inkWidget>) -> Void {
+    if this.IsScreenHost(host) { this.m_hoveredTile = tile; };
+  }
+
+  private cb func OnSSRawKey(evt: ref<KeyInputEvent>) {
+    if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) || evt.GetAction() != EInputAction.IACT_Release
+      || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
+    let key = evt.GetKey();
+    // Raw callbacks must not open widgets or consume vanilla input.
+    if key == EInputKey.IK_V || IsDefined(this.m_popup) { this.m_rawKey = key; };
+  }
+
+  private func ProcessRawKey() -> Void {
+    let key = this.m_rawKey;
+    this.m_rawKey = EInputKey.IK_None;
+    if key == EInputKey.IK_None || !IsDefined(this.m_screenHost) { return; };
+    if IsDefined(this.m_popup) {
+      this.m_popup.QueueRawKey(key);
+      return;
+    };
+    if key != EInputKey.IK_V { return; };
+    if !this.CanOpen() { this.m_inputDiagnostic = "V received; palette busy"; return; };
+    let rightMode: Int32;
+    let leftMode: Int32;
+    if IsDefined(this.m_right) { rightMode = this.m_right.SSTargetMode(this.m_hoveredTile); };
+    if IsDefined(this.m_left) { leftMode = this.m_left.SSTargetMode(this.m_hoveredTile); };
+    if rightMode > 0 && leftMode == 0 && this.m_right.SSRequestHotkey(rightMode) {
+      this.m_inputDiagnostic = rightMode == 2 ? "V: primary scope" : "V: primary weapon";
+    } else {
+      if leftMode > 0 && rightMode == 0 && this.m_left.SSRequestHotkey(leftMode) {
+        this.m_inputDiagnostic = leftMode == 2 ? "V: secondary scope" : "V: secondary weapon";
+      } else {
+        this.m_inputDiagnostic = "V received; no unique settled target";
+      };
+    };
   }
 
   public func IsScreenHost(host: wref<gameuiInventoryGameController>) -> Bool {
@@ -56,16 +118,27 @@ public class SSPaletteService extends ScriptableService {
     if !IsDefined(host) { return; };
     if IsDefined(this.m_screenHost) && !Equals(host, this.m_screenHost) { this.CancelUI(); };
     this.m_screenHost = host;
-    this.ScreenLayoutReady(host);
+    this.m_hoveredTile = null;
+    this.m_rawKey = EInputKey.IK_None;
+    this.m_layoutReady = false;
+    this.m_layoutAge = 0.0;
+    this.m_layoutNext = 0.10;
+    this.m_layoutRetries = 3;
+    let selection = SSSelectionService.Get();
+    if IsDefined(selection) { this.m_update = selection.GetItemModeController(); };
   }
 
   public func ScreenLayoutReady(host: wref<gameuiInventoryGameController>) -> Void {
     if !this.IsScreenHost(host) { return; };
     let selection = SSSelectionService.Get();
     if IsDefined(selection) { this.m_update = selection.GetItemModeController(); };
-    // Two bounded layout retries if the animation initially exposes a
-    // zero-sized native widget. Never scan the catalogue every frame.
-    this.m_layoutRetry = 12;
+    this.m_layoutReady = true;
+    // The animation callback is not a guarantee of valid geometry.
+    // Retry catalogue discovery at spaced intervals, then track the
+    // cached live tiles separately every tick.
+    this.m_layoutAge = 0.0;
+    this.m_layoutNext = 0.10;
+    this.m_layoutRetries = 3;
   }
 
   public func LeaveScreen(host: wref<gameuiInventoryGameController>) -> Void {
@@ -86,7 +159,10 @@ public class SSPaletteService extends ScriptableService {
 
   public func CancelUI() -> Void {
     this.m_screenHost = null;
-    this.m_layoutRetry = 0;
+    this.m_layoutReady = false;
+    this.m_layoutRetries = 0;
+    this.m_hoveredTile = null;
+    this.m_rawKey = EInputKey.IK_None;
     this.m_update = null;
     this.m_openOwner = null;
     this.m_openCommand = null;
@@ -146,7 +222,10 @@ public class SSPaletteService extends ScriptableService {
     };
   }
 
-  public func Take() -> ref<SSPaletteCommand> {
+  public func Take(dt: Float) -> ref<SSPaletteCommand> {
+    let step = dt;
+    if step <= 0.0 { step = 0.016; };
+    if step > 0.05 { step = 0.05; };
     if this.m_removeOverlay {
       if IsDefined(this.m_popup) { this.m_popup.Cancel(); };
       this.RemoveOverlay();
@@ -156,12 +235,22 @@ public class SSPaletteService extends ScriptableService {
     if IsDefined(selection) { active = selection.GetItemModeController(); };
     let update = this.m_update;
     this.m_update = null;
-    if IsDefined(this.m_screenHost) && this.m_layoutRetry > 0 {
-      this.m_layoutRetry -= 1;
-      if this.m_layoutRetry == 8 || this.m_layoutRetry == 0 { update = active; };
+    if IsDefined(this.m_screenHost) {
+      this.m_layoutAge += step;
+      if this.m_layoutRetries > 0 && this.m_layoutAge >= this.m_layoutNext {
+        this.m_layoutRetries -= 1;
+        this.m_layoutNext += 0.25;
+        update = active;
+      };
+      // Fallback for screen variants whose fade-complete callback does not
+      // run. The same geometry settling gate still applies.
+      if !this.m_layoutReady && this.m_layoutAge >= 0.65 { this.m_layoutReady = true; update = active; };
+      if IsDefined(update) && Equals(active, update) { update.SSRunPaletteUpdate(); };
+      if IsDefined(this.m_right) { this.m_right.SSTrackPalettes(step, this.m_layoutReady); };
+      if IsDefined(this.m_left) { this.m_left.SSTrackPalettes(step, this.m_layoutReady); };
+      this.ProcessRawKey();
+      if IsDefined(this.m_popup) { this.m_popup.TickInput(); };
     };
-    if IsDefined(this.m_screenHost) && IsDefined(update) && Equals(active, update) { update.SSRunPaletteUpdate(); };
-    if IsDefined(this.m_popup) && IsDefined(this.m_screenHost) { this.m_popup.TickInput(); };
     let owner = this.m_openOwner;
     let openCommand = this.m_openCommand;
     this.m_openOwner = null;

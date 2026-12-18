@@ -39,10 +39,10 @@ return function(reader, parts, weapon, scope, utils, log)
     end
     return weapon.select(entry,cmd.target)
   end
-  function bridge.tick()
+  function bridge.tick(dt)
     local s=service()
     if not s then return end
-    local cmd=s:Take()
+    local cmd=s:Take(dt or 0)
     if not cmd then return end
     local result=bridge.apply(cmd)
     if result.ok then
