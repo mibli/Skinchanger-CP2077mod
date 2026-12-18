@@ -23,17 +23,19 @@ class ScopeTests(unittest.TestCase):
     def setUp(self):
         self.specs = pack.load_config(pack.PACK / "scope-presets.yaml")
     def test_config(self):
-        graphite = self.specs["short_01"]["scp_custom_graphite"]
+        matte = self.specs["short_01"]["scp_custom_matte_black"]
         self.assertEqual(len(self.specs), 16)
-        self.assertEqual(graphite["roughness"], .75)
-        self.assertEqual(graphite["metalness"], .35)
-        self.assertEqual(graphite["layers"], [0,1,2,3,4,5,6,10,11,12,17,18])
+        self.assertEqual(list(self.specs["short_01"]), ["scp_custom_matte_black"])
+        self.assertEqual(matte["color"], "#101010")
+        self.assertEqual(matte["roughness"], .85)
+        self.assertEqual(matte["metalness"], .15)
+        self.assertEqual(matte["layers"], [0,1,2,3,4,5,6,10,11,12,17,18])
     def test_template(self):
         original = template()
-        clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_graphite"], ("vanilla",)*3)
-        self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], {"Elements": [0,.75]})
-        self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"], {"Elements": [0,.35]})
-        self.assertEqual(clone["overrides"]["colorScale"][0]["v"], {"Elements": [52/255,54/255,58/255]})
+        clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_matte_black"], ("vanilla",)*3)
+        self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], {"Elements": [0,.85]})
+        self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"], {"Elements": [0,.15]})
+        self.assertEqual(clone["overrides"]["colorScale"][0]["v"], {"Elements": [16/255]*3})
         self.assertEqual(original, template())
         self.assertEqual(clone["overrides"]["colorScale"][1], pack.root(original)["overrides"]["colorScale"][1])
         self.assertEqual(pack.value(clone["overrides"]["colorScale"][0]["n"]), "vanilla")
@@ -45,7 +47,7 @@ class ScopeTests(unittest.TestCase):
                 return copy.deepcopy(setup if p.suffix == ".mlsetup" else template())
         with tempfile.TemporaryDirectory() as d:
             src = Path(d)
-            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), {**self.specs["short_01"]["scp_custom_graphite"], "layers":[0]},"scp_custom_graphite")
+            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), {**self.specs["short_01"]["scp_custom_matte_black"], "layers":[0]},"scp_custom_matte_black")
             result = pack.root(pack.read_json(src / (str(out)+".json")))
             self.assertEqual(result["layers"][1], layer)
             self.assertEqual(pack.value(result["layers"][0]["colorScale"]), "vanilla")
@@ -61,7 +63,7 @@ class ScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             src = Path(d)
             out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"),
-                {**self.specs["short_01"]["scp_custom_graphite"], "layers":[0,1,2]}, "scp_custom_graphite")
+                {**self.specs["short_01"]["scp_custom_matte_black"], "layers":[0,1,2]}, "scp_custom_matte_black")
             layers = pack.root(pack.read_json(src / (str(out)+".json")))["layers"]
             self.assertEqual(len(files), 3)
             self.assertEqual(layers[0]["material"], layers[2]["material"])
@@ -84,7 +86,7 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(pack.layer_info(layers[2], 2)["family"], "glass")
         self.assertFalse(pack.layer_info(layers[3], 3)["suggested"])
         specs = pack.load_config(pack.PACK / "scope-presets.yaml", ["long_01"])
-        self.assertIn(4, specs["long_01"]["scp_custom_graphite"]["layers"])
+        self.assertIn(4, specs["long_01"]["scp_custom_matte_black"]["layers"])
     def test_material_library_and_legacy_config(self):
         with tempfile.TemporaryDirectory() as d:
             config = Path(d) / "config.yaml"
@@ -114,7 +116,7 @@ presets:
             layers = pack.root(pack.read_json(src / (str(out)+".json")))["layers"]
             self.assertNotEqual(layers[0]["material"], layers[1]["material"])
             self.assertEqual(len(files), 3)
-    def test_batch_compiles_by_output_directory(self):
+    def test_batch_compiles_across_depot_directories(self):
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
             source, staging = base / "source", base / "staging"
@@ -130,18 +132,89 @@ presets:
                     (folder / f.with_suffix("").name).write_bytes(b"CR2W")
             with patch.object(pack, "run", fake_run):
                 pack.compile_sources("wolvenkit-cli", sources, source, staging)
-            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(calls), 1)
             self.assertTrue((staging / "a/two.mi").is_file())
+    def test_batch_compile_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            source, staging = base / "source", base / "staging"
+            sources = [source / name for name in ("a/scope.mesh.json", "b/scope.mesh.json")]
+            for f in sources:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.touch()
+            calls = []
+
+            def fake_run(cli, *args):
+                calls.append(args)
+                if len(calls) == 1:
+                    raise pack.subprocess.CalledProcessError(1, args)
+                for f in args[2:-2]:
+                    (args[-1] / f.with_suffix("").name).write_bytes(b"CR2W")
+
+            with patch.object(pack, "run", fake_run):
+                pack.compile_sources("wolvenkit-cli", sources, source, staging)
+            self.assertEqual(len(calls), 3)
+            self.assertTrue((staging / "a/scope.mesh").is_file())
+            self.assertTrue((staging / "b/scope.mesh").is_file())
+
+    def test_prefetch_groups_hashes_and_preserves_depot_identity(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            assets = pack.Assets.__new__(pack.Assets)
+            assets.exports = None
+            assets.cli = "wolvenkit-cli"
+            assets.cache = base / "cache"
+            paths = [Path("base/a/same.mesh"), Path("base/b/same.mesh")]
+            arc = base / "test.archive"
+            assets.index = {pack.fnv(p): [(arc, b"digest")] for p in paths}
+            calls = []
+
+            def fake_run(cli, *args):
+                calls.append(args)
+                if args[0] == "unbundle":
+                    hashes = args[3].read_text().splitlines()
+                    self.assertEqual(set(hashes), {str(pack.fnv(p)) for p in paths})
+                    for path in paths:
+                        output = args[-1] / path
+                        output.parent.mkdir(parents=True, exist_ok=True)
+                        output.write_bytes(b"CR2W" + str(path).encode())
+                else:
+                    for raw in args[2:-2]:
+                        target = args[-1] / (raw.name + ".json")
+                        target.write_text(pack.json.dumps(doc({"path": raw.read_bytes()[4:].decode()})))
+
+            with patch.object(pack, "run", fake_run):
+                assets.prefetch(paths)
+                self.assertEqual([pack.root(assets.get(p))["path"] for p in paths],
+                                 [str(p) for p in paths])
+                assets.prefetch(paths)
+            self.assertEqual(len(calls), 2)
+
+    def test_stock_icon_aliases_are_independent(self):
+        aliases = (pack.PACK / "stock-icons/sss_scope_stock_icons.yaml").read_text()
+        expected = set(pack.MODELS) - set(pack.ICONS)
+        self.assertEqual(set(pack.re.findall(r"^UIIcon\.sss_scope_(\w+)_default:", aliases, pack.re.M)), expected)
+        with tempfile.TemporaryDirectory() as d:
+            src, install = Path(d) / "assets", Path(d) / "install"
+            src.mkdir()
+            (src / pack.STOCK_ICON_ARCHIVE).write_bytes(b"RDARfixture")
+            (src / pack.STOCK_ICON_YAML).write_text(aliases)
+            pack.add_stock_icons(install, src)
+            self.assertEqual((install / "archive/pc/mod" / pack.STOCK_ICON_ARCHIVE).read_bytes(), b"RDARfixture")
+            self.assertEqual((install / "r6/tweaks" / pack.STOCK_ICON_YAML).read_text(), aliases)
+
     def test_catalogue_and_tweaks(self):
         # Exercise all supported model branches and legendary records.
         specs = {m:self.specs["short_01"] for m in pack.MODELS}
         record = pack.tweak_records(specs)
         manifest = pack.manifest_records(specs)
-        self.assertEqual(record.count("visualTags: [ scp_custom_graphite ]"),22)
-        self.assertEqual(manifest.count("!append-once"),44)
-        self.assertIn('n"Items.SCP_w_att_scope_long_04_legendary__scp_custom_graphite"', manifest)
+        self.assertEqual(record.count("visualTags: [ scp_custom_matte_black ]"),22)
+        self.assertEqual(manifest.count("!append-once"),22)
+        self.assertIn('n"Items.SCP_w_att_scope_long_04_legendary__scp_custom_matte_black"', manifest)
         self.assertNotIn("SkinScopeCatalogue", manifest)
-        self.assertIn("Items.SCP_w_att_scope_long_04_legendary__scp_custom_graphite:",record)
+        self.assertIn("iconPath: sss_scope_short_06_default", record)
+        self.assertNotIn("iconPath: scp_scope_", record)
+        self.assertIn("Items.SCP_w_att_scope_long_04_legendary__scp_custom_matte_black:",record)
         self.assertIn("$base: Items.w_att_scope_long_04_legendary",record)
     def test_fnv(self):
         self.assertEqual(pack.fnv(Path("scp_darkgrey/scopes/short_01.mlsetup")),12999651508205695114)

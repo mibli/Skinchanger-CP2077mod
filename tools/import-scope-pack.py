@@ -11,6 +11,10 @@ ARCHIVE = "archive/pc/mod/SCP_CustomScopes.archive"
 PATCH = ARCHIVE + ".xl"
 RECORDS = "r6/tweaks/scp_custom_scopes.yaml"
 MANIFEST = "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml"
+THUMBS = "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive"
+ICON_ALIASES = "r6/tweaks/sss_scope_stock_icons.yaml"
+STOCK_ICONS = ROOT / "res-packs/sss/stock-icons"
+STOCK_MODELS = {"long_05", "long_06", "short_04", "short_05", "short_06", "short_07", "sniper_01", "sniper_03"}
 MODELS = {f"{kind}_{i:02}" for kind, count in (("long", 6), ("short", 7), ("sniper", 3)) for i in range(1, count + 1)}
 TIER5 = {"long_04", "long_05", "short_06", "short_07", "sniper_01", "sniper_03"}
 
@@ -85,7 +89,7 @@ def validate_patch(text, records):
         raise ValueError("Scope records and ArchiveXL patches differ")
 
 
-def convert(source, output, version, mod_id):
+def convert(source, output, version, mod_id, stock_icons=STOCK_ICONS):
     if source.resolve() == output.resolve():
         raise ValueError("Choose a different output path")
     if source.is_dir():
@@ -103,8 +107,17 @@ def convert(source, output, version, mod_id):
     # Check that every declared model/tag has an appearance and housing patch.
     # Reject unrelated game-resource patches before reusing the supplied file.
     validate_patch(patch.decode("utf-8-sig"), parsed)
-    cosmetic = "".join(f"{name}:\n  $base: {base}\n  visualTags: [ {tag} ]\n  iconPath: {icon}\n\n"
-                       for name, base, tag, icon in parsed)
+    # Legacy SCP aliases now use equivalent, independently shipped SSS IDs.
+    aliases = {f"scp_scope_{model}_default": f"sss_scope_{model}_default" for model in STOCK_MODELS}
+    cosmetic = "".join(
+        f"{name}:\n  $base: {base}\n  visualTags: [ {tag} ]\n  iconPath: {aliases.get(icon, icon)}\n\n"
+        for name, base, tag, icon in parsed
+    )
+    thumbs = stock_icons / Path(THUMBS).name
+    icon_yaml = stock_icons / Path(ICON_ALIASES).name
+    with thumbs.open("rb") as f:
+        if f.read(4) != b"RDAR":
+            raise ValueError("Missing compiled stock scope atlas")
     manifest = "SkinShaker.customScopeLookNames:\n" + "".join(f'  - !append-once n"{name}"\n' for name, *_ in parsed)
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w", ZIP_DEFLATED) as new:
@@ -112,6 +125,8 @@ def convert(source, output, version, mod_id):
         new.writestr(PATCH, patch)
         new.writestr(RECORDS, cosmetic)
         new.writestr(MANIFEST, manifest)
+        new.write(thumbs, THUMBS)
+        new.write(icon_yaml, ICON_ALIASES)
         new.writestr("meta.ini", meta_ini(version, mod_id))
     return len(parsed)
 
@@ -135,7 +150,7 @@ def main():
             checked = Path(temp) / "checked.zip"
             count = convert(args.source, checked, version, args.mod_id)
             with ZipFile(checked) as pack:
-                for name in (ARCHIVE, PATCH, RECORDS, MANIFEST):
+                for name in (ARCHIVE, PATCH, RECORDS, MANIFEST, THUMBS, ICON_ALIASES):
                     target = output / name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(pack.read(name))

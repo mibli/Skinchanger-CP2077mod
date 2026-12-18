@@ -4,25 +4,18 @@ models: all
 
 # Reusable material finishes, independent of the picker label or model.
 materials:
-  graphite:
-    color: "#34363A"
-    roughness: 0.65
-    metalness: 0.35
   matte_black:
-    color: "#202020"
+    color: "#101010"
     roughness: 0.85
     metalness: 0.15
 
 # Stable picker IDs; changing a material does not rename a record.
 presets:
-  graphite:
-    label: Graphite
-    material: graphite
   matte_black:
     label: Matte Black
     material: matte_black
 
-# Shared selection for both presets; glass, grime, inactive layers omitted.
+# Shared housing selection; glass, grime, inactive layers omitted.
 # Include opaque housing and likely housing overlays from the inspection.
 scope_layers:
   long_01: [0, 1, 2, 3, 4, 5, 7, 8, 11, 12, 13, 15, 16, 17, 18]
@@ -42,10 +35,10 @@ scope_layers:
   sniper_02: [0, 1, 2, 3, 4, 10, 16, 18, 19]
   sniper_03: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 17, 18]
 
-overrides:
-  short_01:
-    graphite:
-      roughness: 0.75
-      # Optional per-layer material assignment, e.g.
-      # layer_materials:
-      #   10: matte_black
+# Optional per-model/preset overrides, e.g.
+# overrides:
+#   short_01:
+#     matte_black:
+#       roughness: 0.9
+#       layer_materials:
+#         10: matte_black

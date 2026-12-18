@@ -13,6 +13,8 @@ COMPONENTS = {"runtime": "runtime", "scp": "res-packs/scp", "sss": "res-packs/ss
 SSS_MEMBERS = {
     "archive/pc/mod/SCP_CustomScopes.archive",
     "archive/pc/mod/SCP_CustomScopes.archive.xl",
+    "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive",
+    "r6/tweaks/sss_scope_stock_icons.yaml",
     "r6/tweaks/scp_custom_scopes.yaml",
     "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml",
 }
@@ -86,15 +88,21 @@ def main():
         if label == "sss":
             if {p.relative_to(folder).as_posix() for p in files} != SSS_MEMBERS:
                 parser.error("Incomplete or unexpected SSS installation tree")
-            with (folder / "archive/pc/mod/SCP_CustomScopes.archive").open("rb") as f:
-                if f.read(4) != b"RDAR":
-                    parser.error("SSS build does not contain a compiled archive")
+            for name in ("SCP_CustomScopes.archive", "SkinChangerPlus_ScopeThumbs.archive"):
+                with (folder / "archive/pc/mod" / name).open("rb") as f:
+                    if f.read(4) != b"RDAR":
+                        parser.error(f"SSS build does not contain a valid {name}")
             records = (folder / "r6/tweaks/scp_custom_scopes.yaml").read_text()
             names = (folder / "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml").read_text()
             expected = re.findall(r"^Items\.SCP_[^:\n]+(?=:)", records, re.M)
             actual = re.findall(r'!append-once n"([^"]+)"', names)
             if not expected or sorted(expected) != sorted(actual) or len(set(actual)) != len(actual):
                 parser.error("SSS record catalogue does not match the generated records")
+            aliases = (folder / "r6/tweaks/sss_scope_stock_icons.yaml").read_text()
+            defined = set(re.findall(r"^UIIcon\.(sss_scope_[^:\n]+):", aliases, re.M))
+            required = set(re.findall(r"^  iconPath: (sss_scope_\w+)$", records, re.M))
+            if not required <= defined:
+                parser.error("SSS records reference missing stock icon aliases")
         components.append((folder, label, files))
 
     dist = ROOT / "dist"

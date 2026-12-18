@@ -1,0 +1,43 @@
+# Stock thumbnail aliases copied from the SCP pack. Names are local to SSS.
+# Both packs share the byte-identical scope atlas archive.
+
+UIIcon.sss_scope_long_05_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: long_05_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+
+UIIcon.sss_scope_long_06_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: long_06_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+
+UIIcon.sss_scope_short_04_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: short_04_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+
+UIIcon.sss_scope_short_05_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: short_05_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+
+UIIcon.sss_scope_short_06_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: short_06_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+
+UIIcon.sss_scope_short_07_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: short_07_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+
+UIIcon.sss_scope_sniper_01_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: sniper_01_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+
+UIIcon.sss_scope_sniper_03_default:
+  $type: gamedataUIIcon_Record
+  atlasPartName: sniper_03_default
+  atlasResourcePath: skinchangerplus\scopethumbs\scope_icons.inkatlas
+

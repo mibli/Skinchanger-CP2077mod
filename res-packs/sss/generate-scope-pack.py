@@ -5,10 +5,13 @@ import copy
 import hashlib
 import json
 import re
+import shlex
 import shutil
 import struct
 import subprocess
 import tempfile
+import time
+from collections import Counter
 from pathlib import Path
 
 PACK = Path(__file__).resolve().parent
@@ -16,6 +19,7 @@ ROOT = PACK.parents[1]
 MODELS = [f"{kind}_{i:02}" for kind, n in (("long", 6), ("short", 7), ("sniper", 3)) for i in range(1, n+1)]
 NAMESPACE = Path("scp_custom_scopes")
 PREFIX = "scp_custom_"
+CLI_CALLS = Counter()
 
 
 def require(ok, message):
@@ -64,7 +68,8 @@ def fnv(path):
 
 def run(cli, *args):
     cmd = [cli, *map(str, args)]
-    print("+", *cmd, flush=True)
+    CLI_CALLS[" ".join(map(str, args[:2] if args[0] == "convert" else args[:1]))] += 1
+    print("+", shlex.join(cmd), flush=True)
     subprocess.run(cmd, check=True)
 
 
@@ -125,6 +130,81 @@ class Assets:
         require(len(hits) == 1, f"Ambiguous export: {path}")
         return hits[0]
 
+    def prefetch(self, paths):
+        """Populate the existing JSON cache in dependency waves.
+
+        Hash list extraction is supported by WolvenKit CLI, but different
+        versions may emit known depot paths or numeric filenames. Never guess
+        by basename in a multi-file extraction. Unidentified files fall back
+        to get(), which has the proven one-hash path.
+        """
+        if self.exports:
+            return
+        if self.index is None:
+            self.build_index()
+        groups = {}
+        for path in dict.fromkeys(paths):
+            dest = self.cache / Path(str(path) + ".json")
+            hits = self.index.get(fnv(path), [])
+            if dest.is_file() or not hits or len({digest for _, digest in hits}) != 1:
+                continue
+            groups.setdefault(hits[0][0], []).append(path)
+        if not groups:
+            return
+        with tempfile.TemporaryDirectory(prefix="sss-prefetch-") as work:
+            folder = Path(work)
+            named = folder / "named"
+            named.mkdir()
+            inputs = []
+            for arc_index, (arc, members) in enumerate(groups.items()):
+                extracted = folder / str(arc_index)
+                extracted.mkdir()
+                hashes = extracted / "hashes.txt"
+                hashes.write_text("".join(f"{fnv(path)}\n" for path in members), encoding="utf-8")
+                raw_dir = extracted / "raw"
+                raw_dir.mkdir()
+                try:
+                    selector = fnv(members[0]) if len(members) == 1 else hashes
+                    run(self.cli, "unbundle", arc, "--hash", selector, "-o", raw_dir)
+                except subprocess.CalledProcessError:
+                    print(f"Batch extraction unavailable for {arc.name}; using individual fallback", flush=True)
+                    continue
+                files = [p for p in raw_dir.rglob("*") if is_cr2w(p)]
+                for path in members:
+                    hash_name = str(fnv(path))
+                    matches = [
+                        f for f in files
+                        if f.relative_to(raw_dir).parts[-len(path.parts):] == path.parts
+                        or f.name == hash_name
+                        or f.stem == hash_name
+                    ]
+                    if len(members) == 1 and len(files) == 1:
+                        matches = files
+                    if len(matches) != 1:
+                        continue
+                    raw = named / f"{len(inputs):04d}_{path.name}"
+                    shutil.copyfile(matches[0], raw)
+                    inputs.append((raw, path))
+            for group in chunks(inputs):
+                output = folder / "json"
+                output.mkdir(exist_ok=True)
+                try:
+                    run(self.cli, "convert", "serialize", *(f for f, _ in group), "-o", output)
+                except subprocess.CalledProcessError:
+                    print("Batch JSON conversion unavailable; using individual fallback", flush=True)
+                for raw, path in group:
+                    exported = output / (raw.name + ".json")
+                    if not exported.is_file():
+                        continue
+                    try:
+                        doc = read_json(exported)
+                        root(doc)
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    dest = self.cache / Path(str(path) + ".json")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(json.dumps(doc), encoding="utf-8")
+
     def get(self, path):
         if self.exports:
             return read_json(self.export_path(path))
@@ -141,7 +221,7 @@ class Assets:
         with tempfile.TemporaryDirectory(prefix="scp-extract-") as work:
             folder = Path(work)
             run(self.cli, "unbundle", arc, "--hash", fnv(path), "-o", folder)
-            files = [p for p in folder.rglob("*") if p.is_file() and p.read_bytes()[:4] == b"CR2W"]
+            files = [p for p in folder.rglob("*") if is_cr2w(p)]
             require(len(files) == 1, f"Expected one CR2W for {path}, got {len(files)}")
             raw = folder / "named" / path.name
             raw.parent.mkdir()
@@ -340,28 +420,42 @@ def recolor_setup(assets, source, original_path, stem, spec, tag):
     return new_setup, outputs
 
 
-def locate_scope(assets, model):
-    app_candidates = [Path(base) / f"weapons/firearms/attachments/scope/w_att__scope_{model}/w_att__scope_{model}.app" for base in ("base", "ep1")]
-    hits = [p for p in app_candidates if assets.has(p)]
+def locate_app_path(assets, model):
+    candidates = [
+        Path(base) / f"weapons/firearms/attachments/scope/w_att__scope_{model}/w_att__scope_{model}.app"
+        for base in ("base", "ep1")
+    ]
+    hits = [path for path in candidates if assets.has(path)]
     if assets.exports and len(hits) == 2:
         # Flat exports lose the depot prefix; the DLC long_06 lives under ep1.
         hits = [hits[1] if model == "long_06" else hits[0]]
     require(len(hits) == 1, f"Cannot uniquely locate app for {model}: {hits}")
-    app_path = hits[0]
-    app = assets.get(app_path)
-    ar = root(app)
-    a = find_look(ar, "default")
-    components = a["Data"]["components"]
-    # Main housing only (not indicator, decal, shadow or reticle meshes).
+    return hits[0]
+
+
+def housing_component(app, model):
+    appearance = find_look(root(app), "default")
     valid_mesh = re.compile(rf"w_att__scope_{model}(?:_01)?\.mesh$")
-    meshes = [resource(c["mesh"]) for c in components if "meshAppearance" in c and "mesh" in c and c["mesh"]["DepotPath"].get("$storage") == "string" and valid_mesh.fullmatch(resource(c["mesh"]).name)]
+    meshes = [
+        (component, resource(component["mesh"]))
+        for component in appearance["Data"]["components"]
+        if "meshAppearance" in component
+        and "mesh" in component
+        and component["mesh"]["DepotPath"].get("$storage") == "string"
+        and valid_mesh.fullmatch(resource(component["mesh"]).name)
+    ]
     require(len(meshes) == 1, f"Unsupported housing component layout for {model}: {meshes}")
-    mesh_path = meshes[0]
-    component = next(c for c in components if c.get("mesh", {}).get("DepotPath", {}).get("$value") == depot(mesh_path))
-    base_appearance = value(component["meshAppearance"])
+    component, mesh_path = meshes[0]
+    return appearance, mesh_path, value(component["meshAppearance"])
+
+
+def locate_scope(assets, model):
+    app_path = locate_app_path(assets, model)
+    app = assets.get(app_path)
+    appearance, mesh_path, base_appearance = housing_component(app, model)
     mesh = assets.get(mesh_path)
-    m = find_look(root(mesh), base_appearance)
-    return app_path, app, a, mesh_path, mesh, m
+    mesh_appearance = find_look(root(mesh), base_appearance)
+    return app_path, app, appearance, mesh_path, mesh, mesh_appearance
 
 
 def material_document(assets, mesh, entry):
@@ -371,6 +465,80 @@ def material_document(assets, mesh, entry):
         return mesh, mat
     mat_doc = assets.get(resource(mr["externalMaterials"][entry["index"]]))
     return mat_doc, copy.deepcopy(mat_doc["Data"])
+
+
+def prefetch_dependencies(assets, models, specs=None):
+    """Discover each dependency layer in order; keep validation in build_look."""
+    if assets.exports:
+        return
+    errors = (ValueError, KeyError, IndexError, TypeError, OSError, subprocess.SubprocessError)
+
+    def prefetch(paths):
+        try:
+            assets.prefetch(paths)
+        except errors as exc:
+            print(f"Prefetch unavailable ({exc}); using individual fallback", flush=True)
+
+    apps, meshes, materials, setups = {}, {}, set(), {}
+    for model in models:
+        try:
+            apps[model] = locate_app_path(assets, model)
+        except errors:
+            continue
+    prefetch(apps.values())
+
+    for model, path in apps.items():
+        try:
+            _, mesh, appearance = housing_component(assets.get(path), model)
+            meshes[model] = (mesh, appearance)
+        except errors:
+            continue
+    prefetch(path for path, _ in meshes.values())
+
+    loaded = {}
+    for model, (path, appearance) in meshes.items():
+        try:
+            mesh = assets.get(path)
+            chunk = root(mesh)
+            look = find_look(chunk, appearance)
+            entries = {value(entry["name"]): entry for entry in chunk["materialEntries"]}
+            used = [entries[name] for name in dict.fromkeys(map(value, look["Data"]["chunkMaterials"]))]
+            for entry in used:
+                if not entry["isLocalInstance"]:
+                    materials.add(resource(chunk["externalMaterials"][entry["index"]]))
+            loaded[model] = (mesh, used)
+        except errors:
+            continue
+    prefetch(sorted(materials))
+
+    for model, (mesh, entries) in loaded.items():
+        try:
+            paths = set()
+            for entry in entries:
+                _, material = material_document(assets, mesh, entry)
+                for field in material["RootChunk"]["values"]:
+                    if "MultilayerSetup" in field:
+                        paths.add(resource(field["MultilayerSetup"]))
+            setups[model] = paths
+        except errors:
+            continue
+    prefetch(sorted(set().union(*setups.values())))
+    if specs is None:
+        return
+
+    templates = set()
+    for model, paths in setups.items():
+        for path in paths:
+            try:
+                layers = root(assets.get(path))["layers"]
+                for spec in specs[model].values():
+                    selected = suggest_layers(layers) if spec["layers"] == "auto" else spec["layers"]
+                    indices = set(selected) | set(spec.get("layer_materials", {}))
+                    for index in indices:
+                        templates.add(resource(layers[index]["material"]))
+            except errors:
+                continue
+    prefetch(sorted(templates))
 
 
 def inspect_model(assets, model):
@@ -477,8 +645,8 @@ def build_look(assets, source, model, tag, spec):
 
 
 # Retain the proven record IDs and icon aliases used by existing custom packs.
-# Aliases supplied by SCP are optional; the runtime falls back to the original
-# fitted scope icon when an alias is unavailable.
+# The eight custom stock icon aliases are supplied by SSS itself; the other
+# eight are native game UIIcon records.
 ICONS = {
     "long_01": "grandstand_default", "long_02": "percipient_deafult",
     "long_03": "clearvue_default", "long_04": "saika_default",
@@ -492,7 +660,7 @@ def tweak_records(specs):
     result = []
     for model, presets in specs.items():
         require(model in MODELS, f"Unknown model: {model}")
-        icon = ICONS.get(model, f"scp_scope_{model}_default")
+        icon = ICONS.get(model, f"sss_scope_{model}_default")
         for suffix in ("", "_legendary") if model in TIER5 else ("",):
             base = f"w_att_scope_{model}{suffix}"
             for tag in presets:
@@ -507,6 +675,23 @@ def manifest_records(specs):
         f'  - !append-once n"{name}"\n' for name in names)
 
 
+STOCK_ICON_ARCHIVE = "SkinChangerPlus_ScopeThumbs.archive"
+STOCK_ICON_YAML = "sss_scope_stock_icons.yaml"
+
+
+def add_stock_icons(install, assets=PACK / "stock-icons"):
+    """Copy the shared atlas unchanged and install SSS's own icon aliases."""
+    archive = assets / STOCK_ICON_ARCHIVE
+    with archive.open("rb") as stream:
+        require(stream.read(4) == b"RDAR", "Missing compiled shared scope atlas")
+    dest = install / "archive/pc/mod" / STOCK_ICON_ARCHIVE
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(archive, dest)
+    dest = install / "r6/tweaks" / STOCK_ICON_YAML
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(assets / STOCK_ICON_YAML, dest)
+
+
 def stage_install(install, output):
     # Copy only generated files, never delete arbitrary user directories.
     require(install.resolve() != output.resolve(), "Choose a separate staging destination")
@@ -517,30 +702,117 @@ def stage_install(install, output):
             shutil.copyfile(path, target)
 
 
-def compile_sources(cli, sources, source, staging):
-    # WolvenKit accepts an array of input files. Group by output directory so
-    # every CR2W preserves its depot path without one .NET startup per file.
-    groups = {}
-    for f in sources:
-        dst = staging / f.relative_to(source).with_suffix("")
-        groups.setdefault(dst.parent, []).append((f, dst))
-    def valid(path):
-        if not path.is_file():
-            return False
-        with path.open("rb") as fp:
-            return fp.read(4) == b"CR2W"
-    for folder, pairs in groups.items():
+def is_cr2w(path):
+    if not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        return stream.read(4) == b"CR2W"
+
+
+def chunks(items, size=48):
+    """Bound command-line length for both Linux and Windows."""
+    for start in range(0, len(items), size):
+        yield items[start:start + size]
+
+
+def compile_sources(cli, sources, source, staging, batch=True):
+    """Batch across depot directories using unique temporary file names.
+
+    JSON headers and references retain their real depot paths. Only temporary
+    filenames change; compiled binaries are restored to the exact paths
+    expected by ArchiveXL before packing. Fall back to the proven directory
+    batches when a CLI version cannot emit the expected flat outputs.
+    """
+    pairs = [(f, staging / f.relative_to(source).with_suffix("")) for f in sources]
+    with tempfile.TemporaryDirectory(prefix="sss-compile-") as work:
+        work = Path(work)
+        for group in chunks(pairs if batch else []):
+            incoming = work / "input"
+            outgoing = work / "output"
+            incoming.mkdir()
+            outgoing.mkdir()
+            inputs = []
+            for i, (src, dst) in enumerate(group):
+                temporary = incoming / f"{i:04d}_{src.name}"
+                shutil.copyfile(src, temporary)
+                inputs.append((temporary, dst))
+            try:
+                run(cli, "convert", "deserialize", *(f for f, _ in inputs), "-o", outgoing)
+            except subprocess.CalledProcessError:
+                print("Flat conversion batch failed; using directory fallback", flush=True)
+            for temporary, dst in inputs:
+                compiled = outgoing / temporary.with_suffix("").name
+                if is_cr2w(compiled):
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(compiled, dst)
+            shutil.rmtree(incoming)
+            shutil.rmtree(outgoing)
+
+    missing = {}
+    for src, dst in pairs:
+        if not is_cr2w(dst):
+            missing.setdefault(dst.parent, []).append((src, dst))
+    for folder, group in missing.items():
         folder.mkdir(parents=True, exist_ok=True)
         try:
-            run(cli, "convert", "deserialize", *(f for f, _ in pairs), "-o", folder)
+            run(cli, "convert", "deserialize", *(f for f, _ in group), "-o", folder)
         except subprocess.CalledProcessError:
-            if len(pairs) == 1:
+            if len(group) == 1:
                 raise
-            print(f"Batch conversion failed for {folder}; retrying missing files individually", flush=True)
-        for f, dst in pairs:
-            if not valid(dst) and len(pairs) > 1:
-                run(cli, "convert", "deserialize", f, "-o", folder)
-            require(valid(dst), f"Missing compiled resource: {dst}")
+            print(f"Directory conversion failed for {folder}; retrying individually", flush=True)
+        for src, dst in group:
+            if not is_cr2w(dst) and len(group) > 1:
+                run(cli, "convert", "deserialize", src, "-o", folder)
+            require(is_cr2w(dst), f"Missing compiled resource: {dst}")
+
+
+
+def generate_pack(args, assets, specs, work):
+    source, staging, install = work / "source", work / "SCP_CustomScopes", work / "install"
+    sources, patches = [], []
+    built = {}
+    skipped = {}
+    for model, presets in specs.items():
+        model_sources, model_patches = [], []
+        try:
+            for tag, spec in presets.items():
+                print(f"Generating {model}: {tag}", flush=True)
+                files, links = build_look(assets, source, model, tag, spec)
+                model_sources.extend(files)
+                model_patches.extend(links)
+        except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
+            if not args.skip_unsupported:
+                raise
+            skipped[model] = str(exc)
+            print(f"Skipping {model}: {exc}", flush=True)
+            shutil.rmtree(source / NAMESPACE / model, ignore_errors=True)
+            continue
+        built[model] = presets
+        sources.extend(model_sources)
+        patches.extend(model_patches)
+    require(built, "No scopes could be generated")
+    if skipped:
+        print("WARNING: the new pack omits these models and their custom records: " + ", ".join(skipped), flush=True)
+    mod = install / "archive/pc/mod"
+    mod.mkdir(parents=True)
+    patch_yaml = "resource:\n  patch:\n" + "".join(
+        f"    {depot(src)}:\n      - {depot(dst)}\n" for src, dst in patches
+    )
+    (mod / "SCP_CustomScopes.archive.xl").write_text(patch_yaml, encoding="utf-8")
+    tweaks = install / "r6/tweaks"
+    tweaks.mkdir(parents=True)
+    (tweaks / "scp_custom_scopes.yaml").write_text(tweak_records(built), encoding="utf-8")
+    (tweaks / "zzzz_skinshaker_custom_scope_names.yaml").write_text(manifest_records(built), encoding="utf-8")
+    add_stock_icons(install)
+    if args.generate_only:
+        print(f"Generated JSON and install config: {work}")
+        return
+    compile_sources(args.cli, sources, source, staging, batch=not args.no_batch)
+    run(args.cli, "pack", staging, "-o", mod)
+    arc = mod / "SCP_CustomScopes.archive"
+    require(arc.is_file() and arc.read_bytes()[:4] == b"RDAR", "Missing packed archive")
+    stage_install(install, args.output)
+    print(f"Generated SSS install tree: {args.output}")
 
 
 def main():
@@ -552,6 +824,7 @@ def main():
     parser.add_argument("--output", type=Path, default=PACK / "build", help="Generated install directory (for tools/package.py --component sss)")
     parser.add_argument("--exports", type=Path, help="Use existing matching WolvenKit JSON exports instead of extracting")
     parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--no-batch", action="store_true", help="Use the original per-resource extraction and directory conversion")
     parser.add_argument("--generate-only", type=Path, help="Generate JSON/config without compiling; useful for debugging")
     parser.add_argument("--models", help="Override config model list: all or comma-separated names")
     parser.add_argument("--inspect", action="store_true", help="List layers and suggested indexes without building")
@@ -564,6 +837,8 @@ def main():
                 "Unknown or duplicate model")
     assets = Assets(args.game.resolve(), args.cli, args.cache.resolve(), args.exports, args.refresh)
     if args.inspect:
+        if not args.no_batch:
+            prefetch_dependencies(assets, models or MODELS)
         reports = []
         for model in models or MODELS:
             try:
@@ -580,58 +855,23 @@ def main():
         print(f"Inspected {sum('error' not in x for x in reports)}/{len(reports)} models")
         return
     specs = load_config(args.config, models)
-    def generate(work):
-        source, staging, install = work / "source", work / "SCP_CustomScopes", work / "install"
-        sources, patches = [], []
-        built = {}
-        skipped = {}
-        for model, presets in specs.items():
-            model_sources, model_patches = [], []
-            try:
-                for tag, spec in presets.items():
-                    print(f"Generating {model}: {tag}", flush=True)
-                    files, links = build_look(assets, source, model, tag, spec)
-                    model_sources.extend(files)
-                    model_patches.extend(links)
-            except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
-                if not args.skip_unsupported:
-                    raise
-                skipped[model] = str(exc)
-                print(f"Skipping {model}: {exc}", flush=True)
-                shutil.rmtree(source / NAMESPACE / model, ignore_errors=True)
-                continue
-            built[model] = presets
-            sources.extend(model_sources)
-            patches.extend(model_patches)
-        require(built, "No scopes could be generated")
-        if skipped:
-            print("WARNING: the new pack omits these models and their custom records: " + ", ".join(skipped), flush=True)
-        mod = install / "archive/pc/mod"
-        mod.mkdir(parents=True)
-        (mod / "SCP_CustomScopes.archive.xl").write_text("resource:\n  patch:\n"+"".join(f"    {depot(src)}:\n      - {depot(dst)}\n" for src,dst in patches))
-        tweaks = install / "r6/tweaks"
-        tweaks.mkdir(parents=True)
-        (tweaks / "scp_custom_scopes.yaml").write_text(tweak_records(built), encoding="utf-8")
-        (tweaks / "zzzz_skinshaker_custom_scope_names.yaml").write_text(manifest_records(built), encoding="utf-8")
-        if args.generate_only:
-            print(f"Generated JSON and install config: {work}")
-            return
-        compile_sources(args.cli, sources, source, staging)
-        run(args.cli, "pack", staging, "-o", mod)
-        arc = mod / "SCP_CustomScopes.archive"
-        require(arc.is_file() and arc.read_bytes()[:4] == b"RDAR", "Missing packed archive")
-        stage_install(install, args.output)
-        print(f"Generated SSS install tree: {args.output}")
+    if not args.no_batch:
+        prefetch_dependencies(assets, specs, specs)
+
     if args.generate_only:
         args.generate_only.mkdir(parents=True, exist_ok=False)
-        generate(args.generate_only)
+        generate_pack(args, assets, specs, args.generate_only)
     else:
         with tempfile.TemporaryDirectory(prefix="scp-scope-build-") as work:
-            generate(Path(work))
+            generate_pack(args, assets, specs, Path(work))
 
 
 if __name__ == "__main__":
+    started = time.perf_counter()
     try:
         main()
     except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
         raise SystemExit(f"Scope pack build failed: {exc}") from exc
+    finally:
+        counts = ", ".join(f"{key}: {count}" for key, count in sorted(CLI_CALLS.items()))
+        print(f"WolvenKit calls: {sum(CLI_CALLS.values())} ({counts or 'none'}); elapsed: {time.perf_counter() - started:.1f}s")

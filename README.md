@@ -200,8 +200,11 @@ archive and ArchiveXL patch byte-for-byte, and omits the legacy REDscript
 catalogue. The new builder emits the same cosmetic IDs and an additive
 `SkinShaker.customScopeLookNames` manifest. The runtime supplies the typed
 manifest seed even without SCP installed. SSS can be installed alongside
-the runtime with or without SCP; its picker falls back to the original
-scope icon if a shared icon alias is unavailable. The generated archive
+the runtime with or without SCP; it ships independent stock icon aliases and
+the identical stock scope atlas archive, using vanilla icons for other models.
+The default build creates 22 matte-black cosmetic records across 16 models;
+importing a previous binary pack preserves its previous colors and records.
+The generated archive
 retains its legacy internal name and resource paths for saved preferences;
 do not install both the old and new copies. Different binary add-ons must
 have non-conflicting archive/resource paths.
