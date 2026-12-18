@@ -19,6 +19,7 @@ public class SSPaletteService extends ScriptableService {
   private let m_layoutRetries: Int32;
   private let m_rawRegistered: Bool;
   private let m_rawKey: EInputKey;
+  private let m_closeHeldKey: EInputKey;
   private let m_hintRow: wref<inkWidget>;
   private let m_hintController: wref<ButtonHints>;
   private let m_hintRetry: Float;
@@ -53,7 +54,9 @@ public class SSPaletteService extends ScriptableService {
           .AddTarget(InputTarget.Key(EInputKey.IK_Right))
           .AddTarget(InputTarget.Key(EInputKey.IK_Up))
           .AddTarget(InputTarget.Key(EInputKey.IK_Down))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Enter));
+          .AddTarget(InputTarget.Key(EInputKey.IK_Enter))
+          .AddTarget(InputTarget.Key(EInputKey.IK_C))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Escape));
         this.m_rawRegistered = true;
         this.m_inputDiagnostic = "V ready";
       };
@@ -89,12 +92,22 @@ public class SSPaletteService extends ScriptableService {
     if this.IsScreenHost(host) { this.m_hoveredTile = tile; };
   }
 
+  public func HasClosingKeyHeld() -> Bool { return !Equals(this.m_closeHeldKey, EInputKey.IK_None); }
+
   private cb func OnSSRawKey(evt: ref<KeyInputEvent>) {
-    if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) || !Equals(evt.GetAction(), EInputAction.IACT_Release)
-      || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
+    if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) { return; };
     let key = evt.GetKey();
-    // Raw callbacks must not open widgets or consume vanilla input.
-    if Equals(key, EInputKey.IK_V) || IsDefined(this.m_popup) { this.m_rawKey = key; };
+    if Equals(evt.GetAction(), EInputAction.IACT_Release) {
+      if Equals(key, this.m_closeHeldKey) { this.m_closeHeldKey = EInputKey.IK_None; };
+      return;
+    };
+    if !Equals(evt.GetAction(), EInputAction.IACT_Press) || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
+    if IsDefined(this.m_popup) {
+      if Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape) { this.m_closeHeldKey = key; };
+      this.m_rawKey = key;
+    } else {
+      if Equals(key, EInputKey.IK_V) { this.m_rawKey = key; };
+    };
   }
 
   private func RemoveHint() -> Void {
@@ -130,37 +143,14 @@ public class SSPaletteService extends ScriptableService {
     if IsDefined(this.m_hintRow) && Equals(this.m_hintController, hints) && IsDefined(this.m_hintRow.GetParentWidget()) { return; };
     this.RemoveHint();
     if this.m_hintRetry > 0.0 { this.m_hintRetry -= step; return; };
-    let root = hints.GetRootWidget();
-    if !IsDefined(root) { return; };
-    let before: array<wref<inkWidget>>;
-    let after: array<wref<inkWidget>>;
-    let budget = 256;
-    SSPaletteUI.CollectHintRows(root, 0, budget, before);
-    // The physical-key overload uses the genuine native V key glyph.
-    // No Input Loader mapping or simulated keyboard icon is necessary.
-    hints.AddButtonHint(EInputKey.IK_V, "Change appearance");
-    budget = 256;
-    SSPaletteUI.CollectHintRows(root, 0, budget, after);
-    let row: wref<inkWidget>;
-    let old: wref<inkWidget>;
-    let candidate: wref<inkWidget>;
-    let already: Bool;
-    let count = 0;
-    for row in after {
-      already = false;
-      for old in before {
-        if Equals(old, row) { already = true; break; };
-      };
-      if !already { candidate = row; count += 1; };
-    };
-    if count == 1 && IsDefined(candidate) {
-      this.m_hintRow = candidate;
+    let row = hints.SSCreateAppearanceHint();
+    if IsDefined(row) {
+      this.m_hintRow = row;
       this.m_hintController = hints;
-      this.m_hintDiagnostic = "shown";
+      this.m_hintDiagnostic = "native template spawned";
       this.m_hintRetry = 0.10;
     } else {
-      // Fail closed rather than append more untracked native hints.
-      this.m_hintDiagnostic = "native row not uniquely captured";
+      this.m_hintDiagnostic = "native template unavailable";
       this.m_hintFailed = hints;
     };
   }
@@ -202,6 +192,7 @@ public class SSPaletteService extends ScriptableService {
     this.m_consumed = 0;
     this.m_hoveredTile = null;
     this.m_rawKey = EInputKey.IK_None;
+    this.m_closeHeldKey = EInputKey.IK_None;
     this.m_layoutReady = false;
     this.m_layoutAge = 0.0;
     this.m_layoutNext = 0.10;
@@ -245,6 +236,7 @@ public class SSPaletteService extends ScriptableService {
     this.m_layoutRetries = 0;
     this.m_hoveredTile = null;
     this.m_rawKey = EInputKey.IK_None;
+    this.m_closeHeldKey = EInputKey.IK_None;
     this.m_update = null;
     this.m_openOwner = null;
     this.m_openCommand = null;
@@ -333,7 +325,7 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(this.m_right) { this.m_right.SSTrackPalettes(step, this.m_layoutReady); };
       if IsDefined(this.m_left) { this.m_left.SSTrackPalettes(step, this.m_layoutReady); };
       this.ProcessRawKey();
-      if IsDefined(this.m_popup) { this.m_popup.TickInput(); };
+      if IsDefined(this.m_popup) { this.m_popup.TickInput(step); };
       this.UpdateHint(active, step);
     };
     let owner = this.m_openOwner;

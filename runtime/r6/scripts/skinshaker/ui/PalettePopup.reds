@@ -44,10 +44,10 @@ public class SSPaletteCell extends SimpleButton {
   private let m_applied: Bool;
   private let m_keyFocused: Bool;
 
-  public static func Build(scopeMode: Bool) -> ref<SSPaletteCell> {
+  public static func Build(scopeMode: Bool, width: Float, height: Float) -> ref<SSPaletteCell> {
     let cell = new SSPaletteCell();
     cell.CreateInstance();
-    cell.Configure(scopeMode);
+    cell.Configure(scopeMode, width, height);
     return cell;
   }
 
@@ -85,15 +85,19 @@ public class SSPaletteCell extends SimpleButton {
     return frame;
   }
 
-  private func Configure(scopeMode: Bool) -> Void {
-    this.m_root.SetSize(Vector2(340.0, scopeMode ? 236.0 : 180.0));
-    this.m_icon.SetSize(scopeMode ? Vector2(260.0, 180.0) : Vector2(320.0, 124.0));
+  private func Configure(scopeMode: Bool, width: Float, height: Float) -> Void {
+    this.m_root.SetSize(Vector2(width, height));
+    let aspect = scopeMode ? 1.44 : 2.58;
+    let iconWidth = width - 12.0;
+    let iconHeight = iconWidth / aspect;
+    if iconHeight > height - 31.0 { iconHeight = height - 31.0; iconWidth = iconHeight * aspect; };
+    this.m_icon.SetSize(Vector2(iconWidth, iconHeight));
     this.m_label.SetFitToContent(false);
-    this.m_label.SetFontSize(28);
-    this.m_label.SetSize(Vector2(312.0, 40.0));
+    this.m_label.SetFontSize(scopeMode ? 19 : 23);
+    this.m_label.SetSize(Vector2(width - 10.0, 27.0));
     this.m_label.SetAnchor(inkEAnchor.BottomCenter);
     this.m_label.SetAnchorPoint(Vector2(0.5, 1.0));
-    this.m_label.SetMargin(inkMargin(0.0, 0.0, 0.0, 5.0));
+    this.m_label.SetMargin(inkMargin(0.0, 0.0, 0.0, 3.0));
     this.m_label.SetOverflowPolicy(textOverflowPolicy.DotsEnd);
     this.RefreshFrames();
   }
@@ -126,11 +130,33 @@ public class SSPaletteCell extends SimpleButton {
   }
 }
 
+public class SSContextFooter extends SimpleButton {
+  public static func Build(label: String) -> ref<SSContextFooter> {
+    let button = new SSContextFooter();
+    button.CreateInstance();
+    button.SetText(label);
+    button.m_label.SetFontSize(24);
+    return button;
+  }
+}
+
 public class SSPalettePopup extends InMenuPopup {
   private let m_command: ref<SSPaletteCommand>;
   private let m_options: array<ref<SSVariantOption>>;
   private let m_buttons: array<ref<SSPaletteCell>>;
-  private let m_content: ref<InMenuPopupContent>;
+  private let m_origin: Vector2;
+  private let m_tileSize: Vector2;
+  private let m_hostSize: Vector2;
+  private let m_columns: Int32;
+  private let m_rows: Int32;
+  private let m_pageSize: Int32;
+  private let m_cellWidth: Float;
+  private let m_cellHeight: Float;
+  private let m_panelWidth: Float;
+  private let m_panelHeight: Float;
+  private let m_closeSent: Bool;
+  private let m_closeButtonHeld: Bool;
+  private let m_closeAge: Float;
   private let m_pageLabel: ref<inkText>;
   private let m_prev: ref<SimpleButton>;
   private let m_next: ref<SimpleButton>;
@@ -145,8 +171,16 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_input: Int32;
   private let m_captureRegistered: Bool;
 
-  public func Setup(command: ref<SSPaletteCommand>, options: array<ref<SSVariantOption>>) -> Void {
+  public func Setup(command: ref<SSPaletteCommand>, options: array<ref<SSVariantOption>>, position: Vector2, tileSize: Vector2, hostSize: Vector2) -> Void {
     this.m_command = command;
+    this.m_origin = position;
+    this.m_tileSize = tileSize;
+    this.m_hostSize = hostSize;
+    this.m_columns = command.isScope ? 3 : 2;
+    this.m_rows = 3;
+    this.m_pageSize = this.m_columns * this.m_rows;
+    this.m_cellWidth = command.isScope ? this.Limit(tileSize.X * 0.95, 155.0, 222.0) : this.Limit(tileSize.X * 0.62, 290.0, 420.0);
+    this.m_cellHeight = this.Limit(tileSize.Y * 0.85, 130.0, 190.0);
     this.m_options = [SSVariantOption.Create("original", "Original appearance")];
     let option: ref<SSVariantOption>;
     let count = ArraySize(options);
@@ -165,66 +199,148 @@ public class SSPalettePopup extends InMenuPopup {
       if TDBID.Create(this.m_options[i].id) == this.m_current { this.m_keyFocus = i; break; };
       i += 1;
     };
-    this.m_page = this.m_keyFocus / 9;
+    this.m_page = this.m_keyFocus / this.m_pageSize;
+  }
+
+  private func Limit(value: Float, low: Float, high: Float) -> Float {
+    if value < low { return low; };
+    if value > high { return high; };
+    return value;
+  }
+
+  // Keep Codeware's working notification/input isolation, but omit the
+  // fullscreen vignette and use a compact panel beside the exact tile.
+  protected func CreateVignette() {}
+
+  protected func CreateContainer() {
+    let root = this.GetRootCompoundWidget();
+    let bounds = root.GetSize();
+    let parent = root.GetParentWidget();
+    if IsDefined(parent) && parent.GetSize().X > 0.0 && parent.GetSize().Y > 0.0 { bounds = parent.GetSize(); };
+    root.SetAnchor(inkEAnchor.Fill);
+    root.SetAnchorPoint(Vector2(0.0, 0.0));
+    root.SetScale(Vector2(1.0, 1.0));
+    let visibleRows = (ArraySize(this.m_options) + this.m_columns - 1) / this.m_columns;
+    if visibleRows > this.m_rows { visibleRows = this.m_rows; };
+    this.m_panelWidth = Cast<Float>(this.m_columns) * (this.m_cellWidth + 6.0) + 10.0;
+    this.m_panelHeight = Cast<Float>(visibleRows) * (this.m_cellHeight + 6.0) + 92.0;
+    let panel = new inkCanvas();
+    panel.SetName(n"SSContextPanel");
+    panel.SetSize(Vector2(this.m_panelWidth, this.m_panelHeight));
+    panel.SetAnchor(inkEAnchor.TopLeft);
+    panel.SetAnchorPoint(Vector2(0.0, 0.0));
+    panel.SetInteractive(true);
+    this.m_container = panel;
+    panel.Reparent(root);
+    this.SetContainerWidget(panel);
+
+    // Translate from inventory logical coordinates to the notification
+    // canvas, then flip to the left when the right edge would clip.
+    if bounds.X > 0.0 && bounds.Y > 0.0 && this.m_hostSize.X > 0.0 && this.m_hostSize.Y > 0.0 {
+      let sx = bounds.X / this.m_hostSize.X;
+      let sy = bounds.Y / this.m_hostSize.Y;
+      let x = (this.m_origin.X + this.m_tileSize.X + 55.0) * sx;
+      let y = this.m_origin.Y * sy;
+      if x + this.m_panelWidth > bounds.X - 12.0 { x = this.m_origin.X * sx - this.m_panelWidth - 10.0; };
+      x = this.Limit(x, 12.0, bounds.X - this.m_panelWidth - 12.0);
+      y = this.Limit(y, 12.0, bounds.Y - this.m_panelHeight - 12.0);
+      panel.SetTranslation(x, y);
+    } else {
+      panel.SetAnchor(inkEAnchor.Centered);
+      panel.SetAnchorPoint(Vector2(0.5, 0.5));
+    };
+  }
+
+  private func PlaceWidget(widget: wref<inkWidget>, x: Float, y: Float, width: Float, height: Float) -> Void {
+    widget.SetAnchor(inkEAnchor.TopLeft);
+    widget.SetAnchorPoint(Vector2(0.0, 0.0));
+    widget.SetSize(Vector2(width, height));
+    widget.SetTranslation(x, y);
+  }
+
+  private func PanelImage(part: CName, color: CName) -> ref<inkImage> {
+    let image = new inkImage();
+    image.SetAtlasResource(r"base\\gameplay\\gui\\common\\shapes\\atlas_shapes_sync.inkatlas");
+    image.SetTexturePart(part);
+    image.SetNineSliceScale(true);
+    image.SetNineSliceGrid(inkMargin(0.0, 0.0, 10.0, 0.0));
+    image.SetAnchor(inkEAnchor.Fill);
+    image.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+    image.BindProperty(n"tintColor", color);
+    image.SetInteractive(false);
+    image.Reparent(this.m_container);
+    return image;
+  }
+
+  private func Text(label: String, size: Int32) -> ref<inkText> {
+    let text = new inkText();
+    text.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    text.SetFontStyle(n"Medium");
+    text.SetFontSize(size);
+    text.SetText(label);
+    text.SetInteractive(false);
+    text.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+    text.BindProperty(n"tintColor", n"MainColors.Red");
+    text.Reparent(this.m_container);
+    return text;
+  }
+
+  private func FooterButton(label: String, callback: CName, x: Float, width: Float) -> ref<SimpleButton> {
+    let button = SSContextFooter.Build(label);
+    button.RegisterToCallback(n"OnBtnClick", this, callback);
+    button.Reparent(this.m_container, this.GetGameController());
+    this.PlaceWidget(button.GetRootWidget(), x, this.m_panelHeight - 46.0, width, 36.0);
+    return button;
   }
 
   protected cb func OnCreate() {
     super.OnCreate();
-    if IsDefined(this.m_container) {
-      this.m_container.SetAnchor(inkEAnchor.Centered);
-      this.m_container.SetAnchorPoint(Vector2(0.5, 0.5));
-      this.m_container.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
-    };
-    this.m_content = InMenuPopupContent.Create();
-    this.m_content.SetTitle(this.m_command.isScope ? "Scope appearance" : "Weapon appearance");
-    this.m_content.Reparent(this);
-    let panel = this.m_content.GetContainerWidget();
-    panel.SetFitToContent(true);
-    let row: ref<inkHorizontalPanel>;
+    this.PanelImage(n"cell_bg", n"MainColors.Fullscreen_PrimaryBackgroundDarkest");
+    this.PanelImage(n"cell_fg", n"MainColors.MildRed");
+    let title = this.Text(this.m_command.isScope ? "SCOPE APPEARANCE" : "WEAPON APPEARANCE", 28);
+    this.PlaceWidget(title, 12.0, 6.0, this.m_panelWidth - 24.0, 32.0);
     let cell: ref<SSPaletteCell>;
-    let button: ref<SimpleButton>;
-    let i: Int32 = 0;
-    while i < 9 {
-      if i % 3 == 0 {
-        row = new inkHorizontalPanel();
-        row.SetFitToContent(true);
-        row.SetChildMargin(inkMargin(0.0, 0.0, 14.0, 12.0));
-        row.Reparent(panel);
-      };
-      cell = SSPaletteCell.Build(this.m_command.isScope);
-      cell.GetRootWidget().SetAffectsLayoutWhenHidden(true);
+    let i = 0;
+    let visible = ArraySize(this.m_options);
+    if visible > this.m_pageSize { visible = this.m_pageSize; };
+    while i < visible {
+      cell = SSPaletteCell.Build(this.m_command.isScope, this.m_cellWidth, this.m_cellHeight);
       cell.RegisterToCallback(n"OnBtnClick", this, n"OnSSChoose");
-      cell.Reparent(row, this.GetGameController());
+      cell.Reparent(this.m_container, this.GetGameController());
+      this.PlaceWidget(cell.GetRootWidget(), 8.0 + Cast<Float>(i % this.m_columns) * (this.m_cellWidth + 6.0),
+        38.0 + Cast<Float>(i / this.m_columns) * (this.m_cellHeight + 6.0), this.m_cellWidth, this.m_cellHeight);
       ArrayPush(this.m_buttons, cell);
       i += 1;
     };
-    row = new inkHorizontalPanel();
-    row.SetFitToContent(true);
-    row.SetChildMargin(inkMargin(0.0, 12.0, 14.0, 0.0));
-    row.Reparent(panel);
-    this.m_prev = SimpleButton.Create();
-    this.m_prev.SetText("Previous");
-    this.m_prev.SetWidth(220.0);
-    this.m_prev.RegisterToCallback(n"OnBtnClick", this, n"OnSSPrev");
-    this.m_prev.Reparent(row, this.GetGameController());
-    this.m_pageLabel = new inkText();
-    this.m_pageLabel.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    this.m_pageLabel.SetFontStyle(n"Medium");
-    this.m_pageLabel.SetFontSize(32);
-    this.m_pageLabel.SetFitToContent(true);
-    this.m_pageLabel.SetVAlign(inkEVerticalAlign.Center);
-    this.m_pageLabel.Reparent(row);
-    this.m_next = SimpleButton.Create();
-    this.m_next.SetText("Next");
-    this.m_next.SetWidth(220.0);
-    this.m_next.RegisterToCallback(n"OnBtnClick", this, n"OnSSNext");
-    this.m_next.Reparent(row, this.GetGameController());
-    button = SimpleButton.Create();
-    button.SetText("Close");
-    button.SetWidth(220.0);
-    button.RegisterToCallback(n"OnBtnClick", this, n"OnSSClose");
-    button.Reparent(row, this.GetGameController());
+    this.m_prev = this.FooterButton("<", n"OnSSPrev", 8.0, 78.0);
+    this.m_pageLabel = this.Text("", 24);
+    this.PlaceWidget(this.m_pageLabel, 94.0, this.m_panelHeight - 43.0, 100.0, 34.0);
+    this.m_next = this.FooterButton(">", n"OnSSNext", 194.0, 78.0);
+    this.FooterButton("Close", n"OnSSClose", this.m_panelWidth - 156.0, 144.0);
     this.DrawPage();
+  }
+
+  // A fast contextual reveal, not the standard half-second modal fade.
+  protected cb func OnShow() {
+    let alpha = new inkAnimTransparency();
+    alpha.SetStartTransparency(0.0);
+    alpha.SetEndTransparency(1.0);
+    alpha.SetDuration(0.08);
+    let animation = new inkAnimDef();
+    animation.AddInterpolator(alpha);
+    this.m_transitionAnimProxy = this.GetRootWidget().PlayAnimation(animation);
+    this.m_transitionAnimProxy.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnShowFinish");
+  }
+
+  protected cb func OnHide() {
+    let alpha = new inkAnimTransparency();
+    alpha.SetStartTransparency(1.0);
+    alpha.SetEndTransparency(0.0);
+    alpha.SetDuration(0.06);
+    let animation = new inkAnimDef();
+    animation.AddInterpolator(alpha);
+    this.m_transitionAnimProxy = this.GetRootWidget().PlayAnimation(animation);
+    this.m_transitionAnimProxy.RegisterToCallback(inkanimEventType.OnFinish, this, n"OnHideFinish");
   }
 
   private func DrawPage() -> Void {
@@ -234,7 +350,7 @@ public class SSPalettePopup extends InMenuPopup {
     let current: Bool;
     let option: ref<SSVariantOption>;
     while i < ArraySize(this.m_buttons) {
-      index = this.m_page * 9 + i;
+      index = this.m_page * this.m_pageSize + i;
       this.m_buttons[i].GetRootWidget().SetVisible(index < ArraySize(this.m_options));
       if index < ArraySize(this.m_options) {
         option = this.m_options[index];
@@ -250,9 +366,9 @@ public class SSPalettePopup extends InMenuPopup {
       this.m_buttons[i].SetKeyFocus(this.m_keyNav && index == this.m_keyFocus);
       i += 1;
     };
-    this.m_pageLabel.SetText(ToString(this.m_page + 1) + " / " + ToString((ArraySize(this.m_options) + 8) / 9));
+    this.m_pageLabel.SetText(ToString(this.m_page + 1) + " / " + ToString((ArraySize(this.m_options) + this.m_pageSize - 1) / this.m_pageSize));
     this.m_prev.GetRootWidget().SetVisible(this.m_page > 0);
-    this.m_next.GetRootWidget().SetVisible((this.m_page + 1) * 9 < ArraySize(this.m_options));
+    this.m_next.GetRootWidget().SetVisible((this.m_page + 1) * this.m_pageSize < ArraySize(this.m_options));
   }
 
   // Register only while this popup exists, before native inventory dispatch.
@@ -262,10 +378,11 @@ public class SSPalettePopup extends InMenuPopup {
     if !this.m_captureRegistered {
       this.RegisterToGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPrePress");
       this.RegisterToGlobalInputCallback(n"OnPreOnRelease", this, n"OnSSPreRelease");
-      this.RegisterToGlobalInputCallback(n"OnPreOnHold", this, n"OnSSPrePress");
-      this.RegisterToGlobalInputCallback(n"OnPreOnRepeat", this, n"OnSSPrePress");
+      this.RegisterToGlobalInputCallback(n"OnPreOnHold", this, n"OnSSPreRepeat");
+      this.RegisterToGlobalInputCallback(n"OnPreOnRepeat", this, n"OnSSPreRepeat");
       this.m_captureRegistered = true;
     };
+    if this.m_closing || this.m_invalidated { this.TrySendClose(); };
   }
 
   private func UnregisterCapture() -> Void {
@@ -274,8 +391,8 @@ public class SSPalettePopup extends InMenuPopup {
     if IsDefined(this.GetGameController()) {
       this.UnregisterFromGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPrePress");
       this.UnregisterFromGlobalInputCallback(n"OnPreOnRelease", this, n"OnSSPreRelease");
-      this.UnregisterFromGlobalInputCallback(n"OnPreOnHold", this, n"OnSSPrePress");
-      this.UnregisterFromGlobalInputCallback(n"OnPreOnRepeat", this, n"OnSSPrePress");
+      this.UnregisterFromGlobalInputCallback(n"OnPreOnHold", this, n"OnSSPreRepeat");
+      this.UnregisterFromGlobalInputCallback(n"OnPreOnRepeat", this, n"OnSSPreRepeat");
     };
   }
 
@@ -284,14 +401,20 @@ public class SSPalettePopup extends InMenuPopup {
     let direction = SSPaletteInput.Direction(evt);
     if direction > 0 { return direction; };
     if evt.IsAction(n"proceed") || evt.IsAction(n"select") { return 5; };
+    if evt.IsAction(n"cancel") || evt.IsAction(n"back") || evt.IsAction(n"cancel_popup") { return 6; };
     return 0;
   }
 
-  private func Capture(evt: ref<inkPointerEvent>, release: Bool) -> Bool {
+  // phase: 1 = initial press, 2 = release, 3 = hold/repeat.
+  private func Capture(evt: ref<inkPointerEvent>, phase: Int32) -> Bool {
     if this.m_invalidated || (!this.m_closing && !this.IsTopPopup()) { return false; };
     let action = this.InputAction(evt);
     if action == 0 { return false; };
-    if release && !this.m_closing && !evt.IsConsumed() { this.m_input = action; };
+    if action >= 5 {
+      if phase == 1 { this.m_closeButtonHeld = true; };
+      if phase == 2 { this.m_closeButtonHeld = false; };
+    };
+    if phase == 1 && !this.m_closing && !evt.IsConsumed() { this.m_input = action; };
     evt.Consume();
     evt.Handle();
     let service = SSPaletteService.Get();
@@ -299,30 +422,48 @@ public class SSPalettePopup extends InMenuPopup {
     return true;
   }
 
-  protected cb func OnSSPrePress(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, false); }
-  protected cb func OnSSPreRelease(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, true); }
+  protected cb func OnSSPrePress(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, 1); }
+  protected cb func OnSSPreRelease(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, 2); }
+  protected cb func OnSSPreRepeat(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, 3); }
 
   protected cb func OnGlobalReleaseInput(evt: ref<inkPointerEvent>) -> Bool {
-    if this.Capture(evt, true) { return true; };
+    if this.Capture(evt, 2) { return true; };
+    if !this.m_closing && !this.m_invalidated && this.IsTopPopup() && !evt.IsHandled()
+      && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left"))
+      && !SSPaletteUI.Contains(this.m_container, evt.GetTarget()) {
+      this.m_input = 6;
+      evt.Consume();
+      evt.Handle();
+      return true;
+    };
     return super.OnGlobalReleaseInput(evt);
   }
 
   public func QueueRawKey(key: EInputKey) -> Void {
-    if this.m_closing || this.m_invalidated || !this.IsTopPopup() { return; };
+    if this.m_closing || this.m_invalidated || !IsDefined(this.GetRootWidget()) || !this.IsTopPopup() { return; };
     if Equals(key, EInputKey.IK_Left) { this.m_input = 1; };
     if Equals(key, EInputKey.IK_Right) { this.m_input = 2; };
     if Equals(key, EInputKey.IK_Up) { this.m_input = 3; };
     if Equals(key, EInputKey.IK_Down) { this.m_input = 4; };
-    if Equals(key, EInputKey.IK_Enter) { this.m_input = 5; };
+    if Equals(key, EInputKey.IK_Enter) { this.m_closeButtonHeld = false; this.m_input = 5; };
+    if Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape) { this.m_closeButtonHeld = false; this.m_input = 6; };
   }
 
-  public func TickInput() -> Void {
+  public func TickInput(dt: Float) -> Void {
     let action = this.m_input;
     this.m_input = 0;
-    if action == 0 || this.m_closing || this.m_invalidated || !this.IsTopPopup() { return; };
+    if this.m_closing {
+      if !this.m_closeSent {
+        this.m_closeAge += dt;
+        this.TrySendClose();
+      };
+      return;
+    };
+    if action == 0 || this.m_invalidated || !IsDefined(this.GetRootWidget()) || !this.IsTopPopup() { return; };
+    if action == 6 { this.Close(); return; };
     let count = ArraySize(this.m_options);
     if count <= 0 { return; };
-    if this.m_keyFocus / 9 != this.m_page { this.m_keyFocus = this.m_page * 9; };
+    if this.m_keyFocus / this.m_pageSize != this.m_page { this.m_keyFocus = this.m_page * this.m_pageSize; };
     if action == 5 {
       if this.m_keyFocus >= 0 && this.m_keyFocus < count {
         this.m_command.target = this.m_options[this.m_keyFocus].id;
@@ -333,18 +474,18 @@ public class SSPalettePopup extends InMenuPopup {
     };
     if action == 1 { this.m_keyFocus -= 1; };
     if action == 2 { this.m_keyFocus += 1; };
-    if action == 3 { this.m_keyFocus -= 3; };
-    if action == 4 { this.m_keyFocus += 3; };
+    if action == 3 { this.m_keyFocus -= this.m_columns; };
+    if action == 4 { this.m_keyFocus += this.m_columns; };
     if this.m_keyFocus < 0 { this.m_keyFocus = 0; };
     if this.m_keyFocus >= count { this.m_keyFocus = count - 1; };
     this.m_keyNav = true;
-    if this.m_keyFocus / 9 != this.m_page {
-      this.m_page = this.m_keyFocus / 9;
+    if this.m_keyFocus / this.m_pageSize != this.m_page {
+      this.m_page = this.m_keyFocus / this.m_pageSize;
       this.DrawPage();
     } else {
       let i = 0;
       while i < ArraySize(this.m_buttons) {
-        this.m_buttons[i].SetKeyFocus(this.m_page * 9 + i == this.m_keyFocus);
+        this.m_buttons[i].SetKeyFocus(this.m_page * this.m_pageSize + i == this.m_keyFocus);
         i += 1;
       };
     };
@@ -354,7 +495,7 @@ public class SSPalettePopup extends InMenuPopup {
     if !this.m_closing && this.m_page > 0 { this.m_page -= 1; this.m_keyNav = false; this.DrawPage(); };
   }
   protected cb func OnSSNext(widget: wref<inkWidget>) {
-    if !this.m_closing && (this.m_page + 1) * 9 < ArraySize(this.m_options) { this.m_page += 1; this.m_keyNav = false; this.DrawPage(); };
+    if !this.m_closing && (this.m_page + 1) * this.m_pageSize < ArraySize(this.m_options) { this.m_page += 1; this.m_keyNav = false; this.DrawPage(); };
   }
   protected cb func OnSSClose(widget: wref<inkWidget>) { this.Close(); }
 
@@ -368,7 +509,7 @@ public class SSPalettePopup extends InMenuPopup {
       let depth = 0;
       while IsDefined(current) && depth < 64 {
         if Equals(current, this.m_buttons[i].GetRootWidget()) {
-          index = this.m_page * 9 + i;
+          index = this.m_page * this.m_pageSize + i;
           if index < ArraySize(this.m_options) {
             this.m_command.target = this.m_options[index].id;
             this.m_apply = true;
@@ -387,13 +528,28 @@ public class SSPalettePopup extends InMenuPopup {
 
   public func Cancel() -> Void {
     this.m_apply = false;
+    this.m_invalidated = true;
     this.Close();
+    this.TrySendClose();
+  }
+
+  private func TrySendClose() -> Void {
+    if this.m_closeSent || !IsDefined(this.GetRootWidget()) { return; };
+    let service = SSPaletteService.Get();
+    // The visual response starts on press. Keep the notification/input
+    // ownership until the closing key's release has been consumed.
+    let held = this.m_closeButtonHeld || (IsDefined(service) && service.HasClosingKeyHeld());
+    if held && this.m_closeAge < 0.85 && !this.m_invalidated {
+      if IsDefined(this.m_container) { this.m_container.SetOpacity(0.0); this.m_container.SetInteractive(false); };
+      return;
+    };
+    this.m_closeSent = true;
+    super.Close();
   }
 
   public func Close() {
     if this.m_closing { return; };
     this.m_closing = true;
-    super.Close();
   }
 
   protected cb func OnShowFinish(animProxy: ref<inkAnimProxy>) -> Bool {

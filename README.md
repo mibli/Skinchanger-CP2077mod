@@ -42,17 +42,19 @@ geometry settles for 90 ms the tab fades in over 90 ms. The outline alone
 changes on hover. A configured finish uses the subdued teal tab background
 and border; the original appearance retains the normal red styling.
 
-Click a tab, or release **V** while the mouse or virtual cursor is on
+Click a tab, or press **V** while the mouse or virtual cursor is on
 the actual equipped weapon/attachment tile or its SKIN tab. V is the
-default contextual hotkey; the native bottom-right button-hint list displays
-V / Change appearance only over an eligible equipped item or tab. Ordinary
-arrow navigation in inventory remains untouched. While the palette is open,
-menu direction actions are consumed before inventory dispatch, including
-press, hold, repeat, and release. Codeware's raw key callback records the key
-without consuming vanilla input; selection and popup construction happen
-on the existing CET update. The temporary menu popup accepts arrow keys
-and Enter, with its native cancel action. Red marks focus and blue marks
-the applied finish in the picker. The runtime validates exact weapon and
+default contextual hotkey; the native bottom-right button-hint list uses a
+dedicated V / Change appearance row over eligible equipped items or tabs.
+The compact picker is anchored next to the selected tile, flips sides when
+space is limited, and does not dim the inventory. It retains Codeware's
+modal notification input ownership: ordinary inventory arrow navigation is
+untouched outside the picker, and press, hold, repeat, and release are
+consumed while it is open. Arrow keys move focus on press, Enter confirms,
+C or Esc cancels, and clicking outside dismisses the picker. Closing
+responds visually on press but retains input ownership until key release
+(or a bounded timeout), to avoid passing the closing key to inventory.
+Red marks focus and blue marks the applied finish in the picker. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
 column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
 

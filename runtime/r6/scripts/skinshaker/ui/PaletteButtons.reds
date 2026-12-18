@@ -28,27 +28,6 @@ public abstract class SSPaletteUI {
     return false;
   }
 
-  // Native hints are created by ButtonHints. Snapshot their actual row
-  // widgets so we can remove our own row without touching other hints.
-  public static func CollectHintRows(widget: wref<inkWidget>, depth: Int32, out budget: Int32, out rows: array<wref<inkWidget>>) -> Void {
-    if !IsDefined(widget) || depth >= 16 || budget <= 0 { return; };
-    budget -= 1;
-    let item = widget.GetController() as ButtonHintListItem;
-    if !IsDefined(item) { item = widget.GetControllerByType(n"ButtonHintListItem") as ButtonHintListItem; };
-    if IsDefined(item) {
-      ArrayPush(rows, widget);
-      return;
-    };
-    let compound = widget as inkCompoundWidget;
-    if !IsDefined(compound) { return; };
-    let i = 0;
-    let count = compound.GetNumChildren();
-    while i < count && i < 128 && budget > 0 {
-      SSPaletteUI.CollectHintRows(compound.GetWidget(i), depth + 1, budget, rows);
-      i += 1;
-    };
-  }
-
   public static func FindTile(widget: wref<inkWidget>, id: ItemID, depth: Int32, out budget: Int32) -> wref<inkCompoundWidget> {
     if !IsDefined(widget) || !ItemID.IsValid(id) || depth >= 32 || budget <= 0 { return null; };
     budget -= 1;
@@ -369,8 +348,13 @@ public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
   };
   let count = ArraySize(options);
   if !SSPaletteItems.ValidCount(count, command.isScope) { return; };
+  let tile = command.isScope ? this.ssScopeTile : this.ssWeaponTile;
+  let root = this.ssPaletteHost.GetRootCompoundWidget();
+  let position: Vector2;
+  let size: Vector2;
+  if !SSPaletteUI.Locate(root, tile, position, size) { return; };
   let popup = new SSPalettePopup();
-  popup.Setup(command, options);
+  popup.Setup(command, options, position, size, root.GetSize());
   service.SetPopup(popup);
   popup.Open(this.ssPaletteHost);
 }
@@ -528,4 +512,25 @@ protected cb func OnItemModUpdatedEquiped(value: Variant) -> Bool {
   let result = wrappedMethod(value);
   this.SSUpdatePalettes();
   return result;
+}
+
+// Spawn the same native hint item template into the real hint strip.
+// This bypasses AddButtonHint's raw-key bookkeeping without touching
+// the game's own hint rows.
+@addMethod(ButtonHints)
+public final func SSCreateAppearanceHint() -> wref<inkWidget> {
+  let holder = inkCompoundRef.Get(this.m_horizontalHolder);
+  if !IsDefined(holder) { return null; };
+  let widget = this.SpawnFromLocal(holder, n"ButtonHintListItem");
+  if !IsDefined(widget) { return null; };
+  let item = widget.GetController() as ButtonHintListItem;
+  if !IsDefined(item) {
+    holder.RemoveChild(widget);
+    return null;
+  };
+  widget.SetName(n"SSAppearanceHint");
+  item.SetData(EInputKey.IK_V, "Change appearance");
+  widget.SetVisible(true);
+  widget.SetInteractive(false);
+  return widget;
 }
