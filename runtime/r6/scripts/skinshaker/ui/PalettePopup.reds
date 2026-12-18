@@ -48,6 +48,109 @@ public abstract class SSPaletteThumb {
   }
 }
 
+// Share one async atlas load and one bitmap load per slot for all cells in
+// this popup. The actual texture dimensions and UV rectangles are independent
+// of Ink layout; keep the resource tokens only for the lifetime of the picker.
+public class SSPaletteAtlasSlot extends IScriptable {
+  public let parts: array<inkTextureAtlasMapper>;
+  public let textureHash: Uint64;
+  public let textureToken: ref<ResourceToken>;
+  public let requested: Bool;
+  public let textureSize: Vector2;
+
+  public func BitmapSize(out pending: Bool) -> Vector2 {
+    pending = false;
+    if this.textureSize.X > 0.0 && this.textureSize.Y > 0.0 { return this.textureSize; };
+    if !this.requested {
+      this.requested = true;
+      let depot = GameInstance.GetResourceDepot();
+      if IsDefined(depot) && this.textureHash != 0ul {
+        this.textureToken = depot.LoadResource(ResRef.FromHash(this.textureHash));
+      };
+    };
+    if !IsDefined(this.textureToken) || this.textureToken.IsFailed() { return Vector2(0.0, 0.0); };
+    if !this.textureToken.IsLoaded() { pending = true; return Vector2(0.0, 0.0); };
+    let bitmap = this.textureToken.GetResource() as CBitmapTexture;
+    if IsDefined(bitmap) {
+      this.textureSize = Vector2(Cast<Float>(bitmap.width), Cast<Float>(bitmap.height));
+    };
+    return this.textureSize;
+  }
+}
+
+public class SSPaletteAtlasEntry extends IScriptable {
+  public let atlasHash: Uint64;
+  public let token: ref<ResourceToken>;
+  private let m_slots: array<ref<SSPaletteAtlasSlot>>;
+  private let m_initialized: Bool;
+
+  private func AddSlot(parts: array<inkTextureAtlasMapper>, hash: Uint64) -> Void {
+    if ArraySize(parts) == 0 { return; };
+    let slot = new SSPaletteAtlasSlot();
+    slot.parts = parts;
+    slot.textureHash = hash;
+    ArrayPush(this.m_slots, slot);
+  }
+
+  public func Measure(part: CName, out pending: Bool) -> Vector2 {
+    pending = false;
+    if !this.m_initialized {
+      if !IsDefined(this.token) || this.token.IsFailed() { return Vector2(0.0, 0.0); };
+      if !this.token.IsLoaded() { pending = true; return Vector2(0.0, 0.0); };
+      this.m_initialized = true;
+      let atlas = this.token.GetResource() as inkTextureAtlas;
+      if !IsDefined(atlas) { return Vector2(0.0, 0.0); };
+      // Prefer the highest-resolution populated slot for a precise aspect
+      // ratio. Older atlases can instead have their parts at root level.
+      let i = 0;
+      while i < 3 {
+        this.AddSlot(atlas.slots[i].parts, ResourceAsyncRef.GetHash(atlas.slots[i].texture));
+        i += 1;
+      };
+      this.AddSlot(atlas.parts, ResourceAsyncRef.GetHash(atlas.texture));
+    };
+    let slot: ref<SSPaletteAtlasSlot>;
+    let p: inkTextureAtlasMapper;
+    for slot in this.m_slots {
+      for p in slot.parts {
+        if Equals(p.partName, part) {
+          let uv = p.clippingRectInUVCoords;
+          let w = uv.Right - uv.Left;
+          let h = uv.Bottom - uv.Top;
+          if w > 0.0 && h > 0.0 {
+            let bitmap = slot.BitmapSize(pending);
+            if bitmap.X > 0.0 && bitmap.Y > 0.0 { return Vector2(w * bitmap.X, h * bitmap.Y); };
+            if pending { return Vector2(0.0, 0.0); };
+          };
+          // Some older/modded atlases may specify pixel rectangles instead.
+          let rect = p.clippingRectInPixels;
+          let pixelW = Cast<Float>(rect.right) - Cast<Float>(rect.left);
+          let pixelH = Cast<Float>(rect.bottom) - Cast<Float>(rect.top);
+          if pixelW > 0.0 && pixelH > 0.0 { return Vector2(pixelW, pixelH); };
+        };
+      };
+    };
+    return Vector2(0.0, 0.0);
+  }
+}
+
+public class SSPaletteAtlasCache extends IScriptable {
+  private let m_entries: array<ref<SSPaletteAtlasEntry>>;
+
+  public func Request(hash: Uint64) -> ref<SSPaletteAtlasEntry> {
+    if hash == 0ul { return null; };
+    let entry: ref<SSPaletteAtlasEntry>;
+    for entry in this.m_entries { if entry.atlasHash == hash { return entry; }; };
+    let depot = GameInstance.GetResourceDepot();
+    if !IsDefined(depot) { return null; };
+    entry = new SSPaletteAtlasEntry();
+    entry.atlasHash = hash;
+    entry.token = depot.LoadResource(ResRef.FromHash(hash));
+    ArrayPush(this.m_entries, entry);
+    return entry;
+  }
+}
+
 // Native inkShape presets are tessellated by Ink. Runtime SetVertexList
 // does not initialize its drawing geometry, so register our own collection
 // once through Codeware and reuse the named presets for every picker.
@@ -265,6 +368,7 @@ public abstract class SSPaletteShapes {
 // the applied state uses its own thicker outline and cyan corner accents.
 public class SSPaletteCell extends CustomButton {
   private let m_icon: ref<inkImage>;
+  private let m_iconAtlas: ref<SSPaletteAtlasEntry>;
   private let m_equippedTexture: ref<inkImage>;
   private let m_outline: ref<inkWidget>;
   private let m_fill: ref<inkWidget>;
@@ -348,7 +452,7 @@ public class SSPaletteCell extends CustomButton {
     this.RefreshFrames();
   }
 
-  public func SetFinish(id: TweakDBID, applied: Bool) -> Void {
+  public func SetFinish(id: TweakDBID, applied: Bool, cache: ref<SSPaletteAtlasCache>) -> Void {
     if !Equals(this.m_lastId, id) {
       this.m_lastId = id;
       this.m_icon.SetVisible(false);
@@ -363,6 +467,10 @@ public class SSPaletteCell extends CustomButton {
       this.m_iconFitDesired = Vector2(0.0, 0.0);
       this.m_iconPending = SSPaletteThumb.Apply(id, this.m_icon);
       this.m_iconFitSource = this.m_iconPending ? "pending" : "missing atlas";
+      this.m_iconAtlas = null;
+      if this.m_iconPending && IsDefined(cache) {
+        this.m_iconAtlas = cache.Request(ResourceAsyncRef.GetHash(this.m_icon.textureAtlas));
+      };
       // Keep the unresolved image transparent, rather than hidden, so Ink
       // can lay out its atlas part when it streams in (including after scroll).
       this.m_icon.SetVisible(this.m_iconPending);
@@ -371,8 +479,8 @@ public class SSPaletteCell extends CustomButton {
     this.RefreshFrames();
   }
 
-  // Give the atlas-backed image a layout pass before measuring it.
-  // Uniform render scaling preserves the actual texture aspect.
+  // Prefer the source atlas dimensions even when Ink reports zero.
+  // Fit the measured aspect into the available box, using explicit size.
   public func TickIcon(dt: Float) -> Void {
     if this.m_iconFading {
       this.m_iconFade += dt / 0.08;
@@ -382,19 +490,32 @@ public class SSPaletteCell extends CustomButton {
     if !this.m_iconPending { return; };
     this.m_iconAge += dt;
     if this.m_iconAge < this.m_iconNextMeasure { return; };
-    let natural = this.m_icon.GetDesiredSize();
-    if natural.X <= 0.0 || natural.Y <= 0.0 {
-      // The texture may not have streamed in yet. Never freeze a guessed
-      // aspect ratio into the widget (SetSize would mask the real dimensions).
-      // Retry at a bounded cadence; this does not block the rest of the picker.
+    let natural: Vector2;
+    let pending: Bool;
+    if IsDefined(this.m_iconAtlas) {
+      natural = this.m_iconAtlas.Measure(this.m_icon.GetTexturePart(), pending);
+    };
+    if pending {
       this.m_iconNextMeasure = this.m_iconAge + 0.05;
       return;
     };
+    this.m_iconFitSource = "atlas";
+    if natural.X <= 0.0 || natural.Y <= 0.0 {
+      // Only a genuinely reported size is acceptable for an unsupported atlas.
+      natural = this.m_icon.GetDesiredSize();
+      this.m_iconFitSource = "natural";
+      if natural.X <= 0.0 || natural.Y <= 0.0 {
+        this.m_iconFitSource = "pending";
+        this.m_iconNextMeasure = this.m_iconAge + 0.05;
+        return;
+      };
+    };
     this.m_iconFitDesired = natural;
-    this.m_iconFitSource = "natural";
     let scale = this.m_iconBox.X / natural.X;
     if natural.Y * scale > this.m_iconBox.Y { scale = this.m_iconBox.Y / natural.Y; };
-    this.m_icon.SetScale(Vector2(scale, scale));
+    this.m_icon.SetFitToContent(false);
+    this.m_icon.SetSize(Vector2(natural.X * scale, natural.Y * scale));
+    this.m_icon.SetScale(Vector2(1.0, 1.0));
     this.m_icon.SetOpacity(0.0);
     this.m_icon.SetVisible(true);
     this.m_iconFading = true;
@@ -494,6 +615,7 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_command: ref<SSPaletteCommand>;
   private let m_options: array<ref<SSVariantOption>>;
   private let m_buttons: array<ref<SSPaletteCell>>;
+  private let m_atlasCache: ref<SSPaletteAtlasCache>;
   private let m_origin: Vector2;
   private let m_tabX: Float;
   private let m_screenAnchor: Vector2;
@@ -560,6 +682,7 @@ public class SSPalettePopup extends InMenuPopup {
 
   public func Setup(command: ref<SSPaletteCommand>, options: array<ref<SSVariantOption>>, position: Vector2, tileSize: Vector2, hostSize: Vector2, tabX: Float, screenAnchor: Vector2, screenTileHeight: Float, screenAnchorValid: Bool) -> Void {
     this.m_command = command;
+    this.m_atlasCache = new SSPaletteAtlasCache();
     this.m_origin = position;
     this.m_tabX = tabX;
     this.m_screenAnchor = screenAnchor;
@@ -890,7 +1013,7 @@ public class SSPalettePopup extends InMenuPopup {
       this.PlaceWidget(cell.GetRootWidget(), Cast<Float>(i % this.m_columns) * (this.m_cellWidth + 4.0),
         Cast<Float>(i / this.m_columns) * (this.m_cellHeight + 4.0), this.m_cellWidth, this.m_cellHeight);
       cell.GetRootWidget().SetInteractive(false);
-      cell.SetFinish(id, current);
+      cell.SetFinish(id, current, this.m_atlasCache);
       ArrayPush(this.m_buttons, cell);
       i += 1;
     };
@@ -1169,6 +1292,8 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_hidden = true;
     this.m_apply = false;
     this.m_chrome = null;
+    ArrayClear(this.m_buttons);
+    this.m_atlasCache = null;
     let service = SSPaletteService.Get();
 
     // Only the token owned by this exact popup may be released, once.
@@ -1356,6 +1481,7 @@ public class SSPalettePopup extends InMenuPopup {
 
     // Drop the complete preloaded list only after notification teardown.
     ArrayClear(this.m_buttons);
+    this.m_atlasCache = null;
     this.m_scroll = null;
     this.m_scrollBody = null;
     this.m_viewport = null;
