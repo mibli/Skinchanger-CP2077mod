@@ -113,6 +113,13 @@ public class SSPaletteService extends ScriptableService {
     return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + "\nGeometry: " + this.m_geometryDiagnostic + "\nShapes: " + this.ShapeStatus();
   }
 
+  public func TextureDiagnostics() -> String {
+    let report = "";
+    if IsDefined(this.m_right) { report += "Primary " + this.m_right.SSTextureReport(); };
+    if IsDefined(this.m_left) { report += "\nSecondary " + this.m_left.SSTextureReport(); };
+    return StrLen(report) > 0 ? report : "Open an equipped weapon's detail screen first.";
+  }
+
   public func HoverTile(host: wref<gameuiInventoryGameController>, tile: wref<inkWidget>) -> Void {
     if this.IsScreenHost(host) { this.m_hoveredTile = tile; };
   }

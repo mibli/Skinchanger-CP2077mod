@@ -47,6 +47,46 @@ public abstract class SSPaletteUI {
     return null;
   }
 
+  // Explicit diagnostics only: inspect the game's live texture references
+  // without cloning, mutating or repeatedly traversing the inventory.
+  public static func ImageReport(widget: wref<inkWidget>, depth: Int32, out budget: Int32) -> String {
+    if !IsDefined(widget) || depth >= 12 || budget <= 0 { return ""; };
+    budget -= 1;
+    let result: String;
+    let image = widget as inkImage;
+    if IsDefined(image) {
+      let atlas = ResourceAsyncRef.GetHash(image.textureAtlas);
+      if atlas != 0ul {
+        let size = image.GetSize();
+        let tint = image.GetTintColor();
+        result = "\n  " + NameToString(image.GetName()) + " | part=" + NameToString(image.GetTexturePart())
+          + " | atlas=" + ToString(atlas) + " | " + ToString(size.X) + "x" + ToString(size.Y)
+          + " | visible=" + ToString(SSPaletteUI.Visible(image)) + " | opacity=" + ToString(image.GetOpacity())
+          + " | tint=" + ToString(tint.Red) + "," + ToString(tint.Green) + "," + ToString(tint.Blue) + "," + ToString(tint.Alpha);
+      };
+    };
+    let parent = widget as inkCompoundWidget;
+    if IsDefined(parent) {
+      let i = 0;
+      let count = parent.GetNumChildren();
+      while i < count && i < 128 && budget > 0 {
+        result += SSPaletteUI.ImageReport(parent.GetWidget(i), depth + 1, budget);
+        i += 1;
+      };
+    };
+    return result;
+  }
+
+  public static func TextureReport(tile: wref<inkCompoundWidget>) -> String {
+    if !IsDefined(tile) { return "tile unavailable"; };
+    let controller = tile.GetController() as InventoryItemDisplayController;
+    if !IsDefined(controller) { controller = tile.GetControllerByType(n"InventoryItemDisplayController") as InventoryItemDisplayController; };
+    let result: String;
+    if IsDefined(controller) { result = controller.SSNativeBackgroundReport(); };
+    let budget = 100;
+    return result + "\nAll tile images:" + SSPaletteUI.ImageReport(tile, 0, budget);
+  }
+
   // Layout coordinates relative to the inventory root; the tab itself is
   // outside the item's hit-test ancestry, so it cannot bubble item hover.
   public static func Locate(root: wref<inkCompoundWidget>, tile: wref<inkCompoundWidget>, out position: Vector2, out size: Vector2) -> Bool {
@@ -78,6 +118,22 @@ public abstract class SSPaletteUI {
   }
 }
 
+@addMethod(InventoryItemDisplayController)
+public final func SSNativeBackgroundReport() -> String {
+  let result = "\nEquipped widgets:";
+  let budget = 64;
+  let widget: inkWidgetRef;
+  for widget in this.m_equippedWidgets {
+    result += SSPaletteUI.ImageReport(inkWidgetRef.Get(widget), 0, budget);
+  };
+  result += "\nHighlight widgets:";
+  budget = 64;
+  for widget in this.m_highlightFrames {
+    result += SSPaletteUI.ImageReport(inkWidgetRef.Get(widget), 0, budget);
+  };
+  return result;
+}
+
 @addMethod(InventoryGenericItemChooser)
 public final func SSWeaponTile(id: ItemID) -> wref<inkCompoundWidget> {
   if !ItemID.IsValid(id) { return null; };
@@ -92,7 +148,10 @@ public final func SSWeaponTile(id: ItemID) -> wref<inkCompoundWidget> {
   return null;
 }
 
-public class SSPaletteTab extends SimpleButton {
+public class SSPaletteTab extends CustomButton {
+  private let m_frame: ref<inkWidget>;
+  private let m_fill: ref<inkWidget>;
+  private let m_shapeHeight: Float;
   private let m_appliedLook: Bool;
   private let m_trackingTile: wref<inkCompoundWidget>;
   private let m_sample: Bool;
@@ -123,10 +182,40 @@ public class SSPaletteTab extends SimpleButton {
     return tab;
   }
 
+  protected func CreateWidgets() {
+    let root = new inkCanvas();
+    root.SetInteractive(true);
+    root.SetSize(Vector2(42.0, 64.0));
+    let dark = new HDRColor(0.058824, 0.054902, 0.086275, 1.0);
+    this.m_frame = SSPaletteShapes.Tab(root, 64.0, false, dark);
+    this.m_fill = SSPaletteShapes.Tab(root, 64.0, true, dark);
+    this.m_shapeHeight = 64.0;
+    let label = new inkText();
+    label.SetName(n"label");
+    label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    label.SetFontStyle(n"Medium");
+    label.SetLetterCase(textLetterCase.UpperCase);
+    label.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
+    label.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    label.SetVerticalAlignment(textVerticalAlignment.Center);
+    label.SetInteractive(false);
+    label.Reparent(root);
+    this.m_root = root;
+    this.m_label = label;
+    this.SetRootWidget(root);
+    this.ApplyTabColors();
+  }
+
   public func Place(position: Vector2, size: Vector2) -> Void {
     let height = size.Y * 0.68;
     if height < 64.0 { height = 64.0; };
     if height > 150.0 { height = 150.0; };
+    height = Cast<Float>(Cast<Int32>(height + 0.5));
+    if height != this.m_shapeHeight {
+      SSPaletteShapes.ResizeTab(this.m_frame, height, false);
+      SSPaletteShapes.ResizeTab(this.m_fill, height, true);
+      this.m_shapeHeight = height;
+    };
     this.m_root.SetSize(Vector2(42.0, height));
     this.m_root.SetTranslation(position.X + size.X + 4.0, position.Y + size.Y * 0.73 - height - 2.0);
     this.m_label.SetSize(Vector2(height, 40.0));
@@ -256,6 +345,12 @@ public final func SSTabStatus() -> String {
   let weapon = IsDefined(this.ssWeaponPalette) && this.ssWeaponPalette.IsSettled();
   let scope = IsDefined(this.ssScopePalette) && this.ssScopePalette.IsSettled();
   return " | settled weapon: " + ToString(weapon) + " | settled scope: " + ToString(scope);
+}
+
+@addMethod(InventoryWeaponItemChooser)
+public final func SSTextureReport() -> String {
+  return "Weapon:\n" + SSPaletteUI.TextureReport(this.ssWeaponTile)
+    + "\nScope:\n" + SSPaletteUI.TextureReport(this.ssScopeTile);
 }
 
 @addMethod(InventoryWeaponItemChooser)

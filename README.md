@@ -124,4 +124,10 @@ popup open/close behaviour, live catalogue coverage, instant redraw, cold save
 recovery, and loading after removal need game-side testing. The initial palette
 does not include per-finish swatch tints or legacy extra buttons.
 
-The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v3.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. Palette diagnostics report the collection load state under `Shapes`.
+The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v4.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker outline is six closed vector faces and the SKIN tabs use native beveled presets as well. Palette diagnostics report the collection load state under `Shapes`.
+
+To inspect native equipped/highlight textures without changing the inventory, run in CET while the weapon detail screen is open:
+```lua
+print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteService")):TextureDiagnostics())
+```
+The report includes the actual atlas resource hash, part name, visibility, opacity, tint and dimensions; it does not load or copy assets.

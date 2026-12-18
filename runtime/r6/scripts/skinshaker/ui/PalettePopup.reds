@@ -58,7 +58,7 @@ public abstract class SSPaletteShapes {
   }
 
   public static func Path() -> ResRef {
-    return ResRef.FromString("skinshaker_palette_shapes_v3.inkshapecollection");
+    return ResRef.FromString("skinshaker_palette_shapes_v4.inkshapecollection");
   }
 
   private static func BevelName(w: Float, h: Float, leftCut: Float, rightCut: Float) -> CName {
@@ -67,8 +67,36 @@ public abstract class SSPaletteShapes {
       + "_" + ToString(Cast<Int32>(rightCut * 1000.0 + 0.5)));
   }
 
-  private static func WindowStrokeName(w: Float, h: Float) -> CName {
-    return StringToName("SSW_" + ToString(Cast<Int32>(w)) + "_" + ToString(Cast<Int32>(h)));
+  private static func FrameName(w: Float, h: Float, side: Int32) -> CName {
+    return StringToName("SSW_" + ToString(Cast<Int32>(w)) + "_" + ToString(Cast<Int32>(h)) + "_" + ToString(side));
+  }
+
+  // Six convex quads form a true one-pixel vector ring. All vertices lie
+  // inside the panel, so Ink cannot clip half of a centered native stroke.
+  private static func FrameEdge(w: Float, h: Float, side: Int32, out origin: Vector2, out size: Vector2) -> array<Vector2> {
+    let outer: array<Vector2> = [Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, h - 26.0),
+      Vector2(w - 26.0, h), Vector2(7.0, h), Vector2(0.0, h - 7.0)];
+    let inner: array<Vector2> = [Vector2(1.0, 1.0), Vector2(w - 1.0, 1.0), Vector2(w - 1.0, h - 26.414214),
+      Vector2(w - 26.414214, h - 1.0), Vector2(7.414214, h - 1.0), Vector2(1.0, h - 7.414214)];
+    let next = (side + 1) % 6;
+    let points: array<Vector2> = [outer[side], outer[next], inner[next], inner[side]];
+    let lo = points[0];
+    let hi = points[0];
+    let point: Vector2;
+    for point in points {
+      if point.X < lo.X { lo.X = point.X; };
+      if point.Y < lo.Y { lo.Y = point.Y; };
+      if point.X > hi.X { hi.X = point.X; };
+      if point.Y > hi.Y { hi.Y = point.Y; };
+    };
+    origin = lo;
+    size = Vector2(hi.X - lo.X, hi.Y - lo.Y);
+    let i = 0;
+    while i < ArraySize(points) {
+      points[i] = Vector2(points[i].X - lo.X, points[i].Y - lo.Y);
+      i += 1;
+    };
+    return points;
   }
 
   private static func AddPreset(out presets: array<inkShapePreset>, name: CName, points: array<Vector2>) -> Void {
@@ -112,17 +140,29 @@ public abstract class SSPaletteShapes {
           while scroll < 2 {
             let width = 23.0 + columns * (w + 4.0) - 4.0 + (scroll == 0 ? 7.0 : 17.0);
             SSPaletteShapes.AddBevel(presets, width, h, 7.0, 26.0);
-            // Fill polygons implicitly close, but an outline must explicitly
-            // connect its lower-left vertex to the starting corner.
-            SSPaletteShapes.AddPreset(presets, SSPaletteShapes.WindowStrokeName(width, h),
-              [Vector2(0.0, 0.0), Vector2(width, 0.0), Vector2(width, h - 26.0),
-                Vector2(width - 26.0, h), Vector2(7.0, h), Vector2(0.0, h - 7.0), Vector2(0.0, 0.0)]);
+            let side = 0;
+            let origin: Vector2;
+            let size: Vector2;
+            while side < 6 {
+              let edge = SSPaletteShapes.FrameEdge(width, h, side, origin, size);
+              SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(width, h, side), edge);
+              side += 1;
+            };
             scroll += 1;
           };
           SSPaletteShapes.AddBevel(presets, 14.0, h - 1.6, 6.531371, 0.0);
           rows += 1;
         };
         mode += 1;
+      };
+      // SKIN tabs use host-layout units. Integer heights are cached so
+      // resizing a settled tab only changes the named preset, not resources.
+      let tabHeight = 64;
+      while tabHeight <= 150 {
+        let th = Cast<Float>(tabHeight);
+        SSPaletteShapes.AddBevel(presets, 42.0, th, 0.0, 20.0);
+        SSPaletteShapes.AddBevel(presets, 38.0, th - 4.0, 0.0, 18.828427);
+        tabHeight += 1;
       };
       SSPaletteShapes.AddPreset(presets, n"SSDecal", [Vector2(20.0, 0.0), Vector2(20.0, 8.0), Vector2(8.0, 20.0), Vector2(0.0, 20.0)]);
       resource.presets = presets;
@@ -131,37 +171,24 @@ public abstract class SSPaletteShapes {
     return depot.LoadResource(path);
   }
 
-  private static func Preset(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, name: CName, tint: HDRColor, opt stroke: Bool) -> ref<inkShape> {
+  private static func Preset(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, name: CName, tint: HDRColor) -> ref<inkShape> {
     let shape = new inkShape();
     shape.SetAnchor(inkEAnchor.TopLeft);
     shape.SetAnchorPoint(Vector2(0.0, 0.0));
     shape.SetFitToContent(false);
     shape.SetSize(Vector2(w, h));
     shape.SetTranslation(x, y);
-    if stroke {
-      // Configure the native stroke before ChangeShape initializes geometry.
-      shape.SetVariant(inkEShapeVariant.Border);
-      shape.SetFillOpacity(0.0);
-      shape.SetBorderColor(tint);
-      shape.SetBorderOpacity(1.0);
-      shape.SetLineThickness(0.8);
-      shape.SetTintColor(new HDRColor(1.0, 1.0, 1.0, 1.0));
-    } else {
-      // Do not let Ink's default black stroke leak around a fill-only preset.
-      shape.SetVariant(inkEShapeVariant.Fill);
-      shape.SetBorderOpacity(0.0);
-      shape.SetLineThickness(0.0);
-      shape.SetFillOpacity(1.0);
-    };
+    shape.SetVariant(inkEShapeVariant.Fill);
+    shape.SetBorderOpacity(0.0);
+    shape.SetLineThickness(0.0);
+    shape.SetFillOpacity(1.0);
     shape.SetResource(SSPaletteShapes.Path());
     shape.ChangeShape(name);
-    if !stroke {
-      shape.SetVariant(inkEShapeVariant.Fill);
-      shape.SetBorderOpacity(0.0);
-      shape.SetLineThickness(0.0);
-      shape.SetFillOpacity(1.0);
-      shape.SetTintColor(tint);
-    };
+    shape.SetVariant(inkEShapeVariant.Fill);
+    shape.SetBorderOpacity(0.0);
+    shape.SetLineThickness(0.0);
+    shape.SetFillOpacity(1.0);
+    shape.SetTintColor(tint);
     shape.SetInteractive(false);
     shape.Reparent(parent);
     return shape;
@@ -176,7 +203,7 @@ public abstract class SSPaletteShapes {
     return SSPaletteShapes.Rect(parent, x, y, w, h, tint);
   }
 
-  // A true native stroke, not an opaque colored silhouette underneath the fill.
+  // Dark native fill, without an opaque red silhouette underneath.
   public static func Window(parent: wref<inkCompoundWidget>, w: Float, h: Float, edge: HDRColor, fill: HDRColor) -> Void {
     let service = SSPaletteService.Get();
     if IsDefined(service) && service.ShapeResourceReady() {
@@ -188,11 +215,36 @@ public abstract class SSPaletteShapes {
     SSPaletteShapes.Rect(parent, 1.0, 1.0, w - 2.0, h - 2.0, fill);
   }
 
-  // Paint the stroke above the rail so neither polygon can obscure its edge.
+  // Paint the six native vector border faces above the margin details.
   public static func WindowBorder(parent: wref<inkCompoundWidget>, w: Float, h: Float, edge: HDRColor) -> Void {
     let service = SSPaletteService.Get();
     if IsDefined(service) && service.ShapeResourceReady() {
-      SSPaletteShapes.Preset(parent, 0.0, 0.0, w, h, SSPaletteShapes.WindowStrokeName(w, h), edge, true);
+      let side = 0;
+      let origin: Vector2;
+      let size: Vector2;
+      while side < 6 {
+        SSPaletteShapes.FrameEdge(w, h, side, origin, size);
+        SSPaletteShapes.Preset(parent, origin.X, origin.Y, size.X, size.Y, SSPaletteShapes.FrameName(w, h, side), edge);
+        side += 1;
+      };
+    };
+  }
+
+  public static func Tab(parent: wref<inkCompoundWidget>, height: Float, inner: Bool, tint: HDRColor) -> ref<inkWidget> {
+    let inset = inner ? 2.0 : 0.0;
+    return SSPaletteShapes.Bevel(parent, inset, inset, 42.0 - inset * 2.0, height - inset * 2.0, 0.0,
+      inner ? 18.828427 : 20.0, tint);
+  }
+
+  public static func ResizeTab(widget: wref<inkWidget>, height: Float, inner: Bool) -> Void {
+    if !IsDefined(widget) { return; };
+    let inset = inner ? 2.0 : 0.0;
+    let w = 42.0 - inset * 2.0;
+    let h = height - inset * 2.0;
+    widget.SetSize(Vector2(w, h));
+    let shape = widget as inkShape;
+    if IsDefined(shape) {
+      shape.ChangeShape(SSPaletteShapes.BevelName(w, h, 0.0, inner ? 18.828427 : 20.0));
     };
   }
 
