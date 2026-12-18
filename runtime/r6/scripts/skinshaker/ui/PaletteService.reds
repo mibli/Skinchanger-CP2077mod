@@ -307,6 +307,11 @@ public class SSPaletteService extends ScriptableService {
     return report;
   }
 
+  public func IconDiagnostics() -> String {
+    if !IsDefined(this.m_popup) { return "Open the appearance picker first"; };
+    return this.m_popup.IconDiagnostics();
+  }
+
   private func SetFocus(owner: wref<InventoryWeaponItemChooser>, mode: Int32) -> Void {
     this.m_focusOwner = owner;
     this.m_focusMode = mode;

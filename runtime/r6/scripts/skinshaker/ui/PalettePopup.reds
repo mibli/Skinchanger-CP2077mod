@@ -273,6 +273,8 @@ public class SSPaletteCell extends CustomButton {
   private let m_scopeMode: Bool;
   private let m_iconBox: Vector2;
   private let m_iconPending: Bool;
+  private let m_iconFitDesired: Vector2;
+  private let m_iconFitSource: String;
   private let m_iconAge: Float;
   private let m_iconFade: Float;
   private let m_iconFading: Bool;
@@ -358,7 +360,9 @@ public class SSPaletteCell extends CustomButton {
       this.m_icon.SetFitToContent(true);
       this.m_icon.SetSize(Vector2(0.0, 0.0));
       this.m_iconAge = 0.0;
+      this.m_iconFitDesired = Vector2(0.0, 0.0);
       this.m_iconPending = SSPaletteThumb.Apply(id, this.m_icon);
+      this.m_iconFitSource = this.m_iconPending ? "pending" : "missing atlas";
     };
     this.m_applied = applied;
     this.RefreshFrames();
@@ -377,11 +381,15 @@ public class SSPaletteCell extends CustomButton {
     if this.m_iconAge < 0.10 { return; };
     let natural = this.m_icon.GetDesiredSize();
     if natural.X > 0.0 && natural.Y > 0.0 {
+      this.m_iconFitDesired = natural;
+      this.m_iconFitSource = "natural";
       let scale = this.m_iconBox.X / natural.X;
       if natural.Y * scale > this.m_iconBox.Y { scale = this.m_iconBox.Y / natural.Y; };
       this.m_icon.SetScale(Vector2(scale, scale));
     } else {
       if this.m_iconAge < 0.30 { return; };
+      this.m_iconFitDesired = natural;
+      this.m_iconFitSource = "fallback";
       // Fallback for an atlas whose natural size is not reported by ink.
       let aspect = this.m_scopeMode ? 1.44 : 2.58;
       let w = this.m_iconBox.X;
@@ -394,6 +402,23 @@ public class SSPaletteCell extends CustomButton {
     this.m_icon.SetVisible(true);
     this.m_iconFading = true;
     this.m_iconPending = false;
+  }
+
+  // On-demand inspection of the same live image that the picker renders.
+  public func IconDiagnostics() -> String {
+    if !IsDefined(this.m_icon) { return "image unavailable"; };
+    let desired = this.m_icon.GetDesiredSize();
+    let size = this.m_icon.GetSize();
+    let scale = this.m_icon.GetScale();
+    return "part=" + NameToString(this.m_icon.GetTexturePart())
+      + " | atlas=" + ToString(ResourceAsyncRef.GetHash(this.m_icon.textureAtlas))
+      + " | fit=" + this.m_iconFitSource + " @" + ToString(this.m_iconAge)
+      + " | measured=" + ToString(this.m_iconFitDesired.X) + "x" + ToString(this.m_iconFitDesired.Y)
+      + " | desired now=" + ToString(desired.X) + "x" + ToString(desired.Y)
+      + " | size=" + ToString(size.X) + "x" + ToString(size.Y)
+      + " | scale=" + ToString(scale.X) + "," + ToString(scale.Y)
+      + " | drawn local=" + ToString(size.X * scale.X) + "x" + ToString(size.Y * scale.Y)
+      + " | box=" + ToString(this.m_iconBox.X) + "x" + ToString(this.m_iconBox.Y);
   }
 
   public func SetKeyFocus(focused: Bool) -> Void {
@@ -920,6 +945,19 @@ public class SSPalettePopup extends InMenuPopup {
     let offset = this.m_scrollPosition * Cast<Float>(this.m_maxRow) * (this.m_cellHeight + 4.0);
     let top = Cast<Float>(index / this.m_columns) * (this.m_cellHeight + 4.0);
     return top + this.m_cellHeight > offset && top < offset + this.m_gridHeight;
+  }
+
+  public func IconDiagnostics() -> String {
+    let report = "Picker thumbnail dimensions (visible cells, local units)";
+    let i = 0;
+    while i < ArraySize(this.m_buttons) && i < ArraySize(this.m_options) {
+      if this.IsCellVisible(i) {
+        report += "\n" + ToString(i) + " | " + this.m_options[i].label + " | " + this.m_options[i].id
+          + " | " + this.m_buttons[i].IconDiagnostics();
+      };
+      i += 1;
+    };
+    return report;
   }
 
   private func RefreshFocus() -> Void {
