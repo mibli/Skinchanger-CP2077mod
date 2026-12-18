@@ -401,9 +401,10 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_screenAnchorValid: Bool;
   private let m_alignStep: Int32;
   private let m_alignAge: Float;
-  private let m_alignedPosition: Vector2;
-  private let m_initialPanelPosition: Vector2;
-  private let m_initialPanelSize: Vector2;
+  private let m_modelUnit: Float;
+  private let m_modelAnchor: Vector2;
+  private let m_modelPanelPosition: Vector2;
+  private let m_alignmentDiagnostic: String;
   private let m_geometryBase: String;
   private let m_hintEnd: Vector2;
   private let m_hintAnchorValid: Bool;
@@ -554,9 +555,13 @@ public class SSPalettePopup extends InMenuPopup {
     let x = this.m_tabX * sx;
     let y = this.m_origin.Y * sy;
     let fits = valid && x >= 8.0 * unit && y >= 8.0 * unit && x + width <= bounds.X - 8.0 * unit && y + height <= bounds.Y - 8.0 * unit;
+    this.m_modelUnit = unit;
+    this.m_modelAnchor = Vector2(x, y);
     if fits {
+      this.m_modelPanelPosition = Vector2(x, y);
       panel.SetTranslation(x, y);
     } else {
+      this.m_modelPanelPosition = Vector2((bounds.X - width) * 0.5, (bounds.Y - height) * 0.5);
       panel.SetAnchor(inkEAnchor.Centered);
       panel.SetAnchorPoint(Vector2(0.5, 0.5));
       panel.SetRenderTransformPivot(Vector2(0.5, 0.5));
@@ -593,55 +598,66 @@ public class SSPalettePopup extends InMenuPopup {
       return;
     };
     let target = Vector2(Cast<Float>(Cast<Int32>(this.m_screenAnchor.X + 0.5)), Cast<Float>(Cast<Int32>(this.m_screenAnchor.Y + 0.5)));
-    let targetLocal = WidgetUtils.GlobalToLocal(root, target);
-    let lower = WidgetUtils.GlobalToLocal(root, Vector2(target.X, target.Y + this.m_screenTileHeight));
-    let unit = (lower.Y - targetLocal.Y) / 98.0;
-    let bounds = root.GetSize();
-    if unit < 0.5 || unit > 4.0 {
-      this.RevealAligned("transform fallback");
+    if this.m_alignStep == 1 {
+      // Read back the placed panel once. Do not feed stale coordinates back
+      // into a second translation or apply its scale a second time.
+      this.RevealAligned(this.m_alignmentDiagnostic + " | drawn " + ToString(panelRect.Left) + "," + ToString(panelRect.Top)
+        + " size " + ToString(panelRect.Right - panelRect.Left) + "x" + ToString(panelRect.Bottom - panelRect.Top));
       return;
     };
-    let width = this.m_panelWidth * unit;
-    let height = this.m_panelHeight * unit;
-    if targetLocal.X < 0.0 || targetLocal.Y < 0.0 || targetLocal.X + width > bounds.X || targetLocal.Y + height > bounds.Y {
-      this.m_container.SetScale(Vector2(unit, unit));
+    // GlobalToLocal uses the supplied widget's PARENT draw transform.
+    // Ask about the panel whose translation we are going to set, not the
+    // notification root (which would return one coordinate space higher).
+    let targetLocal = WidgetUtils.GlobalToLocal(this.m_container, target);
+    let lower = WidgetUtils.GlobalToLocal(this.m_container, Vector2(target.X, target.Y + this.m_screenTileHeight));
+    let drawnTop = WidgetUtils.GlobalToLocal(this.m_container, Vector2(panelRect.Left, panelRect.Top));
+    let drawnBottom = WidgetUtils.GlobalToLocal(this.m_container, Vector2(panelRect.Right, panelRect.Bottom));
+    let nativeUnit = (lower.Y - targetLocal.Y) / 98.0;
+    let measuredW = drawnBottom.X - drawnTop.X;
+    let measuredH = drawnBottom.Y - drawnTop.Y;
+    let modelW = this.m_panelWidth * this.m_modelUnit;
+    let modelH = this.m_panelHeight * this.m_modelUnit;
+    let report = "target " + ToString(target.X) + "," + ToString(target.Y) + " tile height " + ToString(this.m_screenTileHeight)
+      + " | parent local " + ToString(targetLocal.X) + "," + ToString(targetLocal.Y)
+      + " | panel in parent " + ToString(drawnTop.X) + "," + ToString(drawnTop.Y) + " " + ToString(measuredW) + "x" + ToString(measuredH)
+      + " | expected " + ToString(modelW) + "x" + ToString(modelH) + " | unit native/model " + ToString(nativeUnit) + "/" + ToString(this.m_modelUnit);
+    // Verify that the native converter reproduces dimensions already known
+    // in the panel's parent space. Separate Ink windows may not share pixels.
+    if AbsF(measuredW - modelW) > modelW * 0.05 || AbsF(measuredH - modelH) > modelH * 0.05 {
+      this.RevealAligned("parent transform rejected | " + report);
+      return;
+    };
+    if nativeUnit < this.m_modelUnit * 0.8 || nativeUnit > this.m_modelUnit * 1.2 {
+      this.RevealAligned("cross-layer scale rejected | " + report);
+      return;
+    };
+    // Calibrate the parent origin with our known first layout; translate
+    // only once even if the notification window has a separate offset.
+    let position = Vector2(this.m_modelPanelPosition.X + targetLocal.X - drawnTop.X,
+      this.m_modelPanelPosition.Y + targetLocal.Y - drawnTop.Y);
+    let bounds = root.GetSize();
+    let width = this.m_panelWidth * nativeUnit;
+    let height = this.m_panelHeight * nativeUnit;
+    if AbsF(position.X - this.m_modelAnchor.X) > 160.0 * this.m_modelUnit
+      || AbsF(position.Y - this.m_modelAnchor.Y) > 160.0 * this.m_modelUnit {
+      this.RevealAligned("cross-layer position rejected | " + report + " | candidate " + ToString(position.X) + "," + ToString(position.Y));
+      return;
+    };
+    this.m_container.SetScale(Vector2(nativeUnit, nativeUnit));
+    if position.X < 0.0 || position.Y < 0.0 || position.X + width > bounds.X || position.Y + height > bounds.Y {
       this.m_container.SetAnchor(inkEAnchor.Centered);
       this.m_container.SetAnchorPoint(Vector2(0.5, 0.5));
       this.m_container.SetRenderTransformPivot(Vector2(0.5, 0.5));
       this.m_container.SetTranslation(0.0, 0.0);
-      this.RevealAligned("centered");
-      return;
-    };
-    if this.m_alignStep == 0 {
+      this.m_alignmentDiagnostic = "native centered | " + report;
+    } else {
       this.m_container.SetAnchor(inkEAnchor.TopLeft);
       this.m_container.SetAnchorPoint(Vector2(0.0, 0.0));
       this.m_container.SetRenderTransformPivot(Vector2(0.0, 0.0));
-      this.m_container.SetScale(Vector2(unit, unit));
-      this.m_container.SetTranslation(targetLocal.X, targetLocal.Y);
-      this.m_alignedPosition = targetLocal;
-      this.m_initialPanelPosition = Vector2(panelRect.Left, panelRect.Top);
-      this.m_initialPanelSize = Vector2(panelRect.Right - panelRect.Left, panelRect.Bottom - panelRect.Top);
-      this.m_alignStep = 1;
-      return;
+      this.m_container.SetTranslation(position.X, position.Y);
+      this.m_alignmentDiagnostic = "native parent aligned | " + report + " | position " + ToString(position.X) + "," + ToString(position.Y);
     };
-    // Wait for the new layout sample rather than correcting against stale geometry.
-    let changed = AbsF(panelRect.Left - this.m_initialPanelPosition.X) > 0.25 || AbsF(panelRect.Top - this.m_initialPanelPosition.Y) > 0.25
-      || AbsF(panelRect.Right - panelRect.Left - this.m_initialPanelSize.X) > 0.25 || AbsF(panelRect.Bottom - panelRect.Top - this.m_initialPanelSize.Y) > 0.25;
-    if !changed {
-      if this.m_alignAge >= 0.12 || (AbsF(panelRect.Left - target.X) <= 0.5 && AbsF(panelRect.Top - target.Y) <= 0.5) {
-        this.RevealAligned("native target " + ToString(target.X) + "," + ToString(target.Y) + " | unchanged sample | unit " + ToString(unit));
-      };
-      return;
-    };
-    // Compensate for any remaining layer/layout origin offset after one draw.
-    let drawn = WidgetUtils.GlobalToLocal(root, Vector2(panelRect.Left, panelRect.Top));
-    let correction = Vector2(targetLocal.X - drawn.X, targetLocal.Y - drawn.Y);
-    let corrected = Vector2(this.m_alignedPosition.X + correction.X, this.m_alignedPosition.Y + correction.Y);
-    if AbsF(correction.X) <= 64.0 * unit && AbsF(correction.Y) <= 64.0 * unit
-      && corrected.X >= 0.0 && corrected.Y >= 0.0 && corrected.X + width <= bounds.X && corrected.Y + height <= bounds.Y {
-      this.m_container.SetTranslation(corrected.X, corrected.Y);
-    };
-    this.RevealAligned("native target " + ToString(target.X) + "," + ToString(target.Y) + " | measured " + ToString(panelRect.Left) + "," + ToString(panelRect.Top) + " | correction " + ToString(correction.X) + "," + ToString(correction.Y) + " | unit " + ToString(unit));
+    this.m_alignStep = 1;
   }
 
   // The game's ordinary hints are hidden while the modal owns input.

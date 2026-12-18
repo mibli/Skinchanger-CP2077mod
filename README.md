@@ -48,7 +48,7 @@ default contextual hotkey; the native bottom-right button-hint list uses a
 dedicated V / Change appearance keycap row over eligible equipped items or tabs.
 The titleless compact picker uses the SKIN tab's left edge and equipped tile's top edge as its anchor, centers when
 space is limited, and does not dim the inventory. It preserves native notification
-scaling and uses the actual drawn tile bounds for alignment and its height as the scale reference (313 x 98 weapon
+scaling and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the original layout model when transforms disagree) (313 x 98 weapon
 and 96 x 98 scope cells at the 1080p reference). The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The popup releases its whole widget tree on dismissal;
 the Close control is right aligned beside the shared caption inside the opaque, native vector-beveled picker body. It has a frame only on hover. The applied or focused
 finish name is shown in a shared caption below the grid. The V hint uses a literal keycap and the vanilla
