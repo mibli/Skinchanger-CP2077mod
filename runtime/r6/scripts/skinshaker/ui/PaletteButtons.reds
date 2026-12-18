@@ -308,6 +308,8 @@ public class SSPaletteTab extends CustomButton {
 
   public func LeftEdge() -> Float { return this.m_x + this.m_w + 4.0; }
 
+  public func HasTarget() -> Bool { return IsDefined(this.m_trackingTile); }
+
   public func IsSettled() -> Bool {
     return this.m_sample && this.m_stable >= 0.09 && this.m_alpha >= 1.0 && SSPaletteUI.Visible(this.m_root);
   }
@@ -419,15 +421,32 @@ private final func SSRequestPalette(scopeMode: Bool) -> Bool {
   return service.RequestOpen(this, command);
 }
 
-// Match only the native tile currently under the cursor, or our own hovered
-// button. Do not fall back to an arbitrary selected item in the inventory.
+// Record the identity of the last real item focus, independently of tab
+// settling and transient native hover-out / hover-in refreshes.
 @addMethod(InventoryWeaponItemChooser)
-public final func SSTargetMode(target: wref<inkWidget>) -> Int32 {
-  if IsDefined(this.ssScopePalette) && this.ssScopePalette.IsSettled()
-    && (this.ssScopePalette.IsHovered() || SSPaletteUI.Contains(this.ssScopeTile, target)) { return 2; };
-  if IsDefined(this.ssWeaponPalette) && this.ssWeaponPalette.IsSettled()
-    && (this.ssWeaponPalette.IsHovered() || SSPaletteUI.Contains(this.ssWeaponTile, target)) { return 1; };
+public final func SSModeForTile(target: wref<inkWidget>) -> Int32 {
+  if !IsDefined(target) { return 0; };
+  if SSPaletteUI.Contains(this.ssScopeTile, target) { return 2; };
+  if SSPaletteUI.Contains(this.ssWeaponTile, target) { return 1; };
   return 0;
+}
+
+@addMethod(InventoryWeaponItemChooser)
+public final func SSHoveredTabMode() -> Int32 {
+  if IsDefined(this.ssScopePalette) && this.ssScopePalette.IsSettled() && this.ssScopePalette.IsHovered() { return 2; };
+  if IsDefined(this.ssWeaponPalette) && this.ssWeaponPalette.IsSettled() && this.ssWeaponPalette.IsHovered() { return 1; };
+  return 0;
+}
+
+@addMethod(InventoryWeaponItemChooser)
+public final func SSFocusIdentity(mode: Int32) -> ItemID {
+  return mode == 2 ? this.ssScopeID : this.ssWeaponID;
+}
+
+@addMethod(InventoryWeaponItemChooser)
+public final func SSFocusMatches(mode: Int32, id: ItemID) -> Bool {
+  if (mode != 1 && mode != 2) || !ItemID.IsValid(id) || this.SSFocusIdentity(mode) != id { return false; };
+  return mode == 2 ? IsDefined(this.ssScopePalette) : IsDefined(this.ssWeaponPalette);
 }
 
 @addMethod(InventoryWeaponItemChooser)

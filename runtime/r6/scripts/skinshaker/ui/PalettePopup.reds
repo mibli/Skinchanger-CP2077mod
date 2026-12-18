@@ -974,6 +974,8 @@ public class SSPalettePopup extends InMenuPopup {
   // Register only while this popup exists, before native inventory dispatch.
   // Never construct, destroy or redraw widgets in the input callbacks.
   protected cb func OnAttach() {
+    let service = SSPaletteService.Get();
+    if IsDefined(service) { service.ObserveNativeLayer(this.GetGameController(), this.GetRootWidget()); };
     this.TraceNative("OnAttach");
     super.OnAttach();
     if !this.m_captureRegistered {
@@ -1111,7 +1113,7 @@ public class SSPalettePopup extends InMenuPopup {
     let service = SSPaletteService.Get();
     this.TraceNative("orphan cleanup before token reset");
     // Only the token owned by this exact popup may be released, once.
-    if IsDefined(this.m_notificationToken) && IsDefined(service) && service.NativeOwnQueuePresent() {
+    if IsDefined(this.m_notificationToken) && IsDefined(service) && service.NativeOwnTokenMayRemain() {
       super.OnHidden();
     } else {
       this.ResetGameController();

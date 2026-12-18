@@ -45,7 +45,7 @@ and border; the original appearance retains the normal red styling.
 Click a tab, or press **V** while the mouse or virtual cursor is on
 the actual equipped weapon/attachment tile or its SKIN tab. V is the
 default contextual hotkey; the native bottom-right button-hint list uses a
-dedicated V / Change appearance keycap row over eligible equipped items or tabs.
+dedicated V / Change appearance keycap row for the last focused eligible equipped item or tab. Transient hover-out events do not clear focus; focusing another item, changing the targeted item identity or leaving the detail screen does. The hotkey uses the same validated item identity.
 The titleless compact picker uses the SKIN tab's left edge and equipped tile's top edge as its anchor, centers when
 space is limited, and does not dim the inventory. It preserves native notification
 scaling and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the original layout model when transforms disagree) (313 x 98 weapon
@@ -56,7 +56,7 @@ hint rows are temporarily hidden while the picker is open, replaced by Enter App
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
 consumed while it is open. Arrow keys move focus on press, Enter confirms,
-C or Esc cancels, and clicking outside dismisses the picker. Closing fades the content panel over 60 ms while the native notification and its input shield remain active. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V during the close transition queues reopening the same validated item after native teardown. Requests wait for Codeware's notification queue and native container to both be empty for at least 50 ms; if that does not happen within 1.5 seconds, the request expires. The modal trace records native layer transitions and unexpected uninitialization, including cleanup of an orphan's own notification token.
+C or Esc cancels, and clicking outside dismisses the picker. Closing fades the content panel over 60 ms while the native notification and its input shield remain active. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. The modal trace records native layer transitions and unexpected uninitialization, including cleanup of an orphan's own notification token.
 Red marks unapplied focus, teal marks the applied finish and bright cyan marks applied focus. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
 column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).

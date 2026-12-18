@@ -38,7 +38,11 @@ public class SSPaletteService extends ScriptableService {
   private let m_postGuardHits: Int32;
   private let m_confirmGuard: Float;
   private let m_openCooldown: Float;
-  private let m_nativeProbe: ref<SSPaletteNativeProbe>;
+  private let m_nativeNotifications: wref<inkCompoundWidget>;
+  private let m_lastNativeParent: wref<inkWidget>;
+  private let m_lastNativeWrapper: wref<inkWidget>;
+  private let m_nativeBaseline: Int32;
+  private let m_nativeObserved: Bool;
   private let m_nativeReadyAge: Float;
   private let m_nativeWasReady: Bool;
   private let m_openWaitAge: Float;
@@ -67,9 +71,13 @@ public class SSPaletteService extends ScriptableService {
   private let m_hintController: wref<ButtonHints>;
   private let m_hintRetry: Float;
   private let m_hintDiagnostic: String;
-  private let m_hintFailed: wref<ButtonHints>;
   private let m_consumed: Int32;
   private let m_hoveredTile: wref<inkWidget>;
+  private let m_focusOwner: wref<InventoryWeaponItemChooser>;
+  private let m_focusMode: Int32;
+  private let m_focusItem: ItemID;
+  private let m_lastTabOwner: wref<InventoryWeaponItemChooser>;
+  private let m_lastTabMode: Int32;
   private let m_inputDiagnostic: String;
   private let m_update: wref<InventoryItemModeLogicController>;
   private let m_openOwner: wref<InventoryWeaponItemChooser>;
@@ -126,14 +134,77 @@ public class SSPaletteService extends ScriptableService {
 
   public func IsReady() -> Bool { return this.m_ready; }
   public func CanOpen() -> Bool { return this.m_ready && this.m_openCooldown <= 0.0 && !IsDefined(this.m_popup) && !IsDefined(this.m_pending) && !IsDefined(this.m_openCommand); }
-  private func NativeProbe() -> ref<SSPaletteNativeProbe> {
-    if !IsDefined(this.m_nativeProbe) { this.m_nativeProbe = new SSPaletteNativeProbe(); };
-    return this.m_nativeProbe;
+  // Observe the actual native host supplied by Codeware to our popup.
+  // The first open must not depend on a private reflection probe.
+  public func ObserveNativeLayer(host: wref<inkGameController>, root: wref<inkWidget>) -> Void {
+    if !IsDefined(host) || !IsDefined(root) { return; };
+    let notifications: wref<inkCompoundWidget> = host.GetChildWidgetByPath(n"NotificationsContainer") as inkCompoundWidget;
+    let wrapper = root.GetParentWidget();
+    let parent: wref<inkWidget>;
+    if IsDefined(wrapper) { parent = wrapper.GetParentWidget(); };
+    if !IsDefined(notifications) && IsDefined(parent) { notifications = parent.GetParentWidget() as inkCompoundWidget; };
+    if !IsDefined(notifications) { this.TraceModal("native layer not observable at attach"); return; };
+    if !this.m_nativeObserved || !Equals(this.m_nativeNotifications, notifications) {
+      this.m_nativeBaseline = notifications.GetNumChildren() - 1;
+      if this.m_nativeBaseline < 0 { this.m_nativeBaseline = 0; };
+    };
+    this.m_nativeNotifications = notifications;
+    this.m_lastNativeParent = parent;
+    this.m_lastNativeWrapper = wrapper;
+    this.m_nativeObserved = true;
+    this.TraceModal("observed native notification layer");
   }
 
-  public func NativeOwnQueuePresent() -> Bool {
+  private func OldNativeParentPresent() -> Bool {
+    if !IsDefined(this.m_nativeNotifications) || !IsDefined(this.m_lastNativeParent) { return false; };
+    let i = 0;
+    while i < this.m_nativeNotifications.GetNumChildren() && i < 32 {
+      let child = this.m_nativeNotifications.GetWidget(i);
+      if Equals(child, this.m_lastNativeParent) { return true; };
+      i += 1;
+    };
+    return false;
+  }
+
+  private func NativeLayerReady() -> Bool {
     let manager = CustomPopupManager.GetInstance();
-    return IsDefined(manager) && this.NativeProbe().OwnQueuePresent(manager);
+    if !IsDefined(manager) || !manager.IsInitialized() { return false; };
+    if !IsDefined(this.m_nativeNotifications) { return true; };
+    if this.OldNativeParentPresent() { return false; };
+    return this.m_nativeNotifications.GetNumChildren() <= this.m_nativeBaseline;
+  }
+
+  public func NativeOwnTokenMayRemain() -> Bool {
+    // Never touch any foreign modal. Only the orphan's own token is eligible,
+    // and only if a native notification child remains beyond the baseline.
+    return IsDefined(this.m_orphan) && IsDefined(this.m_nativeNotifications) && this.m_nativeNotifications.GetNumChildren() > this.m_nativeBaseline;
+  }
+
+  private func NativeState() -> String {
+    if !IsDefined(this.m_nativeNotifications) { return "native layer not yet observed (first open allowed)"; };
+    let count = this.m_nativeNotifications.GetNumChildren();
+    let report = "native children=" + ToString(count) + " baseline=" + ToString(this.m_nativeBaseline);
+    report += " | old parent listed=" + ToString(this.OldNativeParentPresent());
+    report += " | old wrapper attached=" + ToString(IsDefined(this.m_lastNativeWrapper) && IsDefined(this.m_lastNativeWrapper.GetParentWidget()));
+    let i = 0;
+    while i < count && i < 8 {
+      let widget = this.m_nativeNotifications.GetWidget(i);
+      if IsDefined(widget) {
+        report += " [" + NameToString(widget.GetName()) + " visible=" + ToString(widget.IsVisible()) + " opacity=" + ToString(widget.GetOpacity());
+        let compound = widget as inkCompoundWidget;
+        if IsDefined(compound) {
+          let j = 0;
+          while j < compound.GetNumChildren() && j < 8 {
+            let child = compound.GetWidget(j);
+            if IsDefined(child) { report += " / " + NameToString(child.GetName()) + " visible=" + ToString(child.IsVisible()) + " opacity=" + ToString(child.GetOpacity()); };
+            j += 1;
+          };
+        };
+        report += "]";
+      };
+      i += 1;
+    };
+    return report;
   }
 
   public func TraceModal(message: String) -> Void {
@@ -143,16 +214,14 @@ public class SSPaletteService extends ScriptableService {
 
   public func ModalTrace() -> String {
     let report = "Modal=" + ToString(IsDefined(this.m_popup)) + " | orphan=" + ToString(IsDefined(this.m_orphan)) + " | pending open=" + ToString(IsDefined(this.m_openCommand)) + " | ready age=" + ToString(this.m_nativeReadyAge) + " | nav guard=" + ToString(this.m_navGuard) + " | confirm guard=" + ToString(this.m_confirmGuard);
-    let manager = CustomPopupManager.GetInstance();
-    if IsDefined(manager) { report += "\nNative: " + this.NativeProbe().State(manager); };
+    report += "\nNative: " + this.NativeState();
     let line: String;
     for line in this.m_trace { report += "\n" + line; };
     return report;
   }
 
   public func TraceNative(message: String) -> Void {
-    let manager = CustomPopupManager.GetInstance();
-    this.TraceModal(message + " | " + (IsDefined(manager) ? this.NativeProbe().State(manager) : "manager unavailable"));
+    this.TraceModal(message + " | " + this.NativeState());
   }
 
   public func MarkOrphan(popup: ref<SSPalettePopup>) -> Void {
@@ -274,8 +343,49 @@ public class SSPaletteService extends ScriptableService {
     return StrLen(report) > 0 ? report : "Open an equipped weapon's detail screen first.";
   }
 
+  private func SetFocus(owner: wref<InventoryWeaponItemChooser>, mode: Int32) -> Void {
+    this.m_focusOwner = owner;
+    this.m_focusMode = mode;
+    if IsDefined(owner) && mode > 0 { this.m_focusItem = owner.SSFocusIdentity(mode); };
+  }
+
+  private func FocusFromTile(tile: wref<inkWidget>) -> Void {
+    let rightMode: Int32;
+    let leftMode: Int32;
+    if IsDefined(this.m_right) { rightMode = this.m_right.SSModeForTile(tile); };
+    if IsDefined(this.m_left) { leftMode = this.m_left.SSModeForTile(tile); };
+    if rightMode > 0 && leftMode == 0 { this.SetFocus(this.m_right, rightMode); } else {
+      if leftMode > 0 && rightMode == 0 { this.SetFocus(this.m_left, leftMode); } else { this.SetFocus(null, 0); };
+    };
+  }
+
   public func HoverTile(host: wref<gameuiInventoryGameController>, tile: wref<inkWidget>) -> Void {
-    if this.IsScreenHost(host) { this.m_hoveredTile = tile; };
+    // Hover-out may be synthetic (tile refresh or opening a tooltip).
+    // Only a new real item focus supersedes the last one.
+    if !this.IsScreenHost(host) || !IsDefined(tile) || IsDefined(this.m_popup) { return; };
+    this.m_hoveredTile = tile;
+    this.FocusFromTile(tile);
+  }
+
+  private func UpdateFocusedTab() -> Void {
+    if !IsDefined(this.m_focusOwner) && IsDefined(this.m_hoveredTile) { this.FocusFromTile(this.m_hoveredTile); };
+    let rightMode: Int32;
+    let leftMode: Int32;
+    let owner: wref<InventoryWeaponItemChooser>;
+    let mode: Int32;
+    if IsDefined(this.m_right) { rightMode = this.m_right.SSHoveredTabMode(); };
+    if IsDefined(this.m_left) { leftMode = this.m_left.SSHoveredTabMode(); };
+    if rightMode > 0 && leftMode == 0 { owner = this.m_right; mode = rightMode; };
+    if leftMode > 0 && rightMode == 0 { owner = this.m_left; mode = leftMode; };
+    if IsDefined(owner) && (!Equals(owner, this.m_lastTabOwner) || mode != this.m_lastTabMode) {
+      this.SetFocus(owner, mode);
+    };
+    this.m_lastTabOwner = owner;
+    this.m_lastTabMode = mode;
+  }
+
+  private func FocusValid() -> Bool {
+    return IsDefined(this.m_focusOwner) && (Equals(this.m_focusOwner, this.m_right) || Equals(this.m_focusOwner, this.m_left)) && this.m_focusOwner.SSFocusMatches(this.m_focusMode, this.m_focusItem);
   }
 
   public func SetGeometryDiagnostic(message: String) -> Void { this.m_geometryDiagnostic = message; }
@@ -392,13 +502,7 @@ public class SSPaletteService extends ScriptableService {
       return;
     };
     this.RestoreHints();
-    let rightMode: Int32;
-    let leftMode: Int32;
-    if this.CanOpen() && this.m_layoutReady {
-      if IsDefined(this.m_right) { rightMode = this.m_right.SSTargetMode(this.m_hoveredTile); };
-      if IsDefined(this.m_left) { leftMode = this.m_left.SSTargetMode(this.m_hoveredTile); };
-    };
-    let show = (rightMode > 0 && leftMode == 0) || (leftMode > 0 && rightMode == 0);
+    let show = this.m_layoutReady && this.FocusValid();
     if !show || !IsDefined(active) {
       this.RemoveHint();
       this.m_hintRetry = 0.0;
@@ -411,8 +515,13 @@ public class SSPaletteService extends ScriptableService {
       this.m_hintDiagnostic = "native hints unavailable";
       return;
     };
-    if Equals(this.m_hintFailed, hints) { this.m_hintDiagnostic = "native row not uniquely captured"; return; };
-    if IsDefined(this.m_hintRow) && Equals(this.m_hintController, hints) && IsDefined(this.m_hintRow.GetParentWidget()) { return; };
+    let holder = hints.SSPickerHintHolder();
+    if IsDefined(holder) && IsDefined(this.m_hintRow) && Equals(this.m_hintController, hints) && Equals(this.m_hintRow.GetParentWidget(), holder) {
+      this.m_hintRow.SetVisible(true);
+      if IsDefined(hints.GetRootWidget()) { hints.GetRootWidget().SetVisible(true); };
+      this.m_hintDiagnostic = "V keycap retained for focused item";
+      return;
+    };
     this.RemoveHint();
     if this.m_hintRetry > 0.0 { this.m_hintRetry -= step; return; };
     let row = hints.SSCreateAppearanceHint();
@@ -423,7 +532,7 @@ public class SSPaletteService extends ScriptableService {
       this.m_hintRetry = 0.10;
     } else {
       this.m_hintDiagnostic = "hint holder unavailable";
-      this.m_hintFailed = hints;
+      this.m_hintRetry = 0.15;
     };
   }
 
@@ -438,18 +547,10 @@ public class SSPaletteService extends ScriptableService {
     };
     if !Equals(key, EInputKey.IK_V) { return; };
     if !this.CanOpen() { this.m_inputDiagnostic = "V received; palette busy"; return; };
-    let rightMode: Int32;
-    let leftMode: Int32;
-    if IsDefined(this.m_right) { rightMode = this.m_right.SSTargetMode(this.m_hoveredTile); };
-    if IsDefined(this.m_left) { leftMode = this.m_left.SSTargetMode(this.m_hoveredTile); };
-    if rightMode > 0 && leftMode == 0 && this.m_right.SSRequestHotkey(rightMode) {
-      this.m_inputDiagnostic = rightMode == 2 ? "V: primary scope" : "V: primary weapon";
+    if this.FocusValid() && this.m_focusOwner.SSRequestHotkey(this.m_focusMode) {
+      this.m_inputDiagnostic = this.m_focusMode == 2 ? "V: focused scope" : "V: focused weapon";
     } else {
-      if leftMode > 0 && rightMode == 0 && this.m_left.SSRequestHotkey(leftMode) {
-        this.m_inputDiagnostic = leftMode == 2 ? "V: secondary scope" : "V: secondary weapon";
-      } else {
-        this.m_inputDiagnostic = "V received; no unique settled target";
-      };
+      this.m_inputDiagnostic = "V received; no unique settled target";
     };
   }
 
@@ -463,9 +564,11 @@ public class SSPaletteService extends ScriptableService {
     this.m_screenHost = host;
     host.SSRegisterPaletteGuard();
     this.m_hostConsumed = 0;
-    this.m_hintFailed = null;
     this.m_consumed = 0;
     this.m_hoveredTile = null;
+    this.SetFocus(null, 0);
+    this.m_lastTabOwner = null;
+    this.m_lastTabMode = 0;
     this.m_rawKey = EInputKey.IK_None;
     this.m_closeHeldKey = EInputKey.IK_None;
     ArrayClear(this.m_heldDirections);
@@ -520,6 +623,9 @@ public class SSPaletteService extends ScriptableService {
     this.m_layoutReady = false;
     this.m_layoutRetries = 0;
     this.m_hoveredTile = null;
+    this.SetFocus(null, 0);
+    this.m_lastTabOwner = null;
+    this.m_lastTabMode = 0;
     this.m_rawKey = EInputKey.IK_None;
     this.m_closeHeldKey = EInputKey.IK_None;
     ArrayClear(this.m_heldDirections);
@@ -595,8 +701,7 @@ public class SSPaletteService extends ScriptableService {
     if step <= 0.0 { step = 0.016; };
     if step > 0.05 { step = 0.05; };
     this.m_traceTime += step;
-    let manager = CustomPopupManager.GetInstance();
-    let nativeReady = IsDefined(this.m_screenHost) && IsDefined(manager) && this.NativeProbe().Ready(manager);
+    let nativeReady = IsDefined(this.m_screenHost) && this.NativeLayerReady();
     if !Equals(this.m_nativeWasReady, nativeReady) {
       this.m_nativeWasReady = nativeReady;
       if IsDefined(this.m_screenHost) { this.TraceNative(nativeReady ? "native layer ready" : "native layer busy"); };
@@ -644,6 +749,7 @@ public class SSPaletteService extends ScriptableService {
           this.m_reopenCommand = null;
         };
       };
+      if !IsDefined(this.m_popup) { this.UpdateFocusedTab(); };
       this.ProcessRawKey();
     };
     // Finish a queued native detach even if the inventory has just exited.
@@ -659,9 +765,8 @@ public class SSPaletteService extends ScriptableService {
         this.m_openOwner = null;
         this.m_openCommand = null;
       } else {
-        // Codeware's queue list can be cleared before the native child is
-        // removed. Require a genuinely empty notification layer for two
-        // update passes, not just a null SkinShaker popup reference.
+        // Wait for the observed native wrapper and notification parent
+        // to detach, not merely for our own popup flag to clear.
         if !IsDefined(this.m_popup) && this.m_nativeReadyAge >= 0.05 && this.m_openCooldown <= 0.0 && !IsDefined(this.m_pending) {
           let owner = this.m_openOwner;
           let openCommand = this.m_openCommand;
@@ -744,75 +849,5 @@ public abstract class SSPaletteItems {
       result = SSInventoryVariants.GetScopeVariants(SSRecordNames.Of(ItemID.GetTDBID(id)));
     };
     return result;
-  }
-}
-
-
-// Read-only Codeware reflection; namespaced mod classes cannot be annotation
-// targets in the REDscript compiler. Cache property descriptors, not values.
-public class SSPaletteNativeProbe extends IScriptable {
-  private let m_queueProp: ref<ReflectionProp>;
-  private let m_containerProp: ref<ReflectionProp>;
-
-  private func Resolve(manager: ref<CustomPopupManager>) -> Bool {
-    if !IsDefined(manager) { return false; };
-    if !IsDefined(this.m_queueProp) || !IsDefined(this.m_containerProp) {
-      let cls = Reflection.GetClassOf(manager);
-      if !IsDefined(cls) { return false; };
-      this.m_queueProp = cls.GetProperty(n"m_notificationQueues");
-      this.m_containerProp = cls.GetProperty(n"m_notificationsContainer");
-    };
-    return IsDefined(this.m_queueProp) && IsDefined(this.m_containerProp);
-  }
-
-  private func Read(manager: ref<CustomPopupManager>, out queues: array<CName>, out container: wref<inkCompoundWidget>) -> Bool {
-    if !this.Resolve(manager) { return false; };
-    queues = FromVariant<array<CName>>(this.m_queueProp.GetValue(manager));
-    container = FromVariant<wref<inkCompoundWidget>>(this.m_containerProp.GetValue(manager));
-    return true;
-  }
-
-  public func Ready(manager: ref<CustomPopupManager>) -> Bool {
-    if !IsDefined(manager) || !manager.IsInitialized() { return false; };
-    let queues: array<CName>;
-    let container: wref<inkCompoundWidget>;
-    return this.Read(manager, queues, container) && IsDefined(container) && ArraySize(queues) == 0 && container.GetNumChildren() == 0;
-  }
-
-  public func OwnQueuePresent(manager: ref<CustomPopupManager>) -> Bool {
-    let queues: array<CName>;
-    let container: wref<inkCompoundWidget>;
-    return this.Read(manager, queues, container) && ArrayContains(queues, n"menu_popup");
-  }
-
-  public func State(manager: ref<CustomPopupManager>) -> String {
-    let queues: array<CName>;
-    let container: wref<inkCompoundWidget>;
-    if !this.Read(manager, queues, container) { return "Codeware reflection properties unavailable"; };
-    let report = "queues=" + ToString(ArraySize(queues));
-    let queue: CName;
-    for queue in queues { report += " " + NameToString(queue); };
-    if !IsDefined(container) { return report + " | no notification container"; };
-    let count = container.GetNumChildren();
-    report += " | native children=" + ToString(count);
-    let i = 0;
-    while i < count && i < 8 {
-      let widget = container.GetWidget(i);
-      if IsDefined(widget) {
-        report += " [" + NameToString(widget.GetName()) + " visible=" + ToString(widget.IsVisible()) + " opacity=" + ToString(widget.GetOpacity());
-        let compound = widget as inkCompoundWidget;
-        if IsDefined(compound) {
-          let j = 0;
-          while j < compound.GetNumChildren() && j < 8 {
-            let child = compound.GetWidget(j);
-            if IsDefined(child) { report += " / " + NameToString(child.GetName()) + " visible=" + ToString(child.IsVisible()) + " opacity=" + ToString(child.GetOpacity()); };
-            j += 1;
-          };
-        };
-        report += "]";
-      };
-      i += 1;
-    };
-    return report;
   }
 }
