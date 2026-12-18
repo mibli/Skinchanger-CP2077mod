@@ -61,7 +61,7 @@ public abstract class SSPaletteShapes {
   }
 
   public static func Path() -> ResRef {
-    return ResRef.FromString("skinshaker_palette_shapes_v6.inkshapecollection");
+    return ResRef.FromString("skinshaker_palette_shapes_v7.inkshapecollection");
   }
 
   private static func BevelName(w: Float, h: Float, leftCut: Float, rightCut: Float) -> CName {
@@ -90,24 +90,44 @@ public abstract class SSPaletteShapes {
     SSPaletteShapes.AddPreset(presets, SSPaletteShapes.BevelName(w, h, leftCut, rightCut), points);
   }
 
-  // Two physical pixels of corner radius in the 2x native hint layout.
-  private static func AddRoundedKey(out presets: array<inkShapePreset>, name: CName, w: Float, h: Float) -> Void {
-    let points: array<Vector2> = [
-      Vector2(4.0, 0.0), Vector2(w - 4.0, 0.0), Vector2(w - 1.17, 1.17), Vector2(w, 4.0),
-      Vector2(w, h - 4.0), Vector2(w - 1.17, h - 1.17), Vector2(w - 4.0, h), Vector2(4.0, h),
-      Vector2(1.17, h - 1.17), Vector2(0.0, h - 4.0), Vector2(0.0, 4.0), Vector2(1.17, 1.17)
-    ];
-    SSPaletteShapes.AddPreset(presets, name, points);
+  // The frame is a true one-unit inset ring, decomposed into six convex
+  // vector bands. No full-size red backing, transparent hole, or Ink
+  // stroke expansion is needed. The 45-degree miters use sqrt(2)-1.
+  private static func FrameName(w: Float, h: Float, edge: Int32) -> CName {
+    return StringToName("SSF_" + ToString(Cast<Int32>(w * 1000.0 + 0.5)) + "_" + ToString(Cast<Int32>(h * 1000.0 + 0.5)) + "_" + ToString(edge));
   }
 
-  public static func Keycap(parent: wref<inkCompoundWidget>, y: Float, w: Float, h: Float, name: CName, edge: HDRColor, fill: HDRColor) -> Void {
-    let service = SSPaletteService.Get();
-    if IsDefined(service) && service.ShapeResourceReady() {
-      SSPaletteShapes.Preset(parent, 0.0, y, w, h, name, edge);
-    } else {
-      SSPaletteShapes.Rect(parent, 0.0, y, w, h, edge);
-    };
-    SSPaletteShapes.Rect(parent, 4.0, y + 4.0, w - 8.0, h - 8.0, fill);
+  private static func AddWindowFrame(out presets: array<inkShapePreset>, w: Float, h: Float) -> Void {
+    let m = 0.414214;
+    let r = 26.0 + m;
+    let l = 7.0 + m;
+    let bottom = w - 33.0;
+    // Every preset uses its own local bounds, matching the size supplied
+    // by DrawWindowFrame. All edges share exact miter endpoints.
+    SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(w, h, 0),
+      [Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w - 1.0, 1.0), Vector2(1.0, 1.0)]);
+    SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(w, h, 1),
+      [Vector2(1.0, 0.0), Vector2(1.0, h - 26.0), Vector2(0.0, h - r), Vector2(0.0, 1.0)]);
+    SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(w, h, 2),
+      [Vector2(r, m), Vector2(m, r), Vector2(0.0, r - 1.0), Vector2(r - 1.0, 0.0)]);
+    SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(w, h, 3),
+      [Vector2(bottom, 1.0), Vector2(0.0, 1.0), Vector2(m, 0.0), Vector2(bottom - m, 0.0)]);
+    SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(w, h, 4),
+      [Vector2(7.0, l), Vector2(0.0, m), Vector2(1.0, 0.0), Vector2(l, l - 1.0)]);
+    SSPaletteShapes.AddPreset(presets, SSPaletteShapes.FrameName(w, h, 5),
+      [Vector2(0.0, h - 7.0), Vector2(0.0, 0.0), Vector2(1.0, 1.0), Vector2(1.0, h - l)]);
+  }
+
+  private static func DrawWindowFrame(parent: wref<inkCompoundWidget>, w: Float, h: Float, tint: HDRColor) -> Void {
+    let m = 0.414214;
+    let r = 26.0 + m;
+    let l = 7.0 + m;
+    SSPaletteShapes.Preset(parent, 0.0, 0.0, w, 1.0, SSPaletteShapes.FrameName(w, h, 0), tint).SetName(n"SSFrameTop");
+    SSPaletteShapes.Preset(parent, w - 1.0, 0.0, 1.0, h - 26.0, SSPaletteShapes.FrameName(w, h, 1), tint).SetName(n"SSFrameRight");
+    SSPaletteShapes.Preset(parent, w - r, h - r, r, r, SSPaletteShapes.FrameName(w, h, 2), tint).SetName(n"SSFrameRightCut");
+    SSPaletteShapes.Preset(parent, 7.0, h - 1.0, w - 33.0, 1.0, SSPaletteShapes.FrameName(w, h, 3), tint).SetName(n"SSFrameBottom");
+    SSPaletteShapes.Preset(parent, 0.0, h - l, l, l, SSPaletteShapes.FrameName(w, h, 4), tint).SetName(n"SSFrameLeftCut");
+    SSPaletteShapes.Preset(parent, 0.0, 0.0, 1.0, h - 7.0, SSPaletteShapes.FrameName(w, h, 5), tint).SetName(n"SSFrameLeft");
   }
 
   public static func Prepare() -> ref<ResourceToken> {
@@ -131,7 +151,7 @@ public abstract class SSPaletteShapes {
           while scroll < 2 {
             let width = 23.0 + columns * (w + 4.0) - 4.0 + (scroll == 0 ? 7.0 : 17.0);
             SSPaletteShapes.AddBevel(presets, width, h, 7.0, 26.0);
-            SSPaletteShapes.AddBevel(presets, width - 2.0, h - 2.0, 6.414214, 25.414214);
+            SSPaletteShapes.AddWindowFrame(presets, width, h);
             scroll += 1;
           };
           SSPaletteShapes.AddBevel(presets, 14.0, h - 2.0, 6.414214, 0.0);
@@ -149,9 +169,6 @@ public abstract class SSPaletteShapes {
         tabHeight += 1;
       };
       SSPaletteShapes.AddPreset(presets, n"SSDecal", [Vector2(20.0, 0.0), Vector2(20.0, 8.0), Vector2(8.0, 20.0), Vector2(0.0, 20.0)]);
-      SSPaletteShapes.AddRoundedKey(presets, n"SSKeyV", 58.0, 58.0);
-      SSPaletteShapes.AddRoundedKey(presets, n"SSKeyEsc", 60.0, 46.0);
-      SSPaletteShapes.AddRoundedKey(presets, n"SSKeyEnter", 84.0, 46.0);
       resource.presets = presets;
       if !depot.WriteFileResource(path, resource) { return null; };
     };
@@ -190,18 +207,28 @@ public abstract class SSPaletteShapes {
     return SSPaletteShapes.Rect(parent, x, y, w, h, tint);
   }
 
-  // The proven native nested silhouette. The whole panel stays effectively
-  // transparent during its first draw passes to avoid exposing the red backing.
+  // Explicit back-to-front chrome ordering, independent of the modal
+  // content: opaque dark background, margin fill, foreground frame, divider.
   public static func Window(parent: wref<inkCompoundWidget>, w: Float, h: Float, edge: HDRColor, fill: HDRColor) -> Void {
+    parent.SetChildOrder(inkEChildOrder.Forward);
+    let margin = new HDRColor(0.282353, 0.109804, 0.141176, 1.0);
+    let divider = new HDRColor(0.482353, 0.145098, 0.149020, 1.0);
     let service = SSPaletteService.Get();
     if IsDefined(service) && service.ShapeResourceReady() {
-      let name = SSPaletteShapes.BevelName(w, h, 7.0, 26.0);
-      SSPaletteShapes.Preset(parent, 0.0, 0.0, w, h, name, edge);
-      SSPaletteShapes.Bevel(parent, 1.0, 1.0, w - 2.0, h - 2.0, 6.414214, 25.414214, fill);
-      return;
+      SSPaletteShapes.Bevel(parent, 0.0, 0.0, w, h, 7.0, 26.0, fill).SetName(n"SSChromeBackground");
+      SSPaletteShapes.Bevel(parent, 1.0, 1.0, 14.0, h - 2.0, 6.414214, 0.0, margin).SetName(n"SSChromeMargin");
+      SSPaletteShapes.DrawWindowFrame(parent, w, h, edge);
+    } else {
+      SSPaletteShapes.Rect(parent, 0.0, 0.0, w, h, fill).SetName(n"SSChromeBackground");
+      SSPaletteShapes.Rect(parent, 1.0, 1.0, 14.0, h - 2.0, margin).SetName(n"SSChromeMargin");
+      SSPaletteShapes.Rect(parent, 0.0, 0.0, w, 1.0, edge).SetName(n"SSFrameTop");
+      SSPaletteShapes.Rect(parent, w - 1.0, 0.0, 1.0, h, edge).SetName(n"SSFrameRight");
+      SSPaletteShapes.Rect(parent, 0.0, h - 1.0, w, 1.0, edge).SetName(n"SSFrameBottom");
+      SSPaletteShapes.Rect(parent, 0.0, 0.0, 1.0, h, edge).SetName(n"SSFrameLeft");
     };
-    SSPaletteShapes.Rect(parent, 0.0, 0.0, w, h, edge);
-    SSPaletteShapes.Rect(parent, 1.0, 1.0, w - 2.0, h - 2.0, fill);
+    // Margin ends at x15; keep one unit of dark space, then a full
+    // one-unit divider. Avoid the previous fractional 15.8 / 0.8 pair.
+    SSPaletteShapes.Rect(parent, 16.0, 1.0, 1.0, h - 2.0, divider).SetName(n"SSChromeDivider");
   }
 
   public static func Tab(parent: wref<inkCompoundWidget>, height: Float, inner: Bool, tint: HDRColor) -> ref<inkWidget> {
@@ -759,9 +786,6 @@ public class SSPalettePopup extends InMenuPopup {
     let edge = new HDRColor(0.941176, 0.298039, 0.274510, 1.0);
     let fill = new HDRColor(0.058824, 0.054902, 0.086275, 1.0);
     SSPaletteShapes.Window(this.m_chrome, this.m_panelWidth, this.m_bodyHeight, edge, fill);
-    SSPaletteShapes.Bevel(this.m_chrome, 1.0, 1.0, 14.0, this.m_bodyHeight - 2.0, 6.414214, 0.0,
-      new HDRColor(0.282353, 0.109804, 0.141176, 1.0));
-    SSPaletteShapes.Rect(this.m_chrome, 15.8, 1.0, 0.8, this.m_bodyHeight - 2.0, new HDRColor(0.482353, 0.145098, 0.149020, 1.0));
   }
 
   // Only decorative Ink widgets survive. No cell/controller/input callbacks

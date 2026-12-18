@@ -659,49 +659,6 @@ protected cb func OnItemModUpdatedEquiped(value: Variant) -> Bool {
   return result;
 }
 
-// Shared literal keycaps: bypass the native action resolver for raw keys.
-public abstract class SSPaletteHint {
-  public static func Create(parent: wref<inkCompoundWidget>, keyText: String, labelText: String, width: Float) -> ref<inkCanvas> {
-    let row = new inkCanvas();
-    row.SetName(n"SSKeycapHint");
-    row.SetSize(Vector2(width, 58.0));
-    row.SetVAlign(inkEVerticalAlign.Center);
-    row.SetInteractive(false);
-    row.Reparent(parent);
-    let single = StrLen(keyText) == 1;
-    let keyWidth = single ? 58.0 : Cast<Float>(StrLen(keyText)) * 12.0 + 24.0;
-    let keyHeight = single ? 58.0 : 46.0;
-    let keyY = (58.0 - keyHeight) * 0.5;
-    let shapeName = single ? n"SSKeyV" : (StrLen(keyText) == 3 ? n"SSKeyEsc" : n"SSKeyEnter");
-    SSPaletteShapes.Keycap(row, keyY, keyWidth, keyHeight, shapeName, ThemeColors.ElectricBlue(), ThemeColors.BlackPearl());
-    let key = new inkText();
-    key.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    key.SetFontStyle(n"Medium");
-    key.SetFontSize(single ? 40 : 24);
-    key.SetText(keyText);
-    key.SetSize(Vector2(keyWidth, keyHeight));
-    key.SetTranslation(0.0, keyY + 2.0);
-    key.SetHorizontalAlignment(textHorizontalAlignment.Center);
-    key.SetVerticalAlignment(textVerticalAlignment.Center);
-    key.SetTintColor(ThemeColors.ElectricBlue());
-    key.SetInteractive(false);
-    key.Reparent(row);
-    let label = new inkText();
-    label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-    label.SetFontStyle(n"Medium");
-    label.SetFontSize(48);
-    label.SetText(labelText);
-    label.SetSize(Vector2(width - keyWidth - 8.0, 58.0));
-    label.SetTranslation(keyWidth + 8.0, 0.0);
-    label.SetHorizontalAlignment(textHorizontalAlignment.Left);
-    label.SetVerticalAlignment(textVerticalAlignment.Center);
-    label.SetTintColor(ThemeColors.Bittersweet());
-    label.SetInteractive(false);
-    label.Reparent(row);
-    return row;
-  }
-}
-
 // Keep a real ButtonHintListItem in the native list. The private marker is
 // used only for ownership; the input display accepts the actual raw key.
 // This avoids registering a fake action or inserting a foreign canvas into
@@ -797,13 +754,9 @@ public final func SSCreatePickerHints() -> wref<inkWidget> {
     };
     strip.RemoveChild(nativeRoot);
   };
-  // Fallback when the local native library is unavailable.
-  strip.SetName(n"SSPickerHintsFallback");
-  let apply = SSPaletteHint.Create(strip, "ENTER", "Apply", 204.0);
-  let close = SSPaletteHint.Create(strip, "ESC", "Back", 204.0);
-  apply.SetTranslation(0.0, 0.0);
-  close.SetTranslation(252.0, 0.0);
-  return strip;
+  // If native spawning fails, leave the game's original hints intact.
+  holder.RemoveChild(strip);
+  return null;
 }
 
 @addField(gameuiInventoryGameController)
