@@ -57,7 +57,7 @@ public class SSPaletteAtlasSlot extends IScriptable {
   public let textureToken: ref<ResourceToken>;
   public let requested: Bool;
   public let textureSize: Vector2;
-  public let referenceScale: Float;
+  public let uhd: Bool;
 
   public func BitmapSize(out pending: Bool) -> Vector2 {
     pending = false;
@@ -84,19 +84,31 @@ public class SSPaletteAtlasEntry extends IScriptable {
   public let token: ref<ResourceToken>;
   private let m_slots: array<ref<SSPaletteAtlasSlot>>;
   private let m_initialized: Bool;
+  private let m_lastPixels: Vector2;
 
-  private func AddSlot(parts: array<inkTextureAtlasMapper>, hash: Uint64, referenceScale: Float) -> Void {
+  private func AddSlot(parts: array<inkTextureAtlasMapper>, hash: Uint64, uhd: Bool) -> Void {
     if ArraySize(parts) == 0 { return; };
     let slot = new SSPaletteAtlasSlot();
     slot.parts = parts;
     slot.textureHash = hash;
-    slot.referenceScale = referenceScale;
+    slot.uhd = uhd;
     ArrayPush(this.m_slots, slot);
   }
 
-  public func Measure(part: CName, out pending: Bool, out referenceScale: Float) -> Vector2 {
+  private func ReferenceSize(pixels: Vector2, uhd: Bool) -> Vector2 {
+    this.m_lastPixels = pixels;
+    // 2160p source pixels map to half as many 1080p reference units.
+    if uhd { return Vector2(pixels.X * 0.5, pixels.Y * 0.5); };
+    return pixels;
+  }
+
+  public func LastPixels() -> Vector2 {
+    return this.m_lastPixels;
+  }
+
+  public func Measure(part: CName, out pending: Bool) -> Vector2 {
     pending = false;
-    referenceScale = 1.0;
+    this.m_lastPixels = Vector2(0.0, 0.0);
     if !this.m_initialized {
       if !IsDefined(this.token) || this.token.IsFailed() { return Vector2(0.0, 0.0); };
       if !this.token.IsLoaded() { pending = true; return Vector2(0.0, 0.0); };
@@ -109,12 +121,12 @@ public class SSPaletteAtlasEntry extends IScriptable {
       // The panel's native transform already maps those units to the screen.
       let i = 0;
       while i < 3 {
-        this.AddSlot(atlas.slots[i].parts, ResourceAsyncRef.GetHash(atlas.slots[i].texture), i == 0 ? 1080.0 / 2160.0 : 1.0);
+        this.AddSlot(atlas.slots[i].parts, ResourceAsyncRef.GetHash(atlas.slots[i].texture), i == 0);
         i += 1;
       };
       // Root-only atlases declare their resolution explicitly.
-      let rootScale = Equals(atlas.textureResolution, inkETextureResolution.UltraHD_3840_2160) ? 1080.0 / 2160.0 : 1.0;
-      this.AddSlot(atlas.parts, ResourceAsyncRef.GetHash(atlas.texture), rootScale);
+      let rootUHD = Equals(atlas.textureResolution, inkETextureResolution.UltraHD_3840_2160);
+      this.AddSlot(atlas.parts, ResourceAsyncRef.GetHash(atlas.texture), rootUHD);
     };
     let slot: ref<SSPaletteAtlasSlot>;
     let p: inkTextureAtlasMapper;
@@ -127,8 +139,7 @@ public class SSPaletteAtlasEntry extends IScriptable {
           if w > 0.0 && h > 0.0 {
             let bitmap = slot.BitmapSize(pending);
             if bitmap.X > 0.0 && bitmap.Y > 0.0 {
-              referenceScale = slot.referenceScale;
-              return Vector2(w * bitmap.X, h * bitmap.Y);
+              return this.ReferenceSize(Vector2(w * bitmap.X, h * bitmap.Y), slot.uhd);
             };
             if pending { return Vector2(0.0, 0.0); };
           };
@@ -137,8 +148,7 @@ public class SSPaletteAtlasEntry extends IScriptable {
           let pixelW = Cast<Float>(rect.right) - Cast<Float>(rect.left);
           let pixelH = Cast<Float>(rect.bottom) - Cast<Float>(rect.top);
           if pixelW > 0.0 && pixelH > 0.0 {
-            referenceScale = slot.referenceScale;
-            return Vector2(pixelW, pixelH);
+            return this.ReferenceSize(Vector2(pixelW, pixelH), slot.uhd);
           };
         };
       };
@@ -528,9 +538,9 @@ public class SSPaletteCell extends CustomButton {
     if this.m_iconAge < this.m_iconNextMeasure { return; };
     let natural: Vector2;
     let pending: Bool;
-    let referenceScale: Float = 1.0;
     if IsDefined(this.m_iconAtlas) {
-      natural = this.m_iconAtlas.Measure(this.m_icon.GetTexturePart(), pending, referenceScale);
+      natural = this.m_iconAtlas.Measure(this.m_icon.GetTexturePart(), pending);
+      this.m_iconSourcePixels = this.m_iconAtlas.LastPixels();
     };
     if pending {
       this.m_iconNextMeasure = this.m_iconAge + 0.05;
@@ -540,7 +550,7 @@ public class SSPaletteCell extends CustomButton {
     if natural.X <= 0.0 || natural.Y <= 0.0 {
       // Only a genuinely reported size is acceptable for an unsupported atlas.
       natural = this.m_icon.GetDesiredSize();
-      referenceScale = 1.0;
+      this.m_iconSourcePixels = natural;
       this.m_iconFitSource = "natural";
       if natural.X <= 0.0 || natural.Y <= 0.0 {
         this.m_iconFitSource = "pending";
@@ -548,16 +558,21 @@ public class SSPaletteCell extends CustomButton {
         return;
       };
     };
-    this.m_iconSourcePixels = natural;
-    natural = Vector2(natural.X * referenceScale, natural.Y * referenceScale);
     this.m_iconFitDesired = natural;
     // Shrink only. A narrow or short finish must retain its natural reference
     // size, not grow to occupy the empty space around it.
     let scale: Float = 1.0;
     if natural.X > this.m_iconBox.X { scale = this.m_iconBox.X / natural.X; };
     if natural.Y * scale > this.m_iconBox.Y { scale = this.m_iconBox.Y / natural.Y; };
+    let fitted = Vector2(natural.X * scale, natural.Y * scale);
+    // Never mark an image ready at zero size; leave it eligible for retry.
+    if fitted.X <= 0.0 || fitted.Y <= 0.0 {
+      this.m_iconFitSource = "pending";
+      this.m_iconNextMeasure = this.m_iconAge + 0.05;
+      return;
+    };
     this.m_icon.SetFitToContent(false);
-    this.m_icon.SetSize(Vector2(natural.X * scale, natural.Y * scale));
+    this.m_icon.SetSize(fitted);
     this.m_icon.SetScale(Vector2(1.0, 1.0));
     this.m_icon.SetOpacity(0.0);
     this.m_icon.SetVisible(true);
