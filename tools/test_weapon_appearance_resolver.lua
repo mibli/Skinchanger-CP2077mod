@@ -222,3 +222,21 @@ assert(not diagnostic.recipe_rejection(diagID,"decal_good"))
 diagnostic.reset_session()
 assert(not diagnostic.recipe_rejection(diagID,"decal_rejected"))
 print("Per-component native rejection diagnostics and session cleanup passed")
+
+
+-- Inspection is forced even when a donor map has already been saved. It
+-- must not replace the map or add geometry/decal entries to gameplay caches.
+local inspection = Resolver.new()
+local auditKey="__audit"
+local stored = saved[diagID]
+local seen = 0
+inspection.install_hooks(); inspection.enable(true); inspection.enable_decal_capture(true)
+assert(inspection.requestInspection(auditKey,diagID,function(e,k)
+  assert(e==entity and k==auditKey)
+  seen=seen+1
+end))
+inspection.tick(.25); inspection.tick(.25); inspection.tick(.25)
+assert(seen==1 and not inspection.queued[auditKey] and not armed)
+assert(saved[diagID]==stored and not saved[auditKey] and not inspection.decal_prototypes(auditKey))
+assert(inspection.record_id(auditKey)==auditKey)
+print("Read-only preview inspection passed")

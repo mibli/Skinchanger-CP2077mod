@@ -113,7 +113,7 @@ The original console commands remain available for testing:
 
 ```lua
 print(GetMod("SkinShaker").weapon_looks(0))
-print(GetMod("SkinShaker").weapon_skin(0, "Items.SCP_Preset_Liberty_Default__dex").message)
+print(GetMod("SkinShaker").weapon_skin(0, "native:103789420054").message)
 print(GetMod("SkinShaker").scope_looks(0))
 print(GetMod("SkinShaker").scope_skin(0, "Items.SCP_w_att_scope_short_01__military1").message)
 print(GetMod("SkinShaker").weapon_skin(0, "original").message)
@@ -150,11 +150,21 @@ the CET catalogue); its display label is not an appearance assignment.
 The original ItemID, donor ID and nonempty preference marker are stored in
 the existing runtime system, and the same preview pipeline resolves actual
 meshes, materials and decals. No donor gameplay stats or inventory item
-replacement are used. Previously shipped records and saved preferences
-remain valid. Modded donor records and legacy inventory records are not
+replacement are used. During pre-release cleanup, a retired SCP record is
+no longer selectable and missing saved donors fall back to the original.
+Modded donor records and legacy inventory records are not
 supported. In-game verification is still required for newly discovered
 donors; the live CET audit confirmed native Dex and SCP Dex had matching
-unique component/mesh/material signatures.
+unique component/mesh/material signatures, so the regular SCP Dex record
+was removed. Shared assets and unverified iconic copies remain.
+
+For development, open inventory item mode with the picker closed and run
+`GetMod("SkinShaker").native_overlap_audit("start", 10)` to inspect the first
+ten regular SCP/native donor pairs without changing inventory or saved
+finishes. Use `"status"`, `"cancel"`, or `"rows"` to retrieve the TSV rows;
+optional third argument to `"start"` is the one-based starting offset.
+A MATCH identifies equal unique mesh signatures, not automatic permission
+to delete a donor. Check native catalogue eligibility and shared assets too.
 
 ## Optional Custom Scopes
 

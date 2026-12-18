@@ -319,16 +319,6 @@ Items.SCP_Preset_Lexington_Default__dying_night.scpSkinIconPart: n"2000:preset_b
 
 Items.SCP_Preset_Lexington_Default__dying_night.scpLookFrom: "Items.Preset_Lexington_Wilson"
 
-Items.SCP_Preset_Liberty_Default__dex:
-  $base: Items.Preset_Liberty_Default
-  visualTags: [ Dex_Liberty ]
-  appearanceName: dex
-  iconPath: scp_weapon_preset_liberty_rogue_dex
-
-Items.SCP_Preset_Liberty_Default__dex.scpSkinIconPart: n"2005:preset_liberty_rogue__dex"
-
-Items.SCP_Preset_Liberty_Default__dex.scpLookFrom: "Items.Preset_Liberty_Dex"
-
 Items.SCP_Preset_Liberty_Default__padre:
   $base: Items.Preset_Liberty_Default
   visualTags: [ Padre_Pistol ]

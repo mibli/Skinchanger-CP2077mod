@@ -123,7 +123,7 @@ function Resolver.new(logger)
 
   -- Debug TDBID strings are not record paths after a cold start. Keep the
   -- native value supplied by the save, never hash its printed representation.
-  local recordIds = {}
+  local recordIds, inspections = {}, {}
   local background, retryAfter, clock = {}, {}, 0
   function self.isBackgroundWorking()
     local job = self.active or self.closing
@@ -187,6 +187,9 @@ function Resolver.new(logger)
     -- Explicit collection reproduces the successful in-game CET experiment.
     self.active = nil
     self.queued[job.variant] = nil
+    if inspections[job.variant] then
+      inspections[job.variant], recordIds[job.variant], self.failed[job.variant] = nil, nil, nil
+    end
     background[job.variant], retryAfter[job.variant] = nil, nil
     job.controller, job.data, job.token, job.probe = nil, nil, nil, nil
     if hadToken and not job.closed then self.closing = job end
@@ -279,6 +282,18 @@ function Resolver.new(logger)
     self.queue[#self.queue + 1] = variant
     self.queued[variant] = true
     if allowBackground then background[variant] = 0 end
+  end
+
+  -- Opt-in, inventory-only inspection: bypass the gameplay map and recipe
+  -- caches entirely. The caller submits one job at a time.
+  function self.requestInspection(key, id, callback)
+    if not self.installed or not self.enabled or self.blocked or self.active or self.closing
+      or #self.queue > 0 or self.queued[key] or not menu_open() then return false end
+    local sel = SSSelectionService.Get()
+    if not sel or not sel:GetItemModeController() then return false end
+    recordIds[key], inspections[key] = id, callback
+    self.queue[#self.queue + 1], self.queued[key] = key, true
+    return true
   end
 
   local function fail(job, message, interrupted)
@@ -397,6 +412,14 @@ function Resolver.new(logger)
     end
     -- Two identical polls after attach prevent caching the partly assembled model.
     if latest and latest == job.previous then
+      local inspect = inspections[job.variant]
+      if inspect then
+        local ok, err = pcall(inspect, latestEntity, job.variant)
+        if not ok then report("audit inspection failed: " .. tostring(err), true) end
+        latestEntity = nil
+        finish(job)
+        return
+      end
       if self.inspectNext then
         local ok, matched = pcall(self.inspectNext, latestEntity, job.variant)
         if not ok then report("component inspection failed: " .. tostring(matched), true) end
@@ -480,6 +503,8 @@ function Resolver.new(logger)
     if self.active then finish(self.active) end
     self.queue, self.queued, self.failed = {}, {}, {}
     background, retryAfter = {}, {}
+    for key in pairs(inspections) do recordIds[key] = nil end
+    inspections = {}
   end
 
   function self.enable_decal_capture(value)
@@ -525,4 +550,5 @@ Resolver.snapshot = snapshot
 Resolver.mesh_key = mesh_key
 Resolver.decode = decode
 return Resolver
+
 
