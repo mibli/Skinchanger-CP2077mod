@@ -62,27 +62,20 @@ finish name is shown in a shared caption below the grid. The vanilla hint rows a
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
 consumed while it is open. Arrow keys move focus on press, Enter confirms,
-C or Esc cancels, and clicking outside dismisses the picker. Closing hides the opaque panel immediately while retaining the native notification and its input shield for at least 60 ms. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V or R3 during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. The modal trace records native layer transitions and unexpected uninitialization, including cleanup of an orphan's own notification token.
+C or Esc cancels, and clicking outside dismisses the picker. Closing hides the opaque panel immediately while retaining the native notification and its input shield for at least 60 ms. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V or R3 during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. Unexpected uninitialization still defers cleanup of the orphan's own notification token.
 Red marks unapplied focus, teal marks the applied finish and bright cyan marks applied focus. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
 column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
 
-If a SKIN tab is missing, inspect the live UI diagnostics in the CET console:
+For support, a compact read-only status check is still available in the CET console:
 
 ```lua
 print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteService")):Diagnostics())
 ```
 
-This reports the weapon and scope record names, materialized catalogue option
-counts, whether their display widgets were found, whether the tabs have
-settled, the most recent contextual V/R3 result, and the last popup geometry (host,
-notification root, native scale and calculated tile unit), plus host/post input guard counts, late events, active modal state and decorative chrome cache hits.
-
-For rapid-open/close input locks, capture the native modal lifecycle and the last 48 trace entries before leaving the affected screen:
-
-```lua
-print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteService")):ModalTrace())
-```
+It reports readiness, screen and focus state, modal/orphan/queued-open flags,
+shape resource state and settled tabs. Continuous UI traces, geometry reports,
+event counters and texture dumps have been removed.
 
 The original console commands remain available for testing:
 
@@ -136,8 +129,3 @@ does not include per-finish swatch tints or legacy extra buttons.
 
 The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v7.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker chrome explicitly draws the opaque background, margin decoration, six convex vector-frame bands, then the full-width vertical divider in forward Ink child order. Its frame no longer uses a full-size red backing covered by a dark inset. The chrome is revealed after initial layout and cached independently of the notification; SKIN tabs still use native beveled presets. Applied appearances use the game's equipped-item atlas pattern with focus-sensitive tint opacity. Palette diagnostics report the collection load state under `Shapes`.
 
-To inspect native equipped/highlight textures without changing the inventory, run in CET while the weapon detail screen is open:
-```lua
-print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteService")):TextureDiagnostics())
-```
-The report includes the actual atlas resource hash, part name, visibility, opacity, tint and dimensions; it does not load or copy assets.

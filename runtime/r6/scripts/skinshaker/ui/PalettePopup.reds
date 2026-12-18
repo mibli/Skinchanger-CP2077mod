@@ -362,8 +362,6 @@ public class SSPaletteCell extends CustomButton {
 
   // Give the atlas-backed image a layout pass before measuring it.
   // Uniform render scaling preserves the actual texture aspect.
-  public func IconReady() -> Bool { return !this.m_iconPending; }
-
   public func TickIcon(dt: Float) -> Void {
     if this.m_iconFading {
       this.m_iconFade += dt / 0.08;
@@ -477,8 +475,6 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_modelUnit: Float;
   private let m_modelAnchor: Vector2;
   private let m_modelPanelPosition: Vector2;
-  private let m_alignmentDiagnostic: String;
-  private let m_geometryBase: String;
   private let m_chromeAge: Float;
   private let m_chromeVisible: Bool;
   private let m_chrome: ref<inkCanvas>;
@@ -599,7 +595,6 @@ public class SSPalettePopup extends InMenuPopup {
     // Codeware copies the native notification brackets geometry, including
     // its render scale. Never replace that scale with (1,1).
     let bounds = root.GetSize();
-    let rootScale = root.GetScale();
     let unit: Float = 1.0;
     let valid = bounds.X > 0.0 && bounds.Y > 0.0 && this.m_hostSize.X > 0.0 && this.m_hostSize.Y > 0.0;
     let sx: Float = 1.0;
@@ -649,19 +644,10 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_panelAlpha = 0.001;
     panel.SetOpacity(this.m_panelAlpha);
     if !this.m_screenAnchorValid { this.m_alignStep = 3; };
-    let service = SSPaletteService.Get();
-    if IsDefined(service) {
-      this.m_geometryBase = "tile " + ToString(this.m_origin.X) + "," + ToString(this.m_origin.Y) + " size " + ToString(this.m_tileSize.X) + "x" + ToString(this.m_tileSize.Y)
-        + " | host " + ToString(this.m_hostSize.X) + "x" + ToString(this.m_hostSize.Y) + " | popup " + ToString(bounds.X) + "x" + ToString(bounds.Y)
-        + " | native scale " + ToString(rootScale.X) + "," + ToString(rootScale.Y) + " | unit " + ToString(unit) + " | tab x " + ToString(this.m_tabX) + " | contextual " + ToString(fits);
-      service.SetGeometryDiagnostic(this.m_geometryBase);
-    };
   }
 
-  private func RevealAligned(status: String) -> Void {
+  private func RevealAligned() -> Void {
     this.m_alignStep = 3;
-    let service = SSPaletteService.Get();
-    if IsDefined(service) { service.SetGeometryDiagnostic(this.m_geometryBase + " | screen " + status); };
   }
 
   private func AlignScreen(dt: Float) -> Void {
@@ -672,15 +658,14 @@ public class SSPalettePopup extends InMenuPopup {
     let panelRect = GetScreenPosition(this.m_container);
     // A brand new widget can return its unpositioned default size.
     if panelRect.Right <= panelRect.Left || panelRect.Bottom <= panelRect.Top || (panelRect.Left == 0.0 && panelRect.Top == 0.0) {
-      if this.m_alignAge >= 0.12 { this.RevealAligned("layout fallback"); };
+      if this.m_alignAge >= 0.12 { this.RevealAligned(); };
       return;
     };
     let target = Vector2(Cast<Float>(Cast<Int32>(this.m_screenAnchor.X + 0.5)), Cast<Float>(Cast<Int32>(this.m_screenAnchor.Y + 0.5)) - 1.0);
     if this.m_alignStep == 1 {
       // Read back the placed panel once. Do not feed stale coordinates back
       // into a second translation or apply its scale a second time.
-      this.RevealAligned(this.m_alignmentDiagnostic + " | drawn " + ToString(panelRect.Left) + "," + ToString(panelRect.Top)
-        + " size " + ToString(panelRect.Right - panelRect.Left) + "x" + ToString(panelRect.Bottom - panelRect.Top));
+      this.RevealAligned();
       return;
     };
     // GlobalToLocal uses the supplied widget's PARENT draw transform.
@@ -695,18 +680,14 @@ public class SSPalettePopup extends InMenuPopup {
     let measuredH = drawnBottom.Y - drawnTop.Y;
     let modelW = this.m_panelWidth * this.m_modelUnit;
     let modelH = this.m_panelHeight * this.m_modelUnit;
-    let report = "target " + ToString(target.X) + "," + ToString(target.Y) + " tile height " + ToString(this.m_screenTileHeight)
-      + " | parent local " + ToString(targetLocal.X) + "," + ToString(targetLocal.Y)
-      + " | panel in parent " + ToString(drawnTop.X) + "," + ToString(drawnTop.Y) + " " + ToString(measuredW) + "x" + ToString(measuredH)
-      + " | expected " + ToString(modelW) + "x" + ToString(modelH) + " | unit native/model " + ToString(nativeUnit) + "/" + ToString(this.m_modelUnit);
     // Verify that the native converter reproduces dimensions already known
     // in the panel's parent space. Separate Ink windows may not share pixels.
     if AbsF(measuredW - modelW) > modelW * 0.05 || AbsF(measuredH - modelH) > modelH * 0.05 {
-      this.RevealAligned("parent transform rejected | " + report);
+      this.RevealAligned();
       return;
     };
     if nativeUnit < this.m_modelUnit * 0.8 || nativeUnit > this.m_modelUnit * 1.2 {
-      this.RevealAligned("cross-layer scale rejected | " + report);
+      this.RevealAligned();
       return;
     };
     // Calibrate the parent origin with our known first layout; translate
@@ -718,7 +699,7 @@ public class SSPalettePopup extends InMenuPopup {
     let height = this.m_panelHeight * nativeUnit;
     if AbsF(position.X - this.m_modelAnchor.X) > 160.0 * this.m_modelUnit
       || AbsF(position.Y - this.m_modelAnchor.Y) > 160.0 * this.m_modelUnit {
-      this.RevealAligned("cross-layer position rejected | " + report + " | candidate " + ToString(position.X) + "," + ToString(position.Y));
+      this.RevealAligned();
       return;
     };
     this.m_container.SetScale(Vector2(nativeUnit, nativeUnit));
@@ -727,13 +708,11 @@ public class SSPalettePopup extends InMenuPopup {
       this.m_container.SetAnchorPoint(Vector2(0.5, 0.5));
       this.m_container.SetRenderTransformPivot(Vector2(0.5, 0.5));
       this.m_container.SetTranslation(0.0, 0.0);
-      this.m_alignmentDiagnostic = "native centered | " + report;
     } else {
       this.m_container.SetAnchor(inkEAnchor.TopLeft);
       this.m_container.SetAnchorPoint(Vector2(0.0, 0.0));
       this.m_container.SetRenderTransformPivot(Vector2(0.0, 0.0));
       this.m_container.SetTranslation(position.X, position.Y);
-      this.m_alignmentDiagnostic = "native parent aligned | " + report + " | position " + ToString(position.X) + "," + ToString(position.Y);
     };
     this.m_alignStep = 1;
   }
@@ -925,7 +904,6 @@ public class SSPalettePopup extends InMenuPopup {
   // The layered chrome stays opaque when visible. Only the independent
   // thumbnails fade; the native input shield retains its lifecycle.
   protected cb func OnShow() {
-    this.TraceNative("OnShow");
     this.GetRootWidget().SetOpacity(1.0);
     this.m_showPending = true;
   }
@@ -933,7 +911,6 @@ public class SSPalettePopup extends InMenuPopup {
   // Codeware calls OnHide from Detach. Our content is already transparent.
   // Finish the notification on the following update, outside that call stack.
   protected cb func OnHide() {
-    this.TraceNative("OnHide (native detach)");
     if IsDefined(this.m_container) { this.m_container.SetOpacity(0.0); };
     this.GetRootWidget().SetOpacity(0.0);
     this.m_hidePending = true;
@@ -1024,7 +1001,7 @@ public class SSPalettePopup extends InMenuPopup {
   protected cb func OnAttach() {
     let service = SSPaletteService.Get();
     if IsDefined(service) { service.ObserveNativeLayer(this.GetGameController(), this.GetRootWidget()); };
-    this.TraceNative("OnAttach");
+
     super.OnAttach();
     if !this.m_captureRegistered {
       this.RegisterToGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPrePress");
@@ -1081,8 +1058,6 @@ public class SSPalettePopup extends InMenuPopup {
     if phase == 1 && !this.m_closing && !evt.IsConsumed() { this.m_input = action; };
     evt.Consume();
     evt.Handle();
-    let service = SSPaletteService.Get();
-    if IsDefined(service) { service.RecordConsumed(); };
     return true;
   }
 
@@ -1148,18 +1123,13 @@ public class SSPalettePopup extends InMenuPopup {
   public func IsClosing() -> Bool { return this.m_closing || this.m_input == 6; }
   public func NoteInputActivity() -> Void { if this.m_closing { this.m_closeQuietAge = 0.0; }; }
 
-  private func TraceNative(message: String) -> Void {
-    let service = SSPaletteService.Get();
-    if IsDefined(service) { service.TraceModal(message + " | token=" + ToString(IsDefined(this.m_notificationToken)) + " root=" + ToString(IsDefined(this.GetRootWidget()))); };
-  }
-
   private func FinishOrphan() -> Void {
     this.m_orphaned = false;
     this.m_hidden = true;
     this.m_apply = false;
     this.m_chrome = null;
     let service = SSPaletteService.Get();
-    this.TraceNative("orphan cleanup before token reset");
+
     // Only the token owned by this exact popup may be released, once.
     if IsDefined(this.m_notificationToken) && IsDefined(service) && service.NativeOwnTokenMayRemain() {
       super.OnHidden();
@@ -1167,7 +1137,7 @@ public class SSPalettePopup extends InMenuPopup {
       this.ResetGameController();
       this.ResetRootWidget();
     };
-    this.TraceNative("orphan cleanup completed");
+
     if IsDefined(service) { service.ClearPopup(this); };
   }
 
@@ -1177,12 +1147,12 @@ public class SSPalettePopup extends InMenuPopup {
     // OnDetach; this also handles closing during the initial reveal.
     if this.m_showPending {
       this.m_showPending = false;
-      this.TraceNative("OnShowFinish");
+
       super.OnShowFinish(null);
     };
     if this.m_hidePending {
       this.m_hidePending = false;
-      this.TraceNative("OnHideFinish");
+
       super.OnHideFinish(null);
       return;
     };
@@ -1214,7 +1184,6 @@ public class SSPalettePopup extends InMenuPopup {
         if this.m_panelAlpha < 1.0 {
           this.m_panelAlpha = 1.0;
           this.m_container.SetOpacity(1.0);
-          this.TraceNative(this.m_chromeReused ? "opaque reveal (cached, icons independent)" : "opaque reveal (cold, icons independent)");
         };
         this.TickScroll(dt);
         if this.m_scrollDelta != 0 {
@@ -1317,14 +1286,14 @@ public class SSPalettePopup extends InMenuPopup {
     // settled. Never let a missing release keep the native modal forever.
     if !this.m_invalidated && (this.m_closeAge < 0.06 || this.m_panelAlpha > 0.0 || ((held || this.m_closeQuietAge < 0.10) && this.m_closeAge < 0.75)) { return; };
     this.m_closeSent = true;
-    this.TraceNative("queue native Close");
+
     super.Close();
   }
 
   public func Close() {
     if this.m_closing { return; };
     this.m_closing = true;
-    this.TraceNative("begin close (opaque chrome)");
+
     this.m_closeAge = 0.0;
     this.m_closeQuietAge = 0.0;
     this.m_input = 0;
@@ -1333,11 +1302,11 @@ public class SSPalettePopup extends InMenuPopup {
   protected cb func OnHidden() {
     if this.m_hidden { return; };
     this.m_hidden = true;
-    this.TraceNative("OnHidden before reset");
+
     this.UnregisterCapture();
     this.ReleaseChrome();
     super.OnHidden();
-    this.TraceNative("OnHidden after reset");
+
     // Drop the complete preloaded list only after notification teardown.
     ArrayClear(this.m_buttons);
     this.m_scroll = null;
@@ -1355,7 +1324,7 @@ public class SSPalettePopup extends InMenuPopup {
     // Cancelled popups never enqueue an application.
     this.UnregisterCapture();
     let service = SSPaletteService.Get();
-    this.TraceNative("OnUninitialize | hidden=" + ToString(this.m_hidden));
+
     if !this.m_hidden && IsDefined(service) {
       this.m_orphaned = true;
       service.MarkOrphan(this);

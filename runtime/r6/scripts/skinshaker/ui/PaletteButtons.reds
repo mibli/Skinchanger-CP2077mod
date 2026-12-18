@@ -47,46 +47,6 @@ public abstract class SSPaletteUI {
     return null;
   }
 
-  // Explicit diagnostics only: inspect the game's live texture references
-  // without cloning, mutating or repeatedly traversing the inventory.
-  public static func ImageReport(widget: wref<inkWidget>, depth: Int32, out budget: Int32) -> String {
-    if !IsDefined(widget) || depth >= 12 || budget <= 0 { return ""; };
-    budget -= 1;
-    let result: String;
-    let image = widget as inkImage;
-    if IsDefined(image) {
-      let atlas = ResourceAsyncRef.GetHash(image.textureAtlas);
-      if atlas != 0ul {
-        let size = image.GetSize();
-        let tint = image.GetTintColor();
-        result = "\n  " + NameToString(image.GetName()) + " | part=" + NameToString(image.GetTexturePart())
-          + " | atlas=" + ToString(atlas) + " | " + ToString(size.X) + "x" + ToString(size.Y)
-          + " | visible=" + ToString(SSPaletteUI.Visible(image)) + " | opacity=" + ToString(image.GetOpacity())
-          + " | tint=" + ToString(tint.Red) + "," + ToString(tint.Green) + "," + ToString(tint.Blue) + "," + ToString(tint.Alpha);
-      };
-    };
-    let parent = widget as inkCompoundWidget;
-    if IsDefined(parent) {
-      let i = 0;
-      let count = parent.GetNumChildren();
-      while i < count && i < 128 && budget > 0 {
-        result += SSPaletteUI.ImageReport(parent.GetWidget(i), depth + 1, budget);
-        i += 1;
-      };
-    };
-    return result;
-  }
-
-  public static func TextureReport(tile: wref<inkCompoundWidget>) -> String {
-    if !IsDefined(tile) { return "tile unavailable"; };
-    let controller = tile.GetController() as InventoryItemDisplayController;
-    if !IsDefined(controller) { controller = tile.GetControllerByType(n"InventoryItemDisplayController") as InventoryItemDisplayController; };
-    let result: String;
-    if IsDefined(controller) { result = controller.SSNativeBackgroundReport(); };
-    let budget = 100;
-    return result + "\nAll tile images:" + SSPaletteUI.ImageReport(tile, 0, budget);
-  }
-
   // Layout coordinates relative to the inventory root; the tab itself is
   // outside the item's hit-test ancestry, so it cannot bubble item hover.
   public static func Locate(root: wref<inkCompoundWidget>, tile: wref<inkCompoundWidget>, out position: Vector2, out size: Vector2) -> Bool {
@@ -116,22 +76,6 @@ public abstract class SSPaletteUI {
     if bounds.Y > 0.0 && (position.Y + size.Y < 0.0 || position.Y > bounds.Y) { return false; };
     return true;
   }
-}
-
-@addMethod(InventoryItemDisplayController)
-public final func SSNativeBackgroundReport() -> String {
-  let result = "\nEquipped widgets:";
-  let budget = 64;
-  let widget: inkWidgetRef;
-  for widget in this.m_equippedWidgets {
-    result += SSPaletteUI.ImageReport(inkWidgetRef.Get(widget), 0, budget);
-  };
-  result += "\nHighlight widgets:";
-  budget = 64;
-  for widget in this.m_highlightFrames {
-    result += SSPaletteUI.ImageReport(inkWidgetRef.Get(widget), 0, budget);
-  };
-  return result;
 }
 
 @addMethod(InventoryGenericItemChooser)
@@ -350,12 +294,6 @@ public final func SSTabStatus() -> String {
 }
 
 @addMethod(InventoryWeaponItemChooser)
-public final func SSTextureReport() -> String {
-  return "Weapon:\n" + SSPaletteUI.TextureReport(this.ssWeaponTile)
-    + "\nScope:\n" + SSPaletteUI.TextureReport(this.ssScopeTile);
-}
-
-@addMethod(InventoryWeaponItemChooser)
 private final func SSUpdateTab(button: ref<SSPaletteTab>, show: Bool, tile: wref<inkCompoundWidget>, overlay: wref<inkCompoundWidget>, name: CName, callback: CName) -> ref<SSPaletteTab> {
   if !show || !IsDefined(overlay) || !IsDefined(tile) {
     if IsDefined(button) { button.SetTile(null); };
@@ -373,7 +311,7 @@ private final func SSUpdateTab(button: ref<SSPaletteTab>, show: Bool, tile: wref
 }
 
 @addMethod(InventoryWeaponItemChooser)
-public final func SSRunPalettes(host: wref<gameuiInventoryGameController>, overlay: wref<inkCompoundWidget>, secondary: Bool) -> Void {
+public final func SSRunPalettes(host: wref<gameuiInventoryGameController>, overlay: wref<inkCompoundWidget>) -> Void {
   this.ssPaletteHost = host;
   let service = SSPaletteService.Get();
   let data = this.GetModifiedItemData();
@@ -399,13 +337,6 @@ public final func SSRunPalettes(host: wref<gameuiInventoryGameController>, overl
   let scopes = SSRuntimeScopeSystem.Get();
   if IsDefined(this.ssWeaponPalette) { this.ssWeaponPalette.SetAppliedLook(IsDefined(weapons) && ItemID.IsValid(data.ID) && TDBID.IsValid(weapons.Variant(data.ID))); };
   if IsDefined(this.ssScopePalette) { this.ssScopePalette.SetAppliedLook(IsDefined(scopes) && ItemID.IsValid(scope) && TDBID.IsValid(scopes.Variant(scope))); };
-  let weaponTab = ready && IsDefined(this.ssWeaponPalette) && IsDefined(weaponTile) && SSPaletteItems.ValidCount(weaponCount, false);
-  let scopeTab = ready && IsDefined(this.ssScopePalette) && IsDefined(scopeTile) && SSPaletteItems.ValidCount(scopeCount, true);
-  if IsDefined(service) {
-    service.SetDiagnostics(secondary, "Weapon: " + SSRecordNames.Of(ItemID.GetTDBID(data.ID))
-      + " | options: " + ToString(weaponCount) + " | tile: " + ToString(IsDefined(weaponTile)) + " | tab: " + ToString(weaponTab)
-      + " | scope: " + SSRecordNames.Of(ItemID.GetTDBID(scope)) + " | scope options: " + ToString(scopeCount) + " | scope tile: " + ToString(IsDefined(scopeTile)) + " | scope tab: " + ToString(scopeTab));
-  };
 }
 
 @addMethod(InventoryWeaponItemChooser)
@@ -529,8 +460,8 @@ public final func SSRunPaletteUpdate() -> Void {
   let left = this.m_leftItemChooser as InventoryWeaponItemChooser;
   if Equals(left, right) { left = null; };
   let overlay = service.EnsureOverlay(this.m_inventoryController, right, left);
-  if IsDefined(right) { right.SSRunPalettes(this.m_inventoryController, overlay, false); } else { service.SetDiagnostics(false, "No weapon chooser"); };
-  if IsDefined(left) { left.SSRunPalettes(this.m_inventoryController, overlay, true); } else { service.SetDiagnostics(true, "No weapon chooser"); };
+  if IsDefined(right) { right.SSRunPalettes(this.m_inventoryController, overlay); };
+  if IsDefined(left) { left.SSRunPalettes(this.m_inventoryController, overlay); };
 }
 
 @addMethod(InventoryItemModeLogicController)
@@ -545,7 +476,6 @@ public final func SSGetButtonHints() -> wref<ButtonHints> {
 protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
   let service = SSPaletteService.Get();
   if IsDefined(service) && service.BlockInventoryNavigation(this.m_inventoryController, evt) {
-    service.RecordPostGuard();
     evt.Consume();
     evt.Handle();
     return true;
@@ -557,7 +487,6 @@ protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
 protected cb func OnPostOnAxis(evt: ref<inkPointerEvent>) -> Bool {
   let service = SSPaletteService.Get();
   if IsDefined(service) && service.BlockInventoryNavigation(this.m_inventoryController, evt) {
-    service.RecordPostGuard();
     evt.Consume();
     evt.Handle();
     return true;

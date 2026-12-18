@@ -33,22 +33,14 @@ public class SSPaletteService extends ScriptableService {
   private let m_reopenCommand: ref<SSPaletteCommand>;
   private let m_reopenAge: Float;
   private let m_chromeCache: array<ref<SSPaletteChromeEntry>>;
-  private let m_chromeHits: Int32;
-  private let m_releaseGuardHits: Int32;
-  private let m_postGuardHits: Int32;
   private let m_confirmGuard: Float;
   private let m_openCooldown: Float;
   private let m_nativeNotifications: wref<inkCompoundWidget>;
   private let m_lastNativeParent: wref<inkWidget>;
-  private let m_lastNativeWrapper: wref<inkWidget>;
   private let m_nativeBaseline: Int32;
   private let m_nativeObserved: Bool;
   private let m_nativeReadyAge: Float;
-  private let m_nativeWasReady: Bool;
   private let m_openWaitAge: Float;
-  private let m_trace: array<String>;
-  private let m_traceTime: Float;
-  private let m_modalSequence: Int32;
   private let m_orphan: ref<SSPalettePopup>;
   private let m_screenHost: wref<gameuiInventoryGameController>;
   private let m_layoutReady: Bool;
@@ -66,21 +58,16 @@ public class SSPaletteService extends ScriptableService {
   private let m_pickerHintRow: wref<inkWidget>;
   private let m_pickerHintHolder: wref<inkCompoundWidget>;
   private let m_hiddenHintRows: array<ref<SSHiddenHintState>>;
-  private let m_hostConsumed: Int32;
-  private let m_geometryDiagnostic: String;
   private let m_hintRow: wref<inkWidget>;
   private let m_hintController: wref<ButtonHints>;
   private let m_hintKey: EInputKey;
   private let m_hintRetry: Float;
-  private let m_hintDiagnostic: String;
-  private let m_consumed: Int32;
   private let m_hoveredTile: wref<inkWidget>;
   private let m_focusOwner: wref<InventoryWeaponItemChooser>;
   private let m_focusMode: Int32;
   private let m_focusItem: ItemID;
   private let m_lastTabOwner: wref<InventoryWeaponItemChooser>;
   private let m_lastTabMode: Int32;
-  private let m_inputDiagnostic: String;
   private let m_update: wref<InventoryItemModeLogicController>;
   private let m_openOwner: wref<InventoryWeaponItemChooser>;
   private let m_openCommand: ref<SSPaletteCommand>;
@@ -88,8 +75,6 @@ public class SSPaletteService extends ScriptableService {
   private let m_right: wref<InventoryWeaponItemChooser>;
   private let m_left: wref<InventoryWeaponItemChooser>;
   private let m_removeOverlay: Bool;
-  private let m_primaryDiagnostic: String;
-  private let m_secondaryDiagnostic: String;
 
   public static func Get() -> ref<SSPaletteService> {
     return GameInstance.GetScriptableServiceContainer().GetService(n"SSPaletteService") as SSPaletteService;
@@ -118,7 +103,6 @@ public class SSPaletteService extends ScriptableService {
           .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelUp))
           .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelDown));
         this.m_rawRegistered = true;
-        this.m_inputDiagnostic = "V / R3 ready";
       };
     };
   }
@@ -146,16 +130,15 @@ public class SSPaletteService extends ScriptableService {
     let parent: wref<inkWidget>;
     if IsDefined(wrapper) { parent = wrapper.GetParentWidget(); };
     if !IsDefined(notifications) && IsDefined(parent) { notifications = parent.GetParentWidget() as inkCompoundWidget; };
-    if !IsDefined(notifications) { this.TraceModal("native layer not observable at attach"); return; };
+    if !IsDefined(notifications) { return; };
     if !this.m_nativeObserved || !Equals(this.m_nativeNotifications, notifications) {
       this.m_nativeBaseline = notifications.GetNumChildren() - 1;
       if this.m_nativeBaseline < 0 { this.m_nativeBaseline = 0; };
     };
     this.m_nativeNotifications = notifications;
     this.m_lastNativeParent = parent;
-    this.m_lastNativeWrapper = wrapper;
+
     this.m_nativeObserved = true;
-    this.TraceModal("observed native notification layer");
   }
 
   private func OldNativeParentPresent() -> Bool {
@@ -183,63 +166,17 @@ public class SSPaletteService extends ScriptableService {
     return IsDefined(this.m_orphan) && IsDefined(this.m_nativeNotifications) && this.m_nativeNotifications.GetNumChildren() > this.m_nativeBaseline;
   }
 
-  private func NativeState() -> String {
-    if !IsDefined(this.m_nativeNotifications) { return "native layer not yet observed (first open allowed)"; };
-    let count = this.m_nativeNotifications.GetNumChildren();
-    let report = "native children=" + ToString(count) + " baseline=" + ToString(this.m_nativeBaseline);
-    report += " | old parent listed=" + ToString(this.OldNativeParentPresent());
-    report += " | old wrapper attached=" + ToString(IsDefined(this.m_lastNativeWrapper) && IsDefined(this.m_lastNativeWrapper.GetParentWidget()));
-    let i = 0;
-    while i < count && i < 8 {
-      let widget = this.m_nativeNotifications.GetWidget(i);
-      if IsDefined(widget) {
-        report += " [" + NameToString(widget.GetName()) + " visible=" + ToString(widget.IsVisible()) + " opacity=" + ToString(widget.GetOpacity());
-        let compound = widget as inkCompoundWidget;
-        if IsDefined(compound) {
-          let j = 0;
-          while j < compound.GetNumChildren() && j < 8 {
-            let child = compound.GetWidget(j);
-            if IsDefined(child) { report += " / " + NameToString(child.GetName()) + " visible=" + ToString(child.IsVisible()) + " opacity=" + ToString(child.GetOpacity()); };
-            j += 1;
-          };
-        };
-        report += "]";
-      };
-      i += 1;
-    };
-    return report;
-  }
-
-  public func TraceModal(message: String) -> Void {
-    if ArraySize(this.m_trace) >= 48 { ArrayErase(this.m_trace, 0); };
-    ArrayPush(this.m_trace, ToString(this.m_traceTime) + " #" + ToString(this.m_modalSequence) + " " + message);
-  }
-
-  public func ModalTrace() -> String {
-    let report = "Modal=" + ToString(IsDefined(this.m_popup)) + " | orphan=" + ToString(IsDefined(this.m_orphan)) + " | pending open=" + ToString(IsDefined(this.m_openCommand)) + " | ready age=" + ToString(this.m_nativeReadyAge) + " | nav guard=" + ToString(this.m_navGuard) + " | confirm guard=" + ToString(this.m_confirmGuard);
-    report += "\nNative: " + this.NativeState();
-    let line: String;
-    for line in this.m_trace { report += "\n" + line; };
-    return report;
-  }
-
-  public func TraceNative(message: String) -> Void {
-    this.TraceModal(message + " | " + this.NativeState());
-  }
-
   public func MarkOrphan(popup: ref<SSPalettePopup>) -> Void {
     let weak: wref<SSPalettePopup> = popup;
-    if !Equals(this.m_popup, weak) { this.TraceModal("unexpected uninitialize of non-active popup"); return; };
+    if !Equals(this.m_popup, weak) { return; };
     this.m_orphan = popup;
     this.m_reopenRequested = false;
-    this.TraceModal("unexpected uninitialize; defer owned token cleanup");
   }
 
   public func SetPopup(popup: wref<SSPalettePopup>, owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>) -> Void {
-    this.m_modalSequence += 1;
     this.m_nativeReadyAge = 0.0;
     this.m_popup = popup;
-    this.TraceNative("request native Open");
+
     this.m_popupOwner = owner;
     this.m_popupCommand = command;
     this.m_reopenRequested = false;
@@ -258,7 +195,7 @@ public class SSPaletteService extends ScriptableService {
       if AbsF(entry.width - width) < 0.1 && AbsF(entry.height - height) < 0.1 {
         let canvas = entry.canvas;
         ArrayErase(this.m_chromeCache, i);
-        this.m_chromeHits += 1;
+
         return canvas;
       };
       i += 1;
@@ -274,12 +211,6 @@ public class SSPaletteService extends ScriptableService {
     entry.width = width;
     entry.height = height;
     ArrayPush(this.m_chromeCache, entry);
-  }
-
-  public func RecordConsumed() -> Void { this.m_consumed += 1; }
-  public func RecordPostGuard() -> Void {
-    this.m_postGuardHits += 1;
-    if !IsDefined(this.m_popup) { this.m_releaseGuardHits += 1; };
   }
 
   // Keep the defaults in one place for the later settings integration.
@@ -314,14 +245,10 @@ public class SSPaletteService extends ScriptableService {
 
   public func GuardHostInput(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>, phase: Int32) -> Bool {
     if !this.BlockInventoryNavigation(host, evt) { return false; };
-    if IsDefined(this.m_popup) {
-      this.m_popup.Capture(evt, phase);
-    } else {
-      this.m_releaseGuardHits += 1;
-    };
+    if IsDefined(this.m_popup) { this.m_popup.Capture(evt, phase); };
     evt.Consume();
     evt.Handle();
-    this.m_hostConsumed += 1;
+
     return true;
   }
 
@@ -333,7 +260,7 @@ public class SSPaletteService extends ScriptableService {
       this.m_reopenAge = 0.0;
     };
     this.m_reopenRequested = false;
-    this.TraceNative("clear SkinShaker popup");
+
     this.m_popup = null;
     this.m_orphan = null;
     this.m_nativeReadyAge = 0.0;
@@ -349,23 +276,17 @@ public class SSPaletteService extends ScriptableService {
     this.RestoreHints();
   }
 
-  public func SetDiagnostics(secondary: Bool, status: String) -> Void {
-    if secondary { this.m_secondaryDiagnostic = status; } else { this.m_primaryDiagnostic = status; };
-  }
-
+  // Compact on-demand health status for support. Nothing is collected
+  // or formatted on the normal input/render path.
   public func Diagnostics() -> String {
-    let primary = this.m_primaryDiagnostic;
-    let secondary = this.m_secondaryDiagnostic;
-    if IsDefined(this.m_right) { primary += this.m_right.SSTabStatus(); };
-    if IsDefined(this.m_left) { secondary += this.m_left.SSTabStatus(); };
-    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + " | host guard: " + ToString(this.m_hostConsumed) + " | post guard: " + ToString(this.m_postGuardHits) + " | late events: " + ToString(this.m_releaseGuardHits) + " | modal: " + ToString(IsDefined(this.m_popup)) + " | chrome cache: " + ToString(ArraySize(this.m_chromeCache)) + " hits: " + ToString(this.m_chromeHits) + "\nGeometry: " + this.m_geometryDiagnostic + "\nShapes: " + this.ShapeStatus();
-  }
-
-  public func TextureDiagnostics() -> String {
-    let report = "";
-    if IsDefined(this.m_right) { report += "Primary " + this.m_right.SSTextureReport(); };
-    if IsDefined(this.m_left) { report += "\nSecondary " + this.m_left.SSTextureReport(); };
-    return StrLen(report) > 0 ? report : "Open an equipped weapon's detail screen first.";
+    let report = "Palette ready=" + ToString(this.m_ready) + " | raw input=" + ToString(this.m_rawRegistered)
+      + " | detail screen=" + ToString(IsDefined(this.m_screenHost)) + " | eligible focus=" + ToString(this.FocusValid())
+      + " | modal=" + ToString(IsDefined(this.m_popup)) + " | orphan=" + ToString(IsDefined(this.m_orphan))
+      + " | queued open=" + ToString(IsDefined(this.m_openCommand))
+      + "\nShapes: " + this.ShapeStatus();
+    if IsDefined(this.m_right) { report += "\nPrimary" + this.m_right.SSTabStatus(); };
+    if IsDefined(this.m_left) { report += "\nSecondary" + this.m_left.SSTabStatus(); };
+    return report;
   }
 
   private func SetFocus(owner: wref<InventoryWeaponItemChooser>, mode: Int32) -> Void {
@@ -413,7 +334,6 @@ public class SSPaletteService extends ScriptableService {
     return IsDefined(this.m_focusOwner) && (Equals(this.m_focusOwner, this.m_right) || Equals(this.m_focusOwner, this.m_left)) && this.m_focusOwner.SSFocusMatches(this.m_focusMode, this.m_focusItem);
   }
 
-  public func SetGeometryDiagnostic(message: String) -> Void { this.m_geometryDiagnostic = message; }
   public func HasClosingKeyHeld() -> Bool { return !Equals(this.m_closeHeldKey, EInputKey.IK_None) || ArraySize(this.m_heldDirections) > 0; }
 
   private func IsDirectionKey(key: EInputKey) -> Bool {
@@ -523,7 +443,6 @@ public class SSPaletteService extends ScriptableService {
       i += 1;
     };
     this.m_pickerHintRow.SetVisible(true);
-    this.m_hintDiagnostic = "picker hints " + NameToString(this.m_pickerHintRow.GetName()) + "; shown=" + ToString(SSPaletteUI.Visible(this.m_pickerHintRow));
   }
 
   private func UpdateHint(active: wref<InventoryItemModeLogicController>, step: Float) -> Void {
@@ -536,24 +455,23 @@ public class SSPaletteService extends ScriptableService {
     if !show || !IsDefined(active) {
       if IsDefined(this.m_hintRow) { this.RemoveHint(); };
       this.m_hintRetry = 0.0;
-      this.m_hintDiagnostic = "hidden";
+
       return;
     };
     let hints = active.SSGetButtonHints();
     if !IsDefined(hints) {
       if IsDefined(this.m_hintRow) { this.RemoveHint(); };
-      this.m_hintDiagnostic = "native hints unavailable";
+
       return;
     };
     let holder = hints.SSPickerHintHolder();
     let key = this.AppearanceHintKey();
-    let label = Equals(key, EInputKey.IK_Pad_RightThumb) ? "R3" : "V";
     if IsDefined(holder) && IsDefined(this.m_hintRow) && Equals(this.m_hintController, hints) && Equals(this.m_hintRow.GetParentWidget(), holder) {
       // Do not call native AddButtonHint/SetData again on repeated hover
       // notifications. Change just our glyph if the active device changed.
       if !Equals(this.m_hintKey, key) && hints.SSSetAppearanceHintKey(this.m_hintRow, key) { this.m_hintKey = key; };
       if !hints.IsVisible() { hints.Show(); };
-      this.m_hintDiagnostic = label + " native key retained";
+
       return;
     };
     this.RemoveHint();
@@ -564,10 +482,9 @@ public class SSPaletteService extends ScriptableService {
       this.m_hintController = hints;
       this.m_hintKey = key;
       if !hints.IsVisible() { hints.Show(); };
-      this.m_hintDiagnostic = label + " native key row spawned";
+
       this.m_hintRetry = 0.10;
     } else {
-      this.m_hintDiagnostic = "native raw-key hint unavailable";
       this.m_hintRetry = 0.15;
     };
   }
@@ -582,13 +499,8 @@ public class SSPaletteService extends ScriptableService {
       return;
     };
     if !this.IsOpenKey(key) { return; };
-    let label = Equals(key, EInputKey.IK_Pad_RightThumb) ? "R3" : "V";
-    if !this.CanOpen() { this.m_inputDiagnostic = label + " received; palette busy"; return; };
-    if this.FocusValid() && this.m_focusOwner.SSRequestHotkey(this.m_focusMode) {
-      this.m_inputDiagnostic = label + (this.m_focusMode == 2 ? ": focused scope" : ": focused weapon");
-    } else {
-      this.m_inputDiagnostic = label + " received; no unique settled target";
-    };
+    if !this.CanOpen() { return; };
+    if this.FocusValid() { this.m_focusOwner.SSRequestHotkey(this.m_focusMode); };
   }
 
   public func IsScreenHost(host: wref<gameuiInventoryGameController>) -> Bool {
@@ -600,8 +512,7 @@ public class SSPaletteService extends ScriptableService {
     if IsDefined(this.m_screenHost) && !Equals(host, this.m_screenHost) { this.CancelUI(); };
     this.m_screenHost = host;
     host.SSRegisterPaletteGuard();
-    this.m_hostConsumed = 0;
-    this.m_consumed = 0;
+
     this.m_hoveredTile = null;
     this.SetFocus(null, 0);
     this.m_lastTabOwner = null;
@@ -614,9 +525,7 @@ public class SSPaletteService extends ScriptableService {
     this.m_confirmGuard = 0.0;
     this.m_openCooldown = 0.0;
     this.m_nativeReadyAge = 0.0;
-    this.m_chromeHits = 0;
-    this.m_releaseGuardHits = 0;
-    this.m_postGuardHits = 0;
+
     this.m_layoutReady = false;
     this.m_layoutAge = 0.0;
     this.m_layoutNext = 0.10;
@@ -652,7 +561,7 @@ public class SSPaletteService extends ScriptableService {
     this.m_openOwner = owner;
     this.m_openCommand = command;
     this.m_openWaitAge = 0.0;
-    this.TraceModal("queued open request");
+
     return true;
   }
 
@@ -682,8 +591,6 @@ public class SSPaletteService extends ScriptableService {
     this.m_removeOverlay = true;
     // Do not change widget visibility on the native event stack.
     if IsDefined(this.m_popup) { this.m_popup.Invalidate(); };
-    this.m_primaryDiagnostic = "Detail screen closed";
-    this.m_secondaryDiagnostic = "Detail screen closed";
   }
 
   private func RemoveOverlay() -> Void {
@@ -739,12 +646,8 @@ public class SSPaletteService extends ScriptableService {
     let step = dt;
     if step <= 0.0 { step = 0.016; };
     if step > 0.05 { step = 0.05; };
-    this.m_traceTime += step;
+
     let nativeReady = IsDefined(this.m_screenHost) && this.NativeLayerReady();
-    if !Equals(this.m_nativeWasReady, nativeReady) {
-      this.m_nativeWasReady = nativeReady;
-      if IsDefined(this.m_screenHost) { this.TraceNative(nativeReady ? "native layer ready" : "native layer busy"); };
-    };
     if !IsDefined(this.m_popup) && nativeReady { this.m_nativeReadyAge += step; } else { this.m_nativeReadyAge = 0.0; };
     if this.m_navGuard > 0.0 { this.m_navGuard -= step; };
     if this.m_confirmGuard > 0.0 { this.m_confirmGuard -= step; };
@@ -815,8 +718,6 @@ public class SSPaletteService extends ScriptableService {
           owner.SSOpenPalette(openCommand);
         } else {
           if this.m_openWaitAge >= 1.50 {
-            this.TraceNative("open abandoned: notification layer not ready");
-            this.m_inputDiagnostic = "native notification layer not ready";
             this.m_openOwner = null;
             this.m_openCommand = null;
           };
