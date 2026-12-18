@@ -312,6 +312,24 @@ public class SSPaletteService extends ScriptableService {
     return this.m_popup.IconDiagnostics();
   }
 
+  // The atlas exposes its three slots as a fixed-size native array.
+  // CET cannot iterate or index that array; copy only its part descriptors
+  // into an ordinary dynamic array for the read-only console probe.
+  public func AtlasSlotParts(atlas: ref<inkTextureAtlas>, slot: Int32) -> array<inkTextureAtlasMapper> {
+    let empty: array<inkTextureAtlasMapper>;
+    if !IsDefined(atlas) { return empty; };
+    if slot == -1 { return atlas.parts; };
+    if slot < 0 || slot >= 3 { return empty; };
+    return atlas.slots[slot].parts;
+  }
+
+  public func AtlasSlotTextureHash(atlas: ref<inkTextureAtlas>, slot: Int32) -> Uint64 {
+    if !IsDefined(atlas) { return 0ul; };
+    if slot == -1 { return ResourceAsyncRef.GetHash(atlas.texture); };
+    if slot < 0 || slot >= 3 { return 0ul; };
+    return ResourceAsyncRef.GetHash(atlas.slots[slot].texture);
+  }
+
   private func SetFocus(owner: wref<InventoryWeaponItemChooser>, mode: Int32) -> Void {
     this.m_focusOwner = owner;
     this.m_focusMode = mode;
