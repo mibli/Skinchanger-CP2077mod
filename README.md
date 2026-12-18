@@ -33,18 +33,22 @@ has not yet been verified.
 
 ## Native palette and runtime testing
 
-Stability test: equip an original weapon in a weapon slot and open its
-inventory detail screen. A narrow red SKIN tab is positioned to the right
-of supported weapon and scope tiles in a separate inventory overlay, so
-the controls are not children of the attachment hit-test widget.
-This build temporarily restores the previously working menu popup and
-mouse-only opening while the contextual picker and directional navigation
-are isolated. Red marks the hovered finish; blue marks the saved finish.
-The original-appearance option remains available. The runtime validates
-exact weapon and fitted scope IDs before any change, and refreshes only
-the matching detail column. Native callbacks request updates; construction
-and opening are deferred to the existing CET tick. Invalid catalogue
-counts fail closed (scope: 1–11, weapon: 1–128).
+Equip an original weapon in a weapon slot and open its inventory detail
+screen. A narrow red SKIN tab is positioned to the right of supported
+weapon and scope tiles in a separate inventory overlay. The overlay follows
+the native detail-screen entry/exit events and retries layout twice after
+the transition. The tab uses a subdued red hover outline rather than the
+standard animated cyan frame.
+
+Click a tab, or try navigate-right while targeting its exact native tile
+or tab. Directional input opening is experimental; it goes through the
+existing inventory release handler and queues opening for the CET tick.
+The previously working menu popup remains temporarily; use directional
+navigation to move the red focus frame, proceed/select to apply, or cancel
+to dismiss. Blue marks the saved finish. The original-appearance option
+remains available. The runtime validates exact weapon and fitted scope IDs
+before any change, and refreshes only the matching detail column. Invalid
+catalogue counts fail closed (scope: 1–11, weapon: 1–128).
 
 If a SKIN tab is missing, inspect the live UI diagnostics in the CET console:
 

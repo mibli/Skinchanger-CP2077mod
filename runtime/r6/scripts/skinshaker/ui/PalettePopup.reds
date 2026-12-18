@@ -30,6 +30,7 @@ public class SSPaletteCell extends SimpleButton {
   private let m_selectedFrame: ref<inkImage>;
   private let m_appliedFrame: ref<inkImage>;
   private let m_applied: Bool;
+  private let m_keyFocused: Bool;
 
   public static func Build(scopeMode: Bool) -> ref<SSPaletteCell> {
     let cell = new SSPaletteCell();
@@ -98,8 +99,13 @@ public class SSPaletteCell extends SimpleButton {
     this.RefreshFrames();
   }
 
+  public func SetKeyFocus(focused: Bool) -> Void {
+    this.m_keyFocused = focused;
+    this.RefreshFrames();
+  }
+
   private func RefreshFrames() -> Void {
-    let selected = this.IsHovered();
+    let selected = this.IsHovered() || this.m_keyFocused;
     this.m_frame.SetVisible(!selected && !this.m_applied);
     this.m_selectedFrame.SetVisible(selected);
     this.m_appliedFrame.SetVisible(this.m_applied);
@@ -121,6 +127,10 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_closing: Bool;
   private let m_hidden: Bool;
   private let m_apply: Bool;
+  private let m_invalidated: Bool;
+  private let m_keyFocus: Int32;
+  private let m_keyNav: Bool;
+  private let m_input: Int32;
 
   public func Setup(command: ref<SSPaletteCommand>, options: array<ref<SSVariantOption>>) -> Void {
     this.m_command = command;
@@ -137,6 +147,12 @@ public class SSPalettePopup extends InMenuPopup {
       let weapons = SSRuntimeWeaponSystem.Get();
       if IsDefined(weapons) { this.m_current = weapons.Variant(command.weapon); };
     };
+    let i = 1;
+    while i < ArraySize(this.m_options) {
+      if TDBID.Create(this.m_options[i].id) == this.m_current { this.m_keyFocus = i; break; };
+      i += 1;
+    };
+    this.m_page = this.m_keyFocus / 9;
   }
 
   protected cb func OnCreate() {
@@ -218,6 +234,7 @@ public class SSPalettePopup extends InMenuPopup {
         };
         this.m_buttons[i].SetFinish(option.label, id, current);
       };
+      this.m_buttons[i].SetKeyFocus(this.m_keyNav && index == this.m_keyFocus);
       i += 1;
     };
     this.m_pageLabel.SetText(ToString(this.m_page + 1) + " / " + ToString((ArraySize(this.m_options) + 8) / 9));
@@ -225,16 +242,70 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_next.GetRootWidget().SetVisible((this.m_page + 1) * 9 < ArraySize(this.m_options));
   }
 
+  // Reuse the popup's own existing input listener. Only record a single
+  // action; the service tick performs navigation/confirmation later.
+  protected cb func OnGlobalReleaseInput(evt: ref<inkPointerEvent>) -> Bool {
+    if !this.m_closing && !this.m_invalidated && !evt.IsHandled() && this.IsTopPopup()
+      && !evt.IsAction(n"click") && !evt.IsAction(n"mouse_left") {
+      let action: Int32;
+      if evt.IsAction(n"navigate_left") { action = 1; };
+      if evt.IsAction(n"navigate_right") { action = 2; };
+      if evt.IsAction(n"navigate_up") { action = 3; };
+      if evt.IsAction(n"navigate_down") { action = 4; };
+      if evt.IsAction(n"proceed") || evt.IsAction(n"select") { action = 5; };
+      if action > 0 {
+        this.m_input = action;
+        evt.Handle();
+        return true;
+      };
+    };
+    return super.OnGlobalReleaseInput(evt);
+  }
+
+  public func TickInput() -> Void {
+    let action = this.m_input;
+    this.m_input = 0;
+    if action == 0 || this.m_closing || this.m_invalidated || !this.IsTopPopup() { return; };
+    let count = ArraySize(this.m_options);
+    if count <= 0 { return; };
+    if this.m_keyFocus / 9 != this.m_page { this.m_keyFocus = this.m_page * 9; };
+    if action == 5 {
+      if this.m_keyFocus >= 0 && this.m_keyFocus < count {
+        this.m_command.target = this.m_options[this.m_keyFocus].id;
+        this.m_apply = true;
+        this.Close();
+      };
+      return;
+    };
+    if action == 1 { this.m_keyFocus -= 1; };
+    if action == 2 { this.m_keyFocus += 1; };
+    if action == 3 { this.m_keyFocus -= 3; };
+    if action == 4 { this.m_keyFocus += 3; };
+    if this.m_keyFocus < 0 { this.m_keyFocus = 0; };
+    if this.m_keyFocus >= count { this.m_keyFocus = count - 1; };
+    this.m_keyNav = true;
+    if this.m_keyFocus / 9 != this.m_page {
+      this.m_page = this.m_keyFocus / 9;
+      this.DrawPage();
+    } else {
+      let i = 0;
+      while i < ArraySize(this.m_buttons) {
+        this.m_buttons[i].SetKeyFocus(this.m_page * 9 + i == this.m_keyFocus);
+        i += 1;
+      };
+    };
+  }
+
   protected cb func OnSSPrev(widget: wref<inkWidget>) {
-    if !this.m_closing && this.m_page > 0 { this.m_page -= 1; this.DrawPage(); };
+    if !this.m_closing && this.m_page > 0 { this.m_page -= 1; this.m_keyNav = false; this.DrawPage(); };
   }
   protected cb func OnSSNext(widget: wref<inkWidget>) {
-    if !this.m_closing && (this.m_page + 1) * 9 < ArraySize(this.m_options) { this.m_page += 1; this.DrawPage(); };
+    if !this.m_closing && (this.m_page + 1) * 9 < ArraySize(this.m_options) { this.m_page += 1; this.m_keyNav = false; this.DrawPage(); };
   }
   protected cb func OnSSClose(widget: wref<inkWidget>) { this.Close(); }
 
   protected cb func OnSSChoose(widget: wref<inkWidget>) {
-    if this.m_closing { return; };
+    if this.m_closing || this.m_invalidated { return; };
     let i: Int32 = 0;
     let index: Int32;
     let current: wref<inkWidget>;
@@ -258,7 +329,7 @@ public class SSPalettePopup extends InMenuPopup {
     };
   }
 
-  public func Invalidate() -> Void { this.m_apply = false; }
+  public func Invalidate() -> Void { this.m_apply = false; this.m_invalidated = true; this.m_input = 0; }
 
   public func Cancel() -> Void {
     this.m_apply = false;

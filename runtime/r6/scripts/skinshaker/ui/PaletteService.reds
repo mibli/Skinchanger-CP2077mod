@@ -12,6 +12,8 @@ public class SSPaletteService extends ScriptableService {
   private let m_ready: Bool;
   private let m_pending: ref<SSPaletteCommand>;
   private let m_popup: wref<SSPalettePopup>;
+  private let m_screenHost: wref<gameuiInventoryGameController>;
+  private let m_layoutRetry: Int32;
   private let m_update: wref<InventoryItemModeLogicController>;
   private let m_openOwner: wref<InventoryWeaponItemChooser>;
   private let m_openCommand: ref<SSPaletteCommand>;
@@ -46,23 +48,53 @@ public class SSPaletteService extends ScriptableService {
     return "Primary: " + this.m_primaryDiagnostic + "\nSecondary: " + this.m_secondaryDiagnostic;
   }
 
-  public func RequestUpdate(controller: wref<InventoryItemModeLogicController>) -> Void {
-    this.m_update = controller;
+  public func IsScreenHost(host: wref<gameuiInventoryGameController>) -> Bool {
+    return IsDefined(host) && Equals(host, this.m_screenHost);
   }
 
-  public func RequestOpen(owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>) -> Void {
-    if !this.CanOpen() || !IsDefined(owner) || !IsDefined(command) { return; };
+  public func EnterScreen(host: wref<gameuiInventoryGameController>) -> Void {
+    if !IsDefined(host) { return; };
+    if IsDefined(this.m_screenHost) && !Equals(host, this.m_screenHost) { this.CancelUI(); };
+    this.m_screenHost = host;
+    this.ScreenLayoutReady(host);
+  }
+
+  public func ScreenLayoutReady(host: wref<gameuiInventoryGameController>) -> Void {
+    if !this.IsScreenHost(host) { return; };
+    let selection = SSSelectionService.Get();
+    if IsDefined(selection) { this.m_update = selection.GetItemModeController(); };
+    // Two bounded layout retries if the animation initially exposes a
+    // zero-sized native widget. Never scan the catalogue every frame.
+    this.m_layoutRetry = 12;
+  }
+
+  public func LeaveScreen(host: wref<gameuiInventoryGameController>) -> Void {
+    if !this.IsScreenHost(host) { return; };
+    this.CancelUI();
+  }
+
+  public func RequestUpdate(controller: wref<InventoryItemModeLogicController>) -> Void {
+    if IsDefined(this.m_screenHost) { this.m_update = controller; };
+  }
+
+  public func RequestOpen(owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>) -> Bool {
+    if !this.CanOpen() || !IsDefined(this.m_screenHost) || !IsDefined(owner) || !IsDefined(command) { return false; };
     this.m_openOwner = owner;
     this.m_openCommand = command;
+    return true;
   }
 
   public func CancelUI() -> Void {
+    this.m_screenHost = null;
+    this.m_layoutRetry = 0;
     this.m_update = null;
     this.m_openOwner = null;
     this.m_openCommand = null;
     this.m_removeOverlay = true;
-    if IsDefined(this.m_overlay) { this.m_overlay.SetVisible(false); };
+    // Do not change widget visibility on the native event stack.
     if IsDefined(this.m_popup) { this.m_popup.Invalidate(); };
+    this.m_primaryDiagnostic = "Detail screen closed";
+    this.m_secondaryDiagnostic = "Detail screen closed";
   }
 
   private func RemoveOverlay() -> Void {
@@ -79,7 +111,7 @@ public class SSPaletteService extends ScriptableService {
 
   public func EnsureOverlay(host: wref<gameuiInventoryGameController>, right: wref<InventoryWeaponItemChooser>, left: wref<InventoryWeaponItemChooser>) -> wref<inkCompoundWidget> {
     let root = host.GetRootCompoundWidget();
-    if !IsDefined(root) || !this.m_ready || (!IsDefined(right) && !IsDefined(left)) {
+    if !IsDefined(root) || !this.IsScreenHost(host) || !this.m_ready || (!IsDefined(right) && !IsDefined(left)) {
       this.RemoveOverlay();
       return null;
     };
@@ -124,12 +156,17 @@ public class SSPaletteService extends ScriptableService {
     if IsDefined(selection) { active = selection.GetItemModeController(); };
     let update = this.m_update;
     this.m_update = null;
-    if IsDefined(update) && Equals(active, update) { update.SSRunPaletteUpdate(); };
+    if IsDefined(this.m_screenHost) && this.m_layoutRetry > 0 {
+      this.m_layoutRetry -= 1;
+      if this.m_layoutRetry == 8 || this.m_layoutRetry == 0 { update = active; };
+    };
+    if IsDefined(this.m_screenHost) && IsDefined(update) && Equals(active, update) { update.SSRunPaletteUpdate(); };
+    if IsDefined(this.m_popup) && IsDefined(this.m_screenHost) { this.m_popup.TickInput(); };
     let owner = this.m_openOwner;
     let openCommand = this.m_openCommand;
     this.m_openOwner = null;
     this.m_openCommand = null;
-    if IsDefined(active) && IsDefined(owner) && (Equals(owner, this.m_right) || Equals(owner, this.m_left)) && IsDefined(openCommand) {
+    if IsDefined(this.m_screenHost) && IsDefined(active) && IsDefined(owner) && (Equals(owner, this.m_right) || Equals(owner, this.m_left)) && IsDefined(openCommand) {
       owner.SSOpenPalette(openCommand);
     };
     let command = this.m_pending;

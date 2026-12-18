@@ -15,6 +15,19 @@ public abstract class SSPaletteUI {
     return depth > 0 && !IsDefined(widget);
   }
 
+  public static func Contains(root: wref<inkWidget>, target: wref<inkWidget>) -> Bool {
+    if !IsDefined(root) || !IsDefined(target) { return false; };
+    let depth = 0;
+    while IsDefined(target) && depth < 64 {
+      if Equals(target, root) { return true; };
+      let parent = target.GetParentWidget();
+      if Equals(parent, target) { return false; };
+      target = parent;
+      depth += 1;
+    };
+    return false;
+  }
+
   public static func FindTile(widget: wref<inkWidget>, id: ItemID, depth: Int32, out budget: Int32) -> wref<inkCompoundWidget> {
     if !IsDefined(widget) || !ItemID.IsValid(id) || depth >= 32 || budget <= 0 { return null; };
     budget -= 1;
@@ -103,15 +116,21 @@ public class SSPaletteTab extends SimpleButton {
     if height < 64.0 { height = 64.0; };
     if height > 150.0 { height = 150.0; };
     this.m_root.SetSize(Vector2(42.0, height));
-    this.m_root.SetTranslation(position.X + size.X + 2.0, position.Y + (size.Y - height) * 0.5 - size.Y * 0.07);
+    this.m_root.SetTranslation(position.X + size.X + 6.0, position.Y + size.Y * 0.73 - height);
     this.m_label.SetSize(Vector2(height, 40.0));
     this.m_label.BindProperty(n"tintColor", n"MainColors.Red");
   }
 
-  protected func ApplyHoveredState() {
-    super.ApplyHoveredState();
+  // Keep the tab understated: no standard cyan flash or animated solid fill.
+  private func ApplyTabColors() -> Void {
+    this.m_fill.SetTintColor(ThemeColors.Bittersweet());
+    this.m_fill.SetOpacity(this.IsPressed() ? 0.16 : (this.IsHovered() ? 0.08 : 0.0));
+    this.m_frame.SetTintColor(this.IsHovered() || this.IsPressed() ? ThemeColors.Bittersweet() : ThemeColors.RedOxide());
     this.m_label.BindProperty(n"tintColor", n"MainColors.Red");
   }
+
+  protected func ApplyHoveredState() { this.ApplyTabColors(); }
+  protected func ApplyPressedState() { this.ApplyTabColors(); }
 }
 
 @addField(InventoryWeaponItemChooser)
@@ -124,6 +143,11 @@ private let ssPaletteHost: wref<gameuiInventoryGameController>;
 private let ssWeaponID: ItemID;
 @addField(InventoryWeaponItemChooser)
 private let ssScopeID: ItemID;
+
+@addField(InventoryWeaponItemChooser)
+private let ssWeaponTile: wref<inkCompoundWidget>;
+@addField(InventoryWeaponItemChooser)
+private let ssScopeTile: wref<inkCompoundWidget>;
 
 @addMethod(InventoryWeaponItemChooser)
 private final func SSUpdateTab(button: ref<SSPaletteTab>, show: Bool, tile: wref<inkCompoundWidget>, overlay: wref<inkCompoundWidget>, name: CName, callback: CName) -> ref<SSPaletteTab> {
@@ -163,7 +187,9 @@ public final func SSRunPalettes(host: wref<gameuiInventoryGameController>, overl
   let scopeTile: wref<inkCompoundWidget>;
   budget = 1024;
   if ItemID.IsValid(scope) { scopeTile = SSPaletteUI.FindTile(this.GetRootWidget(), scope, 0, budget); };
-  let ready = IsDefined(service) && service.IsReady() && SSPaletteUI.Visible(this.GetRootWidget());
+  this.ssWeaponTile = weaponTile;
+  this.ssScopeTile = scopeTile;
+  let ready = IsDefined(service) && service.IsReady() && service.IsScreenHost(host) && SSPaletteUI.Visible(this.GetRootWidget());
   this.ssWeaponPalette = this.SSUpdateTab(this.ssWeaponPalette, ready && SSPaletteItems.ValidCount(weaponCount, false), weaponTile, overlay, n"SSWeaponPalette", n"OnSSWeaponPalette");
   this.ssScopePalette = this.SSUpdateTab(this.ssScopePalette, ready && SSPaletteItems.ValidCount(scopeCount, true), scopeTile, overlay, n"SSScopePalette", n"OnSSScopePalette");
   let weaponTab = IsDefined(this.ssWeaponPalette) && this.ssWeaponPalette.GetRootWidget().IsVisible();
@@ -176,22 +202,43 @@ public final func SSRunPalettes(host: wref<gameuiInventoryGameController>, overl
 }
 
 @addMethod(InventoryWeaponItemChooser)
-private final func SSRequestPalette(scopeMode: Bool) -> Void {
+private final func SSRequestPalette(scopeMode: Bool) -> Bool {
   let service = SSPaletteService.Get();
-  if !IsDefined(service) || !service.CanOpen() { return; };
+  if !IsDefined(service) || !service.CanOpen() || !service.IsScreenHost(this.ssPaletteHost) { return false; };
   let tab = scopeMode ? this.ssScopePalette : this.ssWeaponPalette;
-  if !IsDefined(tab) || !SSPaletteUI.Visible(tab.GetRootWidget()) { return; };
+  if !IsDefined(tab) || !SSPaletteUI.Visible(tab.GetRootWidget()) { return false; };
   let command = new SSPaletteCommand();
   command.weapon = this.ssWeaponID;
   command.scope = this.ssScopeID;
   command.isScope = scopeMode;
-  service.RequestOpen(this, command);
+  return service.RequestOpen(this, command);
+}
+
+// Directional opening is restricted to the exact visible native tile or
+// our sibling tab. No input callbacks are registered on the global host.
+@addMethod(InventoryWeaponItemChooser)
+public final func SSTargetMode(target: wref<inkWidget>) -> Int32 {
+  if !IsDefined(target) {
+    let selected = this.GetSelectedItem();
+    if IsDefined(selected) { target = selected.GetRootWidget(); };
+  };
+  if IsDefined(this.ssScopePalette) && SSPaletteUI.Visible(this.ssScopePalette.GetRootWidget())
+    && (SSPaletteUI.Contains(this.ssScopeTile, target) || SSPaletteUI.Contains(this.ssScopePalette.GetRootWidget(), target)) { return 2; };
+  if IsDefined(this.ssWeaponPalette) && SSPaletteUI.Visible(this.ssWeaponPalette.GetRootWidget())
+    && (SSPaletteUI.Contains(this.ssWeaponTile, target) || SSPaletteUI.Contains(this.ssWeaponPalette.GetRootWidget(), target)) { return 1; };
+  return 0;
+}
+
+@addMethod(InventoryWeaponItemChooser)
+public final func SSRequestDirection(mode: Int32) -> Bool {
+  if mode == 1 || mode == 2 { return this.SSRequestPalette(mode == 2); };
+  return false;
 }
 
 @addMethod(InventoryWeaponItemChooser)
 public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
   let service = SSPaletteService.Get();
-  if !IsDefined(service) || !service.CanOpen() || !IsDefined(this.ssPaletteHost) || !IsDefined(command) || !SSPaletteUI.Visible(this.GetRootWidget()) { return; };
+  if !IsDefined(service) || !service.CanOpen() || !service.IsScreenHost(this.ssPaletteHost) || !IsDefined(command) || !SSPaletteUI.Visible(this.GetRootWidget()) { return; };
   let data = this.GetModifiedItemData();
   if data.ID != command.weapon || !SSPaletteItems.Equipped(data.ID) { return; };
   let options: array<ref<SSVariantOption>>;
@@ -231,13 +278,36 @@ public final func SSUpdatePalettes() -> Void {
 public final func SSRunPaletteUpdate() -> Void {
   if !IsDefined(this.m_inventoryController) { return; };
   let service = SSPaletteService.Get();
-  if !IsDefined(service) { return; };
+  if !IsDefined(service) || !service.IsScreenHost(this.m_inventoryController) { return; };
   let right = this.itemChooser as InventoryWeaponItemChooser;
   let left = this.m_leftItemChooser as InventoryWeaponItemChooser;
   if Equals(left, right) { left = null; };
   let overlay = service.EnsureOverlay(this.m_inventoryController, right, left);
   if IsDefined(right) { right.SSRunPalettes(this.m_inventoryController, overlay, false); } else { service.SetDiagnostics(false, "No weapon chooser"); };
   if IsDefined(left) { left.SSRunPalettes(this.m_inventoryController, overlay, true); } else { service.SetDiagnostics(true, "No weapon chooser"); };
+}
+
+// Use the game's existing input dispatch, once on release. The callback
+// only requests a command; the CET tick opens the popup.
+@wrapMethod(InventoryItemModeLogicController)
+protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
+  let service = SSPaletteService.Get();
+  if IsDefined(evt) && !evt.IsHandled() && evt.IsAction(n"navigate_right") && IsDefined(service)
+    && service.CanOpen() && service.IsScreenHost(this.m_inventoryController) {
+    let right = this.itemChooser as InventoryWeaponItemChooser;
+    let left = this.m_leftItemChooser as InventoryWeaponItemChooser;
+    let target = evt.GetTarget();
+    let rightMode: Int32;
+    let leftMode: Int32;
+    if IsDefined(right) { rightMode = right.SSTargetMode(target); };
+    if IsDefined(left) && !Equals(left, right) { leftMode = left.SSTargetMode(target); };
+    if (rightMode > 0 && leftMode == 0 && right.SSRequestDirection(rightMode))
+      || (leftMode > 0 && rightMode == 0 && left.SSRequestDirection(leftMode)) {
+      evt.Handle();
+      return true;
+    };
+  };
+  return wrappedMethod(evt);
 }
 
 @wrapMethod(InventoryItemModeLogicController)
