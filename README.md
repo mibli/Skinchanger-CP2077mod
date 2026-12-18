@@ -22,7 +22,9 @@ attachment tier upgrades or legacy uninstall workflow is included.
   ArchiveXL tags remain unchanged; they are used as *preview sources*,
   never as inventory replacements.
 - Run `python3 tools/package.py` from the checkout to create two separate
-  installable ZIPs in `dist/`.
+  installable date-versioned ZIPs in `dist/` (for example,
+  `SkinShaker-runtime-d20261218.zip` and `SkinShaker-resources-d20261218.zip`).
+  Use `--version d20261218.1` for another build on the same day.
 
 Requires Cyber Engine Tweaks, REDscript, Codeware, TweakXL and ArchiveXL
 (for the look-tag and secret-look patches). Use this branch with its
@@ -30,6 +32,25 @@ filtered resource pack. Do not copy the full SkinChangerPlus distribution
 into the game alongside it. The optional custom-scope material pack is
 still recognised by its original archive name; its standalone distribution
 has not yet been verified.
+
+## Mod settings (optional)
+
+Install [Mod Settings](https://github.com/jackhumbert/mod_settings) to expose
+five persistent options under Skin Shaker:
+
+- **Keyboard picker shortcut:** V (default), T, F6, F7, F8, or Disabled.
+- **Controller picker shortcut:** right stick press (default), X / Square,
+  or Disabled. X / Square overrides select only in eligible equipped-item context.
+- **Show SKIN buttons:** on by default; hiding both weapon and scope tabs
+  leaves the contextual shortcuts and their native hints available.
+- **Reassembly animation:** Instant (default), Normal, or First equip.
+  This controls intentional appearance-change reassembly, not passive save recovery.
+- **Debug logging:** off by default; enables all debug categories when on.
+  Support can still request individual categories via the existing CET command.
+
+Settings apply without a restart; the menu values are synced on runtime startup
+and changed values are applied to subsequent requests. Without Mod Settings,
+existing defaults and CET console configuration remain available.
 
 ## Native palette and runtime testing
 
@@ -52,7 +73,7 @@ do not clear focus; focusing another item, changing the targeted item identity
 or leaving the detail screen does. Both hotkeys use the same validated item
 identity. The pad's sort/sell-junk actions are intercepted only in this detail
 screen during eligible focus, the modal, or its short R3 guard. No Input Loader
-dependency is needed. Configurable keys are planned.
+dependency is needed. See the optional settings below.
 The titleless compact picker uses the SKIN tab's left edge and equipped tile's top edge as its anchor, centers when
 space is limited, and does not dim the inventory. It preserves native notification
 scaling and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the original layout model when transforms disagree) (313 x 98 weapon
@@ -62,7 +83,7 @@ finish name is shown in a shared caption below the grid. The vanilla hint rows a
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
 consumed while it is open. Arrow keys move focus on press, Enter confirms,
-C or Esc cancels, and clicking outside dismisses the picker. Closing hides the opaque panel immediately while retaining the native notification and its input shield for at least 60 ms. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V or R3 during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. Unexpected uninitialization still defers cleanup of the orphan's own notification token.
+C or Esc cancels, and clicking outside dismisses the picker. Closing hides the opaque panel immediately while retaining the native notification and its input shield for at least 60 ms. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing the configured picker shortcut during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. Unexpected uninitialization still defers cleanup of the orphan's own notification token.
 Red marks unapplied focus, teal marks the applied finish and bright cyan marks applied focus. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
 column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
@@ -128,4 +149,3 @@ recovery, and loading after removal need game-side testing. The initial palette
 does not include per-finish swatch tints or legacy extra buttons.
 
 The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v7.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker chrome explicitly draws the opaque background, margin decoration, six convex vector-frame bands, then the full-width vertical divider in forward Ink child order. Its frame no longer uses a full-size red backing covered by a dark inset. The chrome is revealed after initial layout and cached independently of the notification; SKIN tabs still use native beveled presets. Applied appearances use the game's equipped-item atlas pattern with focus-sensitive tint opacity. Palette diagnostics report the collection load state under `Shapes`.
-

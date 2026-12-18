@@ -105,6 +105,7 @@ public class SSPaletteTab extends CustomButton {
   private let m_h: Float;
   private let m_stable: Float;
   private let m_alpha: Float;
+  private let m_showTab: Bool = true;
   public static func Build() -> ref<SSPaletteTab> {
     let tab = new SSPaletteTab();
     tab.CreateInstance();
@@ -203,7 +204,8 @@ public class SSPaletteTab extends CustomButton {
   // Never leave a clickable tab at an old animated position. Wait for
   // consecutive stable real-time layout samples, then reveal in 90 ms.
   // This is a geometric check only; it performs no catalogue lookup.
-  public func Track(root: wref<inkCompoundWidget>, dt: Float, allow: Bool) -> Void {
+  public func Track(root: wref<inkCompoundWidget>, dt: Float, allow: Bool, showTab: Bool) -> Void {
+    this.m_showTab = showTab;
     let pos: Vector2;
     let size: Vector2;
     let valid = allow && SSPaletteUI.Locate(root, this.m_trackingTile, pos, size);
@@ -224,6 +226,17 @@ public class SSPaletteTab extends CustomButton {
       if this.m_stable < 0.10 { this.m_stable += dt; };
     } else {
       this.m_stable = 0.0;
+    };
+    // Hide only the decoration. Continue sampling the equipped tile so
+    // a keyboard/controller-only player can still open at the same anchor.
+    if !showTab {
+      if this.m_alpha > 0.0 || this.m_root.IsVisible() {
+        this.m_root.SetInteractive(false);
+        this.m_root.SetOpacity(0.0);
+        this.m_root.SetVisible(false);
+        this.m_alpha = 0.0;
+      };
+      return;
     };
     if !valid || this.m_stable < 0.09 {
       if this.m_alpha <= 0.0 && !this.m_root.IsVisible() { return; };
@@ -255,8 +268,10 @@ public class SSPaletteTab extends CustomButton {
   public func HasTarget() -> Bool { return IsDefined(this.m_trackingTile); }
 
   public func IsSettled() -> Bool {
-    return this.m_sample && this.m_stable >= 0.09 && this.m_alpha >= 1.0 && SSPaletteUI.Visible(this.m_root);
+    return this.m_sample && this.m_stable >= 0.09 && (!this.m_showTab || (this.m_alpha >= 1.0 && SSPaletteUI.Visible(this.m_root)));
   }
+
+  public func IsTabVisible() -> Bool { return this.m_showTab && SSPaletteUI.Visible(this.m_root); }
 
   protected func ApplyHoveredState() { this.ApplyTabColors(); }
   protected func ApplyPressedState() { this.ApplyTabColors(); }
@@ -279,11 +294,11 @@ private let ssWeaponTile: wref<inkCompoundWidget>;
 private let ssScopeTile: wref<inkCompoundWidget>;
 
 @addMethod(InventoryWeaponItemChooser)
-public final func SSTrackPalettes(dt: Float, allow: Bool) -> Void {
+public final func SSTrackPalettes(dt: Float, allow: Bool, showTab: Bool) -> Void {
   if !IsDefined(this.ssPaletteHost) { return; };
   let root = this.ssPaletteHost.GetRootCompoundWidget();
-  if IsDefined(this.ssWeaponPalette) { this.ssWeaponPalette.Track(root, dt, allow); };
-  if IsDefined(this.ssScopePalette) { this.ssScopePalette.Track(root, dt, allow); };
+  if IsDefined(this.ssWeaponPalette) { this.ssWeaponPalette.Track(root, dt, allow, showTab); };
+  if IsDefined(this.ssScopePalette) { this.ssScopePalette.Track(root, dt, allow, showTab); };
 }
 
 @addMethod(InventoryWeaponItemChooser)
@@ -364,8 +379,8 @@ public final func SSModeForTile(target: wref<inkWidget>) -> Int32 {
 
 @addMethod(InventoryWeaponItemChooser)
 public final func SSHoveredTabMode() -> Int32 {
-  if IsDefined(this.ssScopePalette) && this.ssScopePalette.IsSettled() && this.ssScopePalette.IsHovered() { return 2; };
-  if IsDefined(this.ssWeaponPalette) && this.ssWeaponPalette.IsSettled() && this.ssWeaponPalette.IsHovered() { return 1; };
+  if IsDefined(this.ssScopePalette) && this.ssScopePalette.IsSettled() && this.ssScopePalette.IsTabVisible() && this.ssScopePalette.IsHovered() { return 2; };
+  if IsDefined(this.ssWeaponPalette) && this.ssWeaponPalette.IsSettled() && this.ssWeaponPalette.IsTabVisible() && this.ssWeaponPalette.IsHovered() { return 1; };
   return 0;
 }
 
@@ -377,7 +392,8 @@ public final func SSFocusIdentity(mode: Int32) -> ItemID {
 @addMethod(InventoryWeaponItemChooser)
 public final func SSFocusMatches(mode: Int32, id: ItemID) -> Bool {
   if (mode != 1 && mode != 2) || !ItemID.IsValid(id) || this.SSFocusIdentity(mode) != id { return false; };
-  return mode == 2 ? IsDefined(this.ssScopePalette) : IsDefined(this.ssWeaponPalette);
+  let tab = mode == 2 ? this.ssScopePalette : this.ssWeaponPalette;
+  return IsDefined(tab) && tab.HasTarget();
 }
 
 @addMethod(InventoryWeaponItemChooser)
@@ -422,11 +438,21 @@ public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
   if !IsDefined(tab) || !tab.IsSettled() { return; };
   // Capture real draw-space coordinates while the inventory is still visible.
   let tileRect = GetScreenPosition(tile);
-  let tabRect = GetScreenPosition(tab.GetRootWidget());
-  let screenAnchor = Vector2(tabRect.Left, tileRect.Top);
+  let screenAnchor = Vector2(tileRect.Right, tileRect.Top);
   let screenTileHeight = tileRect.Bottom - tileRect.Top;
-  let screenValid = tileRect.Right > tileRect.Left && screenTileHeight > 0.0 && tabRect.Right > tabRect.Left
-    && tabRect.Bottom > tabRect.Top && tabRect.Left > 0.0 && tileRect.Top > 0.0;
+  let screenValid = false;
+  if tab.IsTabVisible() {
+    let tabRect = GetScreenPosition(tab.GetRootWidget());
+    screenAnchor = Vector2(tabRect.Left, tileRect.Top);
+    screenValid = tileRect.Right > tileRect.Left && screenTileHeight > 0.0 && tabRect.Right > tabRect.Left
+      && tabRect.Bottom > tabRect.Top && tabRect.Left > 0.0 && tileRect.Top > 0.0;
+  } else {
+    // Match the visible tab's theoretical left edge: four local units
+    // beyond the equipped tile, transformed into the tile's screen space.
+    let tileScreenWidth = tileRect.Right - tileRect.Left;
+    screenValid = tileScreenWidth > 0.0 && screenTileHeight > 0.0 && size.X > 0.0 && tileRect.Top > 0.0;
+    if screenValid { screenAnchor = Vector2(tileRect.Right + 4.0 * tileScreenWidth / size.X, tileRect.Top); };
+  };
   let popup = new SSPalettePopup();
   popup.Setup(command, options, position, size, root.GetSize(), tab.LeftEdge(), screenAnchor, screenTileHeight, screenValid);
   service.SetPopup(popup, this, command);

@@ -22,6 +22,8 @@ public class SSPaletteChromeEntry extends IScriptable {
 
 public class SSPaletteService extends ScriptableService {
   private let m_ready: Bool;
+  private let m_settings: ref<SSUserSettings>;
+  private let m_settingsRegistered: Bool;
   private let m_shapeAttempted: Bool;
   private let m_shapeToken: ref<ResourceToken>;
   private let m_pending: ref<SSPaletteCommand>;
@@ -82,6 +84,12 @@ public class SSPaletteService extends ScriptableService {
 
   public func SetReady(ready: Bool) -> Void {
     this.m_ready = ready;
+    if ready && !IsDefined(this.m_settings) { this.m_settings = new SSUserSettings(); };
+    if ready && !this.m_settingsRegistered { this.m_settingsRegistered = SSRegisterUserSettings(this.m_settings); };
+    if !ready && this.m_settingsRegistered {
+      SSUnregisterUserSettings(this.m_settings);
+      this.m_settingsRegistered = false;
+    };
     if ready && !this.m_shapeAttempted {
       this.m_shapeAttempted = true;
       this.m_shapeToken = SSPaletteShapes.Prepare();
@@ -92,7 +100,12 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(callbacks) {
         callbacks.RegisterCallback(n"Input/Key", this, n"OnSSRawKey")
           .AddTarget(InputTarget.Key(EInputKey.IK_V))
+          .AddTarget(InputTarget.Key(EInputKey.IK_T))
+          .AddTarget(InputTarget.Key(EInputKey.IK_F6))
+          .AddTarget(InputTarget.Key(EInputKey.IK_F7))
+          .AddTarget(InputTarget.Key(EInputKey.IK_F8))
           .AddTarget(InputTarget.Key(EInputKey.IK_Pad_RightThumb))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Pad_X_SQUARE))
           .AddTarget(InputTarget.Key(EInputKey.IK_Left))
           .AddTarget(InputTarget.Key(EInputKey.IK_Right))
           .AddTarget(InputTarget.Key(EInputKey.IK_Up))
@@ -213,9 +226,21 @@ public class SSPaletteService extends ScriptableService {
     ArrayPush(this.m_chromeCache, entry);
   }
 
-  // Keep the defaults in one place for the later settings integration.
+  public func HasModSettings() -> Bool { return this.m_settingsRegistered; }
+  public func DebugLoggingEnabled() -> Bool { return IsDefined(this.m_settings) && this.m_settings.debugLogging; }
+  public func ReassemblyAnimationMode() -> String { return IsDefined(this.m_settings) ? this.m_settings.AnimationMode() : "instant"; }
+  public func ShowSkinButtons() -> Bool { return !IsDefined(this.m_settings) || this.m_settings.showSkinButtons; }
+
+  private func KeyboardKey() -> EInputKey {
+    return IsDefined(this.m_settings) ? this.m_settings.KeyboardKey() : EInputKey.IK_V;
+  }
+
+  private func ControllerKey() -> EInputKey {
+    return IsDefined(this.m_settings) ? this.m_settings.ControllerKey() : EInputKey.IK_Pad_RightThumb;
+  }
+
   private func IsOpenKey(key: EInputKey) -> Bool {
-    return Equals(key, EInputKey.IK_V) || Equals(key, EInputKey.IK_Pad_RightThumb);
+    return !Equals(key, EInputKey.IK_None) && (Equals(key, this.KeyboardKey()) || Equals(key, this.ControllerKey()));
   }
 
   private func IsPadInput() -> Bool {
@@ -224,14 +249,24 @@ public class SSPaletteService extends ScriptableService {
   }
 
   private func AppearanceHintKey() -> EInputKey {
-    return this.IsPadInput() ? EInputKey.IK_Pad_RightThumb : EInputKey.IK_V;
+    return this.IsPadInput() ? this.ControllerKey() : this.KeyboardKey();
   }
 
   private func BlockPadOpenConflict(evt: ref<inkPointerEvent>) -> Bool {
-    // R3 also backs the vanilla sort/sell-junk actions. Only intercept
-    // them on a pad when the palette owns the contextual equipment focus.
-    return (evt.IsAction(n"sort_list") || evt.IsAction(n"sell_junk")) && this.IsPadInput()
-      && (this.m_padOpenGuard > 0.0 || IsDefined(this.m_popup) || (this.m_layoutReady && this.FocusValid()));
+    let key = this.ControllerKey();
+    let contextual = this.m_padOpenGuard > 0.0 || (this.m_layoutReady && this.FocusValid());
+    if Equals(key, EInputKey.IK_Pad_RightThumb) {
+      // Preserve the established R3 confinement for native sort/sell actions.
+      return (evt.IsAction(n"sort_list") || evt.IsAction(n"sell_junk")) && this.IsPadInput()
+        && (contextual || IsDefined(this.m_popup));
+    };
+    if Equals(key, EInputKey.IK_Pad_X_SQUARE) {
+      // Do not eat X on unrelated items, or interfere with native Apply
+      // while the actual picker modal owns confirm input.
+      return !IsDefined(this.m_popup) && contextual && this.IsPadInput()
+        && (evt.IsAction(n"select") || evt.IsAction(n"equip_item") || evt.IsAction(n"use_item"));
+    };
+    return false;
   }
 
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
@@ -344,7 +379,7 @@ public class SSPaletteService extends ScriptableService {
     if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) { return; };
     let key = evt.GetKey();
     let openKey = this.IsOpenKey(key);
-    let padOpen = Equals(key, EInputKey.IK_Pad_RightThumb);
+    let padOpen = openKey && Equals(key, this.ControllerKey());
     let direction = this.IsDirectionKey(key);
     let confirm = Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape);
     if Equals(evt.GetAction(), EInputAction.IACT_Release) {
@@ -364,7 +399,7 @@ public class SSPaletteService extends ScriptableService {
       if direction && !ArrayContains(this.m_heldDirections, key) { ArrayPush(this.m_heldDirections, key); };
       if confirm { this.m_closeHeldKey = key; };
       if direction || confirm { this.m_popup.NoteInputActivity(); };
-      this.m_rawKey = key;
+      if direction || confirm || Equals(key, EInputKey.IK_MouseWheelUp) || Equals(key, EInputKey.IK_MouseWheelDown) { this.m_rawKey = key; };
     } else {
       // A genuinely new physical press is not a delayed native event.
       if direction { this.m_navGuard = 0.0; };
@@ -451,7 +486,8 @@ public class SSPaletteService extends ScriptableService {
       return;
     };
     if IsDefined(this.m_pickerHintRow) || IsDefined(this.m_hiddenHints) { this.RestoreHints(); };
-    let show = this.m_layoutReady && this.FocusValid();
+    let key = this.AppearanceHintKey();
+    let show = this.m_layoutReady && this.FocusValid() && !Equals(key, EInputKey.IK_None);
     if !show || !IsDefined(active) {
       if IsDefined(this.m_hintRow) { this.RemoveHint(); };
       this.m_hintRetry = 0.0;
@@ -465,7 +501,6 @@ public class SSPaletteService extends ScriptableService {
       return;
     };
     let holder = hints.SSPickerHintHolder();
-    let key = this.AppearanceHintKey();
     if IsDefined(holder) && IsDefined(this.m_hintRow) && Equals(this.m_hintController, hints) && Equals(this.m_hintRow.GetParentWidget(), holder) {
       // Do not call native AddButtonHint/SetData again on repeated hover
       // notifications. Change just our glyph if the active device changed.
@@ -677,8 +712,9 @@ public class SSPaletteService extends ScriptableService {
       // run. The same geometry settling gate still applies.
       if !this.m_layoutReady && this.m_layoutAge >= 0.65 { this.m_layoutReady = true; update = active; };
       if IsDefined(update) && Equals(active, update) { update.SSRunPaletteUpdate(); };
-      if IsDefined(this.m_right) { this.m_right.SSTrackPalettes(step, this.m_layoutReady); };
-      if IsDefined(this.m_left) { this.m_left.SSTrackPalettes(step, this.m_layoutReady); };
+      let showSkin = this.ShowSkinButtons();
+      if IsDefined(this.m_right) { this.m_right.SSTrackPalettes(step, this.m_layoutReady, showSkin); };
+      if IsDefined(this.m_left) { this.m_left.SSTrackPalettes(step, this.m_layoutReady, showSkin); };
       if IsDefined(this.m_reopenCommand) && this.CanOpen() {
         this.m_reopenAge += step;
         if IsDefined(this.m_reopenOwner) && (Equals(this.m_reopenOwner, this.m_right) || Equals(this.m_reopenOwner, this.m_left)) {

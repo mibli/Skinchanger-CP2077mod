@@ -330,6 +330,10 @@ mod.scope_skin = finishes.scope_skin
 
 local palette = dofile("palette_bridge.lua")(reader, weaponData, weaponTransmog, scopeTransmog, utils, logging)
 
+local settings = dofile("settings_bridge.lua")(function()
+  return Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteService"))
+end, logging.configure, weaponRefresh.animation)
+
 local function guarded(label, fn, ...)
   local ok, err=pcall(fn,...)
   if not ok then logging.warn("lifecycle",label..": "..tostring(err)) end
@@ -342,10 +346,12 @@ registerForEvent("onInit",function()
   end)
   mod.ready=true
   guarded("palette ready",palette.ready,true)
+  guarded("user settings",settings.tick,0,true)
   logging.trace("lifecycle","Skin Shaker runtime ready")
 end)
 registerForEvent("onUpdate",function(dt)
   if not mod.ready then return end
+  guarded("user settings",settings.tick,dt)
   guarded("palette selection",palette.tick,dt)
   guarded("scope updates",scopeTransmog.tick,dt)
   guarded("resolver visibility",weaponResolver.hide_worker)

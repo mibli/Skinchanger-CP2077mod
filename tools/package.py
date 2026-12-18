@@ -1,10 +1,25 @@
 """Build two installable archives without bundling the other mod's code."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
+import argparse
+from datetime import date, datetime
 import re
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--version", default=date.today().strftime("d%Y%m%d"),
+                    help="Nexus archive version: dYYYYMMDD or dYYYYMMDD.N")
+args = parser.parse_args()
+version = args.version
+if not re.fullmatch(r"d[0-9]{8}(?:\.[1-9][0-9]*)?", version):
+    parser.error("version must be dYYYYMMDD or dYYYYMMDD.N (positive revision)")
+try:
+    datetime.strptime(version[1:9], "%Y%m%d")
+except ValueError:
+    parser.error("version contains an invalid calendar date")
+
 root=Path(__file__).resolve().parents[1]
 dist=root/"dist";dist.mkdir(exist_ok=True)
-for component,filename in (("runtime","SkinShaker-runtime.zip"),("resource-pack","SkinShaker-resources.zip")):
+for component,filename in (("runtime",f"SkinShaker-runtime-{version}.zip"),("resource-pack",f"SkinShaker-resources-{version}.zip")):
     folder=root/component
     files=[p for p in folder.rglob("*") if p.is_file()]
     if not files:
