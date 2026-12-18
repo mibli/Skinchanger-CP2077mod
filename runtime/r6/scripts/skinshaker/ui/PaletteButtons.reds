@@ -135,10 +135,16 @@ public class SSPaletteTab extends SimpleButton {
 
   // Keep the tab understated: no standard cyan flash or animated solid fill.
   private func ApplyTabColors() -> Void {
-    this.m_fill.SetTintColor(new HDRColor(0.070588, 0.129412, 0.160784, 1.0)); // #122129
-    this.m_fill.SetOpacity(this.m_appliedLook ? 1.0 : 0.0);
-    this.m_frame.SetTintColor(this.IsHovered() || this.IsPressed() ? ThemeColors.Bittersweet() :
-      (this.m_appliedLook ? new HDRColor(0.145098, 0.380392, 0.403922, 1.0) : ThemeColors.RedOxide())); // #256167
+    let focused = this.IsHovered() || this.IsPressed();
+    let border = this.m_appliedLook
+      ? (focused ? new HDRColor(0.286275, 1.0, 1.0, 1.0) : new HDRColor(0.141176, 0.364706, 0.384314, 1.0))
+      : (focused ? new HDRColor(0.874510, 0.274510, 0.250980, 1.0) : new HDRColor(0.349020, 0.105882, 0.101961, 1.0));
+    let bg = this.m_appliedLook
+      ? (focused ? new HDRColor(0.078431, 0.121569, 0.145098, 1.0) : new HDRColor(0.058824, 0.054902, 0.086275, 1.0))
+      : (focused ? new HDRColor(0.113725, 0.058824, 0.094118, 1.0) : new HDRColor(0.058824, 0.054902, 0.086275, 1.0));
+    this.m_fill.SetTintColor(bg);
+    this.m_fill.SetOpacity(1.0);
+    this.m_frame.SetTintColor(border);
     this.m_label.BindProperty(n"tintColor", n"MainColors.Red");
   }
 
@@ -210,6 +216,8 @@ public class SSPaletteTab extends SimpleButton {
     };
     this.m_root.SetOpacity(this.m_alpha);
   }
+
+  public func LeftEdge() -> Float { return this.m_x + this.m_w + 4.0; }
 
   public func IsSettled() -> Bool {
     return this.m_sample && this.m_stable >= 0.09 && this.m_alpha >= 1.0 && SSPaletteUI.Visible(this.m_root);
@@ -353,8 +361,20 @@ public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
   let position: Vector2;
   let size: Vector2;
   if !SSPaletteUI.Locate(root, tile, position, size) { return; };
+  let tab = command.isScope ? this.ssScopePalette : this.ssWeaponPalette;
+  if !IsDefined(tab) || !tab.IsSettled() { return; };
+  let hintEnd: Vector2;
+  let hintValid: Bool;
+  let selection = SSSelectionService.Get();
+  if IsDefined(selection) {
+    let active = selection.GetItemModeController();
+    if IsDefined(active) {
+      let hints = active.SSGetButtonHints();
+      if IsDefined(hints) { hintValid = hints.SSLocateHintEnd(root, hintEnd); };
+    };
+  };
   let popup = new SSPalettePopup();
-  popup.Setup(command, options, position, size, root.GetSize());
+  popup.Setup(command, options, position, size, root.GetSize(), tab.LeftEdge(), hintEnd, hintValid);
   service.SetPopup(popup);
   popup.Open(this.ssPaletteHost);
 }
@@ -514,54 +534,70 @@ protected cb func OnItemModUpdatedEquiped(value: Variant) -> Bool {
   return result;
 }
 
-// Add a measured row to the native hint holder. A literal V keycap avoids
-// the game's action-to-icon resolver (which returns INVALID INPUT for this
-// unregistered raw key). No vanilla row is edited.
+// Shared literal keycaps: bypass the native action resolver for raw keys.
+public abstract class SSPaletteHint {
+  public static func Create(parent: wref<inkCompoundWidget>, keyText: String, labelText: String, keyWidth: Float, width: Float) -> ref<inkCanvas> {
+    let row = new inkCanvas();
+    row.SetName(n"SSKeycapHint");
+    row.SetSize(Vector2(width, 52.0));
+    row.SetVAlign(inkEVerticalAlign.Center);
+    row.SetInteractive(false);
+    row.Reparent(parent);
+    let frame = new inkRectangle();
+    frame.SetSize(Vector2(keyWidth, 40.0));
+    frame.SetTranslation(0.0, 6.0);
+    frame.SetTintColor(ThemeColors.ElectricBlue());
+    frame.SetInteractive(false);
+    frame.Reparent(row);
+    let inside = new inkRectangle();
+    inside.SetSize(Vector2(keyWidth - 4.0, 36.0));
+    inside.SetTranslation(2.0, 8.0);
+    inside.SetTintColor(ThemeColors.BlackPearl());
+    inside.SetInteractive(false);
+    inside.Reparent(row);
+    let key = new inkText();
+    key.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    key.SetFontStyle(n"Medium");
+    key.SetFontSize(34);
+    key.SetText(keyText);
+    key.SetSize(Vector2(keyWidth, 40.0));
+    key.SetTranslation(0.0, 6.0);
+    key.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    key.SetVerticalAlignment(textVerticalAlignment.Center);
+    key.SetTintColor(ThemeColors.ElectricBlue());
+    key.SetInteractive(false);
+    key.Reparent(row);
+    let label = new inkText();
+    label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    label.SetFontStyle(n"Medium");
+    label.SetFontSize(40);
+    label.SetText(labelText);
+    label.SetSize(Vector2(width - keyWidth - 10.0, 52.0));
+    label.SetTranslation(keyWidth + 10.0, 0.0);
+    label.SetVerticalAlignment(textVerticalAlignment.Center);
+    label.SetTintColor(ThemeColors.Bittersweet());
+    label.SetInteractive(false);
+    label.Reparent(row);
+    return row;
+  }
+}
+
 @addMethod(ButtonHints)
 public final func SSCreateAppearanceHint() -> wref<inkWidget> {
   let holder = inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
   if !IsDefined(holder) { return null; };
-  let row = new inkCanvas();
+  let row = SSPaletteHint.Create(holder, "V", "Change appearance", 40.0, 350.0);
   row.SetName(n"SSAppearanceHint");
-  row.SetSize(Vector2(350.0, 52.0));
-  row.SetVAlign(inkEVerticalAlign.Center);
   row.SetMargin(inkMargin(12.0, 0.0, 12.0, 0.0));
-  row.SetInteractive(false);
-  row.Reparent(holder);
-  let frame = new inkRectangle();
-  frame.SetSize(Vector2(40.0, 40.0));
-  frame.SetTranslation(0.0, 6.0);
-  frame.SetTintColor(ThemeColors.ElectricBlue());
-  frame.SetInteractive(false);
-  frame.Reparent(row);
-  let inside = new inkRectangle();
-  inside.SetSize(Vector2(36.0, 36.0));
-  inside.SetTranslation(2.0, 8.0);
-  inside.SetTintColor(ThemeColors.BlackPearl());
-  inside.SetInteractive(false);
-  inside.Reparent(row);
-  let key = new inkText();
-  key.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-  key.SetFontStyle(n"Medium");
-  key.SetFontSize(34);
-  key.SetText("V");
-  key.SetSize(Vector2(40.0, 40.0));
-  key.SetTranslation(0.0, 6.0);
-  key.SetHorizontalAlignment(textHorizontalAlignment.Center);
-  key.SetVerticalAlignment(textVerticalAlignment.Center);
-  key.SetTintColor(ThemeColors.ElectricBlue());
-  key.SetInteractive(false);
-  key.Reparent(row);
-  let label = new inkText();
-  label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
-  label.SetFontStyle(n"Medium");
-  label.SetFontSize(40);
-  label.SetText("Change appearance");
-  label.SetSize(Vector2(300.0, 52.0));
-  label.SetTranslation(50.0, 0.0);
-  label.SetVerticalAlignment(textVerticalAlignment.Center);
-  label.SetTintColor(ThemeColors.Bittersweet());
-  label.SetInteractive(false);
-  label.Reparent(row);
   return row;
+}
+
+@addMethod(ButtonHints)
+public final func SSLocateHintEnd(root: wref<inkCompoundWidget>, out anchor: Vector2) -> Bool {
+  let holder = inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
+  let pos: Vector2;
+  let size: Vector2;
+  if !SSPaletteUI.Locate(root, holder, pos, size) { return false; };
+  anchor = Vector2(pos.X + size.X, pos.Y + size.Y);
+  return true;
 }

@@ -173,7 +173,7 @@ public class SSPaletteService extends ScriptableService {
           };
         };
       };
-      this.m_hintDiagnostic = "suppressed during picker";
+      this.m_hintDiagnostic = "picker keycaps; native rows suppressed";
       return;
     };
     this.RestoreHints();
