@@ -10,6 +10,8 @@ public class SSPaletteCommand extends IScriptable {
 
 public class SSPaletteService extends ScriptableService {
   private let m_ready: Bool;
+  private let m_shapeAttempted: Bool;
+  private let m_shapeToken: ref<ResourceToken>;
   private let m_pending: ref<SSPaletteCommand>;
   private let m_popup: wref<SSPalettePopup>;
   private let m_screenHost: wref<gameuiInventoryGameController>;
@@ -49,6 +51,10 @@ public class SSPaletteService extends ScriptableService {
 
   public func SetReady(ready: Bool) -> Void {
     this.m_ready = ready;
+    if ready && !this.m_shapeAttempted {
+      this.m_shapeAttempted = true;
+      this.m_shapeToken = SSPaletteShapes.Prepare();
+    };
     if !ready { this.m_pending = null; this.CancelUI(); };
     if ready && !this.m_rawRegistered {
       let callbacks = GameInstance.GetCallbackSystem();
@@ -68,6 +74,18 @@ public class SSPaletteService extends ScriptableService {
         this.m_inputDiagnostic = "V ready";
       };
     };
+  }
+
+  public func ShapeResourceReady() -> Bool {
+    return IsDefined(this.m_shapeToken) && this.m_shapeToken.IsLoaded();
+  }
+
+  public func ShapeStatus() -> String {
+    if !this.m_shapeAttempted { return "not requested"; };
+    if !IsDefined(this.m_shapeToken) { return "creation/load request failed"; };
+    if this.m_shapeToken.IsFailed() { return "resource load failed"; };
+    if this.m_shapeToken.IsLoaded() { return "named presets ready"; };
+    return "loading";
   }
 
   public func IsReady() -> Bool { return this.m_ready; }
@@ -92,7 +110,7 @@ public class SSPaletteService extends ScriptableService {
     let secondary = this.m_secondaryDiagnostic;
     if IsDefined(this.m_right) { primary += this.m_right.SSTabStatus(); };
     if IsDefined(this.m_left) { secondary += this.m_left.SSTabStatus(); };
-    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + "\nGeometry: " + this.m_geometryDiagnostic;
+    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + "\nGeometry: " + this.m_geometryDiagnostic + "\nShapes: " + this.ShapeStatus();
   }
 
   public func HoverTile(host: wref<gameuiInventoryGameController>, tile: wref<inkWidget>) -> Void {
