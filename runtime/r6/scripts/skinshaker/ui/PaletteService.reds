@@ -20,6 +20,11 @@ public class SSPaletteService extends ScriptableService {
   private let m_rawRegistered: Bool;
   private let m_rawKey: EInputKey;
   private let m_closeHeldKey: EInputKey;
+  private let m_heldDirections: array<EInputKey>;
+  private let m_navGuard: Float;
+  private let m_hiddenHints: wref<inkWidget>;
+  private let m_hintsWereVisible: Bool;
+  private let m_geometryDiagnostic: String;
   private let m_hintRow: wref<inkWidget>;
   private let m_hintController: wref<ButtonHints>;
   private let m_hintRetry: Float;
@@ -70,10 +75,10 @@ public class SSPaletteService extends ScriptableService {
   public func RecordConsumed() -> Void { this.m_consumed += 1; }
 
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
-    return this.IsScreenHost(host) && IsDefined(this.m_popup) && IsDefined(evt) && SSPaletteInput.Direction(evt) > 0;
+    return this.IsScreenHost(host) && (IsDefined(this.m_popup) || this.m_navGuard > 0.0 || ArraySize(this.m_heldDirections) > 0) && IsDefined(evt) && SSPaletteInput.Direction(evt) > 0;
   }
   public func ClearPopup(popup: wref<SSPalettePopup>) -> Void {
-    if Equals(this.m_popup, popup) { this.m_popup = null; };
+    if Equals(this.m_popup, popup) { this.m_popup = null; this.m_navGuard = ArraySize(this.m_heldDirections) > 0 ? 0.60 : 0.16; };
   }
 
   public func SetDiagnostics(secondary: Bool, status: String) -> Void {
@@ -85,24 +90,31 @@ public class SSPaletteService extends ScriptableService {
     let secondary = this.m_secondaryDiagnostic;
     if IsDefined(this.m_right) { primary += this.m_right.SSTabStatus(); };
     if IsDefined(this.m_left) { secondary += this.m_left.SSTabStatus(); };
-    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed);
+    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + "\nGeometry: " + this.m_geometryDiagnostic;
   }
 
   public func HoverTile(host: wref<gameuiInventoryGameController>, tile: wref<inkWidget>) -> Void {
     if this.IsScreenHost(host) { this.m_hoveredTile = tile; };
   }
 
-  public func HasClosingKeyHeld() -> Bool { return !Equals(this.m_closeHeldKey, EInputKey.IK_None); }
+  public func SetGeometryDiagnostic(message: String) -> Void { this.m_geometryDiagnostic = message; }
+  public func HasClosingKeyHeld() -> Bool { return !Equals(this.m_closeHeldKey, EInputKey.IK_None) || ArraySize(this.m_heldDirections) > 0; }
+
+  private func IsDirectionKey(key: EInputKey) -> Bool {
+    return Equals(key, EInputKey.IK_Left) || Equals(key, EInputKey.IK_Right) || Equals(key, EInputKey.IK_Up) || Equals(key, EInputKey.IK_Down);
+  }
 
   private cb func OnSSRawKey(evt: ref<KeyInputEvent>) {
     if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) { return; };
     let key = evt.GetKey();
     if Equals(evt.GetAction(), EInputAction.IACT_Release) {
       if Equals(key, this.m_closeHeldKey) { this.m_closeHeldKey = EInputKey.IK_None; };
+      if ArrayContains(this.m_heldDirections, key) { ArrayRemove(this.m_heldDirections, key); this.m_navGuard = 0.16; };
       return;
     };
     if !Equals(evt.GetAction(), EInputAction.IACT_Press) || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
     if IsDefined(this.m_popup) {
+      if this.IsDirectionKey(key) && !ArrayContains(this.m_heldDirections, key) { ArrayPush(this.m_heldDirections, key); };
       if Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape) { this.m_closeHeldKey = key; };
       this.m_rawKey = key;
     } else {
@@ -119,7 +131,32 @@ public class SSPaletteService extends ScriptableService {
     this.m_hintController = null;
   }
 
+  private func RestoreHints() -> Void {
+    if IsDefined(this.m_hiddenHints) { this.m_hiddenHints.SetVisible(this.m_hintsWereVisible); };
+    this.m_hiddenHints = null;
+  }
+
   private func UpdateHint(active: wref<InventoryItemModeLogicController>, step: Float) -> Void {
+    if IsDefined(this.m_popup) {
+      this.RemoveHint();
+      if IsDefined(active) {
+        let controller = active.SSGetButtonHints();
+        if IsDefined(controller) {
+          let root = controller.GetRootWidget();
+          if IsDefined(root) {
+            if !Equals(root, this.m_hiddenHints) {
+              this.RestoreHints();
+              this.m_hiddenHints = root;
+              this.m_hintsWereVisible = root.IsVisible();
+            };
+            root.SetVisible(false);
+          };
+        };
+      };
+      this.m_hintDiagnostic = "suppressed during picker";
+      return;
+    };
+    this.RestoreHints();
     let rightMode: Int32;
     let leftMode: Int32;
     if this.CanOpen() && this.m_layoutReady {
@@ -147,10 +184,10 @@ public class SSPaletteService extends ScriptableService {
     if IsDefined(row) {
       this.m_hintRow = row;
       this.m_hintController = hints;
-      this.m_hintDiagnostic = "native template spawned";
+      this.m_hintDiagnostic = "V keycap row spawned";
       this.m_hintRetry = 0.10;
     } else {
-      this.m_hintDiagnostic = "native template unavailable";
+      this.m_hintDiagnostic = "hint holder unavailable";
       this.m_hintFailed = hints;
     };
   }
@@ -193,6 +230,8 @@ public class SSPaletteService extends ScriptableService {
     this.m_hoveredTile = null;
     this.m_rawKey = EInputKey.IK_None;
     this.m_closeHeldKey = EInputKey.IK_None;
+    ArrayClear(this.m_heldDirections);
+    this.m_navGuard = 0.0;
     this.m_layoutReady = false;
     this.m_layoutAge = 0.0;
     this.m_layoutNext = 0.10;
@@ -237,6 +276,8 @@ public class SSPaletteService extends ScriptableService {
     this.m_hoveredTile = null;
     this.m_rawKey = EInputKey.IK_None;
     this.m_closeHeldKey = EInputKey.IK_None;
+    ArrayClear(this.m_heldDirections);
+    this.m_navGuard = 0.0;
     this.m_update = null;
     this.m_openOwner = null;
     this.m_openCommand = null;
@@ -300,9 +341,12 @@ public class SSPaletteService extends ScriptableService {
     let step = dt;
     if step <= 0.0 { step = 0.016; };
     if step > 0.05 { step = 0.05; };
+    if this.m_navGuard > 0.0 { this.m_navGuard -= step; };
+    if !IsDefined(this.m_popup) && this.m_navGuard <= 0.0 { ArrayClear(this.m_heldDirections); };
     if this.m_removeOverlay {
       if IsDefined(this.m_popup) { this.m_popup.Cancel(); };
       this.RemoveHint();
+      this.RestoreHints();
       this.RemoveOverlay();
       this.m_hintRetry = 0.0;
     };

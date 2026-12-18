@@ -43,6 +43,10 @@ public class SSPaletteCell extends SimpleButton {
   private let m_appliedFrame: ref<inkImage>;
   private let m_applied: Bool;
   private let m_keyFocused: Bool;
+  private let m_scopeMode: Bool;
+  private let m_iconBox: Vector2;
+  private let m_iconPending: Bool;
+  private let m_iconAge: Float;
 
   public static func Build(scopeMode: Bool, width: Float, height: Float) -> ref<SSPaletteCell> {
     let cell = new SSPaletteCell();
@@ -57,9 +61,10 @@ public class SSPaletteCell extends SimpleButton {
     this.m_icon = new inkImage();
     this.m_icon.SetName(n"SSFinishThumbnail");
     this.m_icon.SetFitToContent(false);
-    this.m_icon.SetAnchor(inkEAnchor.TopCenter);
-    this.m_icon.SetAnchorPoint(Vector2(0.5, 0.0));
-    this.m_icon.SetMargin(inkMargin(0.0, 8.0, 0.0, 0.0));
+    this.m_icon.SetAnchor(inkEAnchor.Centered);
+    this.m_icon.SetAnchorPoint(Vector2(0.5, 0.5));
+    this.m_icon.SetRenderTransformPivot(Vector2(0.5, 0.5));
+    this.m_icon.SetAffectsLayoutWhenHidden(true);
     this.m_icon.SetInteractive(false);
     this.m_icon.SetVisible(false);
     this.m_icon.Reparent(this.m_root);
@@ -87,17 +92,15 @@ public class SSPaletteCell extends SimpleButton {
 
   private func Configure(scopeMode: Bool, width: Float, height: Float) -> Void {
     this.m_root.SetSize(Vector2(width, height));
-    let aspect = scopeMode ? 1.44 : 2.58;
-    let iconWidth = width - 12.0;
-    let iconHeight = iconWidth / aspect;
-    if iconHeight > height - 31.0 { iconHeight = height - 31.0; iconWidth = iconHeight * aspect; };
-    this.m_icon.SetSize(Vector2(iconWidth, iconHeight));
+    this.m_scopeMode = scopeMode;
+    this.m_iconBox = Vector2(width - 10.0, height - 19.0);
+    this.m_icon.SetTranslation(0.0, -7.0);
     this.m_label.SetFitToContent(false);
-    this.m_label.SetFontSize(scopeMode ? 19 : 23);
-    this.m_label.SetSize(Vector2(width - 10.0, 27.0));
+    this.m_label.SetFontSize(scopeMode ? 12 : 14);
+    this.m_label.SetSize(Vector2(width - 6.0, 17.0));
     this.m_label.SetAnchor(inkEAnchor.BottomCenter);
     this.m_label.SetAnchorPoint(Vector2(0.5, 1.0));
-    this.m_label.SetMargin(inkMargin(0.0, 0.0, 0.0, 3.0));
+    this.m_label.SetMargin(inkMargin(0.0, 0.0, 0.0, 1.0));
     this.m_label.SetOverflowPolicy(textOverflowPolicy.DotsEnd);
     this.RefreshFrames();
   }
@@ -105,9 +108,38 @@ public class SSPaletteCell extends SimpleButton {
   public func SetFinish(label: String, id: TweakDBID, applied: Bool) -> Void {
     this.SetText(label);
     this.m_icon.SetVisible(false);
-    this.m_icon.SetVisible(SSPaletteThumb.Apply(id, this.m_icon));
+    this.m_icon.SetScale(Vector2(1.0, 1.0));
+    this.m_icon.SetFitToContent(true);
+    this.m_icon.SetSize(Vector2(0.0, 0.0));
+    this.m_iconAge = 0.0;
+    this.m_iconPending = SSPaletteThumb.Apply(id, this.m_icon);
     this.m_applied = applied;
     this.RefreshFrames();
+  }
+
+  // Give the atlas-backed image a layout pass before measuring it.
+  // Uniform render scaling preserves the actual texture aspect.
+  public func TickIcon(dt: Float) -> Void {
+    if !this.m_iconPending { return; };
+    this.m_iconAge += dt;
+    if this.m_iconAge < 0.10 { return; };
+    let natural = this.m_icon.GetDesiredSize();
+    if natural.X > 0.0 && natural.Y > 0.0 {
+      let scale = this.m_iconBox.X / natural.X;
+      if natural.Y * scale > this.m_iconBox.Y { scale = this.m_iconBox.Y / natural.Y; };
+      this.m_icon.SetScale(Vector2(scale, scale));
+    } else {
+      if this.m_iconAge < 0.30 { return; };
+      // Fallback for an atlas whose natural size is not reported by ink.
+      let aspect = this.m_scopeMode ? 1.44 : 2.58;
+      let w = this.m_iconBox.X;
+      let h = w / aspect;
+      if h > this.m_iconBox.Y { h = this.m_iconBox.Y; w = h * aspect; };
+      this.m_icon.SetFitToContent(false);
+      this.m_icon.SetSize(Vector2(w, h));
+    };
+    this.m_icon.SetVisible(true);
+    this.m_iconPending = false;
   }
 
   protected func ApplyHoveredState() {
@@ -130,13 +162,48 @@ public class SSPaletteCell extends SimpleButton {
   }
 }
 
-public class SSContextFooter extends SimpleButton {
+public class SSContextFooter extends CustomButton {
+  private let m_outline: ref<inkRectangle>;
+
   public static func Build(label: String) -> ref<SSContextFooter> {
     let button = new SSContextFooter();
     button.CreateInstance();
     button.SetText(label);
-    button.m_label.SetFontSize(24);
     return button;
+  }
+
+  protected func CreateWidgets() {
+    let root = new inkCanvas();
+    root.SetInteractive(true);
+    this.m_outline = new inkRectangle();
+    this.m_outline.SetAnchor(inkEAnchor.Fill);
+    this.m_outline.SetInteractive(false);
+    this.m_outline.Reparent(root);
+    let bg = new inkRectangle();
+    bg.SetAnchor(inkEAnchor.Fill);
+    bg.SetMargin(inkMargin(1.0, 1.0, 1.0, 1.0));
+    bg.SetTintColor(ThemeColors.BlackPearl());
+    bg.SetInteractive(false);
+    bg.Reparent(root);
+    let label = new inkText();
+    label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+    label.SetFontStyle(n"Medium");
+    label.SetFontSize(18);
+    label.SetLetterCase(textLetterCase.UpperCase);
+    label.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    label.SetVerticalAlignment(textVerticalAlignment.Center);
+    label.SetAnchor(inkEAnchor.Fill);
+    label.SetTintColor(ThemeColors.Bittersweet());
+    label.SetInteractive(false);
+    label.Reparent(root);
+    this.m_root = root;
+    this.m_label = label;
+    this.SetRootWidget(root);
+    this.ApplyHoveredState();
+  }
+
+  protected func ApplyHoveredState() {
+    this.m_outline.SetTintColor(this.IsHovered() ? ThemeColors.ElectricBlue() : new HDRColor(0.145098, 0.380392, 0.403922, 1.0));
   }
 }
 
@@ -154,12 +221,13 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_cellHeight: Float;
   private let m_panelWidth: Float;
   private let m_panelHeight: Float;
+  private let m_bodyHeight: Float;
   private let m_closeSent: Bool;
   private let m_closeButtonHeld: Bool;
   private let m_closeAge: Float;
   private let m_pageLabel: ref<inkText>;
-  private let m_prev: ref<SimpleButton>;
-  private let m_next: ref<SimpleButton>;
+  private let m_prev: ref<SSContextFooter>;
+  private let m_next: ref<SSContextFooter>;
   private let m_page: Int32;
   private let m_current: TweakDBID;
   private let m_closing: Bool;
@@ -179,8 +247,8 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_columns = command.isScope ? 3 : 2;
     this.m_rows = 3;
     this.m_pageSize = this.m_columns * this.m_rows;
-    this.m_cellWidth = command.isScope ? this.Limit(tileSize.X * 0.95, 155.0, 222.0) : this.Limit(tileSize.X * 0.62, 290.0, 420.0);
-    this.m_cellHeight = this.Limit(tileSize.Y * 0.85, 130.0, 190.0);
+    this.m_cellWidth = command.isScope ? 95.0 : 313.0;
+    this.m_cellHeight = 98.0;
     this.m_options = [SSVariantOption.Create("original", "Original appearance")];
     let option: ref<SSVariantOption>;
     let count = ArraySize(options);
@@ -210,44 +278,67 @@ public class SSPalettePopup extends InMenuPopup {
 
   // Keep Codeware's working notification/input isolation, but omit the
   // fullscreen vignette and use a compact panel beside the exact tile.
-  protected func CreateVignette() {}
+  protected func CreateVignette() {
+    // Restore a full-screen hit-test surface without visible dimming.
+    let blocker = new inkRectangle();
+    blocker.SetName(n"SSInputShield");
+    blocker.SetAnchor(inkEAnchor.Fill);
+    blocker.SetTintColor(new HDRColor(0.0, 0.0, 0.0, 0.0));
+    blocker.SetInteractive(true);
+    blocker.Reparent(this.GetRootCompoundWidget());
+  }
 
   protected func CreateContainer() {
     let root = this.GetRootCompoundWidget();
+    // Codeware copies the native notification brackets geometry, including
+    // its render scale. Never replace that scale with (1,1).
     let bounds = root.GetSize();
-    let parent = root.GetParentWidget();
-    if IsDefined(parent) && parent.GetSize().X > 0.0 && parent.GetSize().Y > 0.0 { bounds = parent.GetSize(); };
-    root.SetAnchor(inkEAnchor.Fill);
-    root.SetAnchorPoint(Vector2(0.0, 0.0));
-    root.SetScale(Vector2(1.0, 1.0));
+    let rootScale = root.GetScale();
+    let unit: Float = 1.0;
+    let valid = bounds.X > 0.0 && bounds.Y > 0.0 && this.m_hostSize.X > 0.0 && this.m_hostSize.Y > 0.0;
+    let sx: Float = 1.0;
+    let sy: Float = 1.0;
+    if valid {
+      sx = bounds.X / this.m_hostSize.X;
+      sy = bounds.Y / this.m_hostSize.Y;
+      // The equipped native item tile is 98px high at the reference UI.
+      unit = this.Limit(this.m_tileSize.Y * sy / 98.0, 0.5, 4.0);
+    };
     let visibleRows = (ArraySize(this.m_options) + this.m_columns - 1) / this.m_columns;
     if visibleRows > this.m_rows { visibleRows = this.m_rows; };
-    this.m_panelWidth = Cast<Float>(this.m_columns) * (this.m_cellWidth + 6.0) + 10.0;
-    this.m_panelHeight = Cast<Float>(visibleRows) * (this.m_cellHeight + 6.0) + 92.0;
+    this.m_panelWidth = Cast<Float>(this.m_columns) * (this.m_cellWidth + 4.0) + 12.0;
+    this.m_bodyHeight = Cast<Float>(visibleRows) * (this.m_cellHeight + 4.0) + 8.0;
+    this.m_panelHeight = this.m_bodyHeight + 36.0;
     let panel = new inkCanvas();
     panel.SetName(n"SSContextPanel");
     panel.SetSize(Vector2(this.m_panelWidth, this.m_panelHeight));
     panel.SetAnchor(inkEAnchor.TopLeft);
     panel.SetAnchorPoint(Vector2(0.0, 0.0));
+    panel.SetRenderTransformPivot(Vector2(0.0, 0.0));
+    panel.SetScale(Vector2(unit, unit));
     panel.SetInteractive(true);
     this.m_container = panel;
     panel.Reparent(root);
     this.SetContainerWidget(panel);
 
-    // Translate inventory coordinates to the notification canvas.
-    // If the contextual position won't fit, center the whole picker.
-    if bounds.X > 0.0 && bounds.Y > 0.0 && this.m_hostSize.X > 0.0 && this.m_hostSize.Y > 0.0 {
-      let sx = bounds.X / this.m_hostSize.X;
-      let sy = bounds.Y / this.m_hostSize.Y;
-      let x = (this.m_origin.X + this.m_tileSize.X + 55.0) * sx;
-      let y = this.m_origin.Y * sy;
-      if x >= 12.0 && y >= 12.0 && x + this.m_panelWidth <= bounds.X - 12.0 && y + this.m_panelHeight <= bounds.Y - 12.0 {
-        panel.SetTranslation(x, y);
-        return;
-      };
+    let width = this.m_panelWidth * unit;
+    let height = this.m_panelHeight * unit;
+    let x = (this.m_origin.X + this.m_tileSize.X + 55.0) * sx;
+    let y = this.m_origin.Y * sy;
+    let fits = valid && x >= 8.0 * unit && y >= 8.0 * unit && x + width <= bounds.X - 8.0 * unit && y + height <= bounds.Y - 8.0 * unit;
+    if fits {
+      panel.SetTranslation(x, y);
+    } else {
+      panel.SetAnchor(inkEAnchor.Centered);
+      panel.SetAnchorPoint(Vector2(0.5, 0.5));
+      panel.SetRenderTransformPivot(Vector2(0.5, 0.5));
     };
-    panel.SetAnchor(inkEAnchor.Centered);
-    panel.SetAnchorPoint(Vector2(0.5, 0.5));
+    let service = SSPaletteService.Get();
+    if IsDefined(service) {
+      service.SetGeometryDiagnostic("tile " + ToString(this.m_origin.X) + "," + ToString(this.m_origin.Y) + " size " + ToString(this.m_tileSize.X) + "x" + ToString(this.m_tileSize.Y)
+        + " | host " + ToString(this.m_hostSize.X) + "x" + ToString(this.m_hostSize.Y) + " | popup " + ToString(bounds.X) + "x" + ToString(bounds.Y)
+        + " | native scale " + ToString(rootScale.X) + "," + ToString(rootScale.Y) + " | unit " + ToString(unit) + " | contextual " + ToString(fits));
+    };
   }
 
   private func PlaceWidget(widget: wref<inkWidget>, x: Float, y: Float, width: Float, height: Float) -> Void {
@@ -257,18 +348,12 @@ public class SSPalettePopup extends InMenuPopup {
     widget.SetTranslation(x, y);
   }
 
-  private func PanelImage(part: CName, color: CName) -> ref<inkImage> {
-    let image = new inkImage();
-    image.SetAtlasResource(r"base\\gameplay\\gui\\common\\shapes\\atlas_shapes_sync.inkatlas");
-    image.SetTexturePart(part);
-    image.SetNineSliceScale(true);
-    image.SetNineSliceGrid(inkMargin(0.0, 0.0, 10.0, 0.0));
-    image.SetAnchor(inkEAnchor.Fill);
-    image.SetStyle(r"base\\gameplay\\gui\\common\\main_colors.inkstyle");
-    image.BindProperty(n"tintColor", color);
-    image.SetInteractive(false);
-    image.Reparent(this.m_container);
-    return image;
+  private func PanelRect(x: Float, y: Float, w: Float, h: Float, color: HDRColor) -> Void {
+    let rect = new inkRectangle();
+    rect.SetTintColor(color);
+    rect.SetInteractive(false);
+    rect.Reparent(this.m_container);
+    this.PlaceWidget(rect, x, y, w, h);
   }
 
   private func Text(label: String, size: Int32) -> ref<inkText> {
@@ -284,20 +369,21 @@ public class SSPalettePopup extends InMenuPopup {
     return text;
   }
 
-  private func FooterButton(label: String, callback: CName, x: Float, width: Float) -> ref<SimpleButton> {
+  private func FooterButton(label: String, callback: CName, x: Float, width: Float) -> ref<SSContextFooter> {
     let button = SSContextFooter.Build(label);
     button.RegisterToCallback(n"OnBtnClick", this, callback);
     button.Reparent(this.m_container, this.GetGameController());
-    this.PlaceWidget(button.GetRootWidget(), x, this.m_panelHeight - 46.0, width, 36.0);
+    this.PlaceWidget(button.GetRootWidget(), x, this.m_bodyHeight + 5.0, width, 28.0);
     return button;
   }
 
   protected cb func OnCreate() {
     super.OnCreate();
-    this.PanelImage(n"cell_bg", n"MainColors.Fullscreen_PrimaryBackgroundDarkest");
-    this.PanelImage(n"cell_fg", n"MainColors.MildRed");
-    let title = this.Text(this.m_command.isScope ? "SCOPE APPEARANCE" : "WEAPON APPEARANCE", 28);
-    this.PlaceWidget(title, 12.0, 6.0, this.m_panelWidth - 24.0, 32.0);
+    // Rectangular body, restrained side rails, separate footer controls.
+    this.PanelRect(0.0, 0.0, this.m_panelWidth, this.m_bodyHeight, ThemeColors.RedOxide());
+    this.PanelRect(1.0, 1.0, this.m_panelWidth - 2.0, this.m_bodyHeight - 2.0, ThemeColors.BlackPearl());
+    this.PanelRect(2.0, 2.0, 3.0, this.m_bodyHeight - 4.0, new HDRColor(0.30, 0.09, 0.10, 0.65));
+    this.PanelRect(this.m_panelWidth - 5.0, 2.0, 3.0, this.m_bodyHeight - 4.0, new HDRColor(0.30, 0.09, 0.10, 0.65));
     let cell: ref<SSPaletteCell>;
     let i = 0;
     let visible = ArraySize(this.m_options);
@@ -306,16 +392,18 @@ public class SSPalettePopup extends InMenuPopup {
       cell = SSPaletteCell.Build(this.m_command.isScope, this.m_cellWidth, this.m_cellHeight);
       cell.RegisterToCallback(n"OnBtnClick", this, n"OnSSChoose");
       cell.Reparent(this.m_container, this.GetGameController());
-      this.PlaceWidget(cell.GetRootWidget(), 8.0 + Cast<Float>(i % this.m_columns) * (this.m_cellWidth + 6.0),
-        38.0 + Cast<Float>(i / this.m_columns) * (this.m_cellHeight + 6.0), this.m_cellWidth, this.m_cellHeight);
+      this.PlaceWidget(cell.GetRootWidget(), 8.0 + Cast<Float>(i % this.m_columns) * (this.m_cellWidth + 4.0),
+        6.0 + Cast<Float>(i / this.m_columns) * (this.m_cellHeight + 4.0), this.m_cellWidth, this.m_cellHeight);
       ArrayPush(this.m_buttons, cell);
       i += 1;
     };
-    this.m_prev = this.FooterButton("<", n"OnSSPrev", 8.0, 78.0);
-    this.m_pageLabel = this.Text("", 24);
-    this.PlaceWidget(this.m_pageLabel, 94.0, this.m_panelHeight - 43.0, 100.0, 34.0);
-    this.m_next = this.FooterButton(">", n"OnSSNext", 194.0, 78.0);
-    this.FooterButton("Close", n"OnSSClose", this.m_panelWidth - 156.0, 144.0);
+    this.m_prev = this.FooterButton("<", n"OnSSPrev", 0.0, 28.0);
+    this.m_pageLabel = this.Text("", 18);
+    this.m_pageLabel.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    this.m_pageLabel.SetVerticalAlignment(textVerticalAlignment.Center);
+    this.PlaceWidget(this.m_pageLabel, 32.0, this.m_bodyHeight + 5.0, 54.0, 28.0);
+    this.m_next = this.FooterButton(">", n"OnSSNext", 90.0, 28.0);
+    this.FooterButton("Close", n"OnSSClose", this.m_panelWidth - 90.0, 90.0);
     this.DrawPage();
   }
 
@@ -368,6 +456,7 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_pageLabel.SetText(ToString(this.m_page + 1) + " / " + ToString((ArraySize(this.m_options) + this.m_pageSize - 1) / this.m_pageSize));
     this.m_prev.GetRootWidget().SetVisible(this.m_page > 0);
     this.m_next.GetRootWidget().SetVisible((this.m_page + 1) * this.m_pageSize < ArraySize(this.m_options));
+    this.m_pageLabel.SetVisible(ArraySize(this.m_options) > this.m_pageSize);
   }
 
   // Register only while this popup exists, before native inventory dispatch.
@@ -449,6 +538,10 @@ public class SSPalettePopup extends InMenuPopup {
   }
 
   public func TickInput(dt: Float) -> Void {
+    if !this.m_closing {
+      let cell: ref<SSPaletteCell>;
+      for cell in this.m_buttons { cell.TickIcon(dt); };
+    };
     let action = this.m_input;
     this.m_input = 0;
     if this.m_closing {

@@ -45,9 +45,13 @@ and border; the original appearance retains the normal red styling.
 Click a tab, or press **V** while the mouse or virtual cursor is on
 the actual equipped weapon/attachment tile or its SKIN tab. V is the
 default contextual hotkey; the native bottom-right button-hint list uses a
-dedicated V / Change appearance row over eligible equipped items or tabs.
-The compact picker is anchored next to the selected tile, centers when
-space is limited, and does not dim the inventory. It retains Codeware's
+dedicated V / Change appearance keycap row over eligible equipped items or tabs.
+The titleless compact picker is anchored next to the selected tile, centers when
+space is limited, and does not dim the inventory. It preserves native notification
+scaling and uses the equipped tile height as its scale reference (313 x 98 weapon
+and 95 x 98 scope cells at the 1080p reference). Pagination and Close are outside
+the rectangular picker body. The V hint uses a literal keycap and the vanilla
+hint strip is temporarily hidden while the picker is open. It retains Codeware's
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
 consumed while it is open. Arrow keys move focus on press, Enter confirms,
@@ -66,7 +70,8 @@ print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteServic
 
 This reports the weapon and scope record names, materialized catalogue option
 counts, whether their display widgets were found, whether the tabs have
-settled, and the most recent contextual V-key result.
+settled, the most recent contextual V-key result, and the last popup geometry (host,
+notification root, native scale and calculated tile unit).
 
 The original console commands remain available for testing:
 

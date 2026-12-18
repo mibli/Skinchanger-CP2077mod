@@ -514,23 +514,54 @@ protected cb func OnItemModUpdatedEquiped(value: Variant) -> Bool {
   return result;
 }
 
-// Spawn the same native hint item template into the real hint strip.
-// This bypasses AddButtonHint's raw-key bookkeeping without touching
-// the game's own hint rows.
+// Add a measured row to the native hint holder. A literal V keycap avoids
+// the game's action-to-icon resolver (which returns INVALID INPUT for this
+// unregistered raw key). No vanilla row is edited.
 @addMethod(ButtonHints)
 public final func SSCreateAppearanceHint() -> wref<inkWidget> {
   let holder = inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
   if !IsDefined(holder) { return null; };
-  let widget = this.SpawnFromLocal(holder, n"ButtonHintListItem");
-  if !IsDefined(widget) { return null; };
-  let item = widget.GetController() as ButtonHintListItem;
-  if !IsDefined(item) {
-    holder.RemoveChild(widget);
-    return null;
-  };
-  widget.SetName(n"SSAppearanceHint");
-  item.SetData(EInputKey.IK_V, "Change appearance");
-  widget.SetVisible(true);
-  widget.SetInteractive(false);
-  return widget;
+  let row = new inkCanvas();
+  row.SetName(n"SSAppearanceHint");
+  row.SetSize(Vector2(350.0, 52.0));
+  row.SetVAlign(inkEVerticalAlign.Center);
+  row.SetMargin(inkMargin(12.0, 0.0, 12.0, 0.0));
+  row.SetInteractive(false);
+  row.Reparent(holder);
+  let frame = new inkRectangle();
+  frame.SetSize(Vector2(40.0, 40.0));
+  frame.SetTranslation(0.0, 6.0);
+  frame.SetTintColor(ThemeColors.ElectricBlue());
+  frame.SetInteractive(false);
+  frame.Reparent(row);
+  let inside = new inkRectangle();
+  inside.SetSize(Vector2(36.0, 36.0));
+  inside.SetTranslation(2.0, 8.0);
+  inside.SetTintColor(ThemeColors.BlackPearl());
+  inside.SetInteractive(false);
+  inside.Reparent(row);
+  let key = new inkText();
+  key.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+  key.SetFontStyle(n"Medium");
+  key.SetFontSize(34);
+  key.SetText("V");
+  key.SetSize(Vector2(40.0, 40.0));
+  key.SetTranslation(0.0, 6.0);
+  key.SetHorizontalAlignment(textHorizontalAlignment.Center);
+  key.SetVerticalAlignment(textVerticalAlignment.Center);
+  key.SetTintColor(ThemeColors.ElectricBlue());
+  key.SetInteractive(false);
+  key.Reparent(row);
+  let label = new inkText();
+  label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+  label.SetFontStyle(n"Medium");
+  label.SetFontSize(40);
+  label.SetText("Change appearance");
+  label.SetSize(Vector2(300.0, 52.0));
+  label.SetTranslation(50.0, 0.0);
+  label.SetVerticalAlignment(textVerticalAlignment.Center);
+  label.SetTintColor(ThemeColors.Bittersweet());
+  label.SetInteractive(false);
+  label.Reparent(row);
+  return row;
 }
