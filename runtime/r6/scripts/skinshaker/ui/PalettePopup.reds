@@ -41,9 +41,64 @@ public abstract class SSPaletteThumb {
   }
 }
 
-// Ink's filled vector geometry gives the renderer one continuous diagonal
-// instead of one-pixel stair steps. All vertices use local reference units;
-// filled shapes have no stroke or implicit border expanding the bounds.
+// Ink's free-form shape setter does not reliably initialize drawable
+// geometry for newly created shapes. Rasterize the small UI polygons into
+// solid spans plus fractional-opacity edge pixels instead. This preserves
+// the exact reference-space vertices without an external asset.
+public class SSPaletteSurface extends IScriptable {
+  private let m_root: ref<inkCanvas>;
+  private let m_parts: array<ref<inkRectangle>>;
+  private let m_tint: HDRColor;
+
+  public static func Create(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, tint: HDRColor) -> ref<SSPaletteSurface> {
+    let surface = new SSPaletteSurface();
+    surface.m_root = new inkCanvas();
+    surface.m_root.SetAnchor(inkEAnchor.TopLeft);
+    surface.m_root.SetAnchorPoint(Vector2(0.0, 0.0));
+    surface.m_root.SetSize(Vector2(w, h));
+    surface.m_root.SetTranslation(x, y);
+    surface.m_root.SetInteractive(false);
+    surface.m_root.Reparent(parent);
+    surface.m_tint = tint;
+    return surface;
+  }
+
+  public func AddRect(x: Float, y: Float, w: Float, h: Float, coverage: Float) -> Void {
+    if w <= 0.0 || h <= 0.0 || coverage <= 0.0 { return; };
+    let rect = SSPaletteShapes.Rect(this.m_root, x, y, w, h, this.m_tint);
+    rect.SetOpacity(coverage);
+    ArrayPush(this.m_parts, rect);
+  }
+
+  public func SetTintColor(tint: HDRColor) -> Void {
+    this.m_tint = tint;
+    let rect: ref<inkRectangle>;
+    for rect in this.m_parts { rect.SetTintColor(tint); };
+  }
+
+  public func SetOpacity(opacity: Float) -> Void { this.m_root.SetOpacity(opacity); }
+
+  // A span is sampled at the vertical center of its strip. The uncovered
+  // fraction of each endpoint's reference pixel becomes its alpha, rather
+  // than rounding the entire diagonal to the nearest opaque rectangle.
+  public func Span(left: Float, right: Float, y: Float, height: Float) -> Void {
+    if right <= left || height <= 0.0 { return; };
+    let l = Cast<Float>(Cast<Int32>(left));
+    let r = Cast<Float>(Cast<Int32>(right));
+    if Equals(l, r) {
+      this.AddRect(l, y, 1.0, height, right - left);
+      return;
+    };
+    let inside = l;
+    if left > l {
+      this.AddRect(l, y, 1.0, height, 1.0 - (left - l));
+      inside += 1.0;
+    };
+    if r > inside { this.AddRect(inside, y, r - inside, height, 1.0); };
+    if right > r { this.AddRect(r, y, 1.0, height, right - r); };
+  }
+}
+
 public abstract class SSPaletteShapes {
   public static func Rect(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, tint: HDRColor) -> ref<inkRectangle> {
     let rect = new inkRectangle();
@@ -57,35 +112,59 @@ public abstract class SSPaletteShapes {
     return rect;
   }
 
-  public static func Polygon(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, points: array<Vector2>, tint: HDRColor) -> ref<inkShape> {
-    let shape = new inkShape();
-    shape.SetAnchor(inkEAnchor.TopLeft);
-    shape.SetAnchorPoint(Vector2(0.0, 0.0));
-    shape.SetFitToContent(false);
-    shape.SetSize(Vector2(w, h));
-    shape.SetTranslation(x, y);
-    shape.SetVariant(inkEShapeVariant.Fill);
-    shape.SetFillOpacity(1.0);
-    shape.SetBorderOpacity(0.0);
-    shape.SetLineThickness(0.0);
-    shape.SetKeepInBounds(false);
-    shape.SetNineSliceScale(false);
-    shape.SetVertexList(points);
-    shape.SetTintColor(tint);
-    shape.SetInteractive(false);
-    shape.Reparent(parent);
-    return shape;
+  public static func Polygon(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, points: array<Vector2>, tint: HDRColor) -> ref<SSPaletteSurface> {
+    let surface = SSPaletteSurface.Create(parent, x, y, w, h, tint);
+    let count = ArraySize(points);
+    if count < 3 { return surface; };
+    let lo = h;
+    let hi = 0.0;
+    let point: Vector2;
+    for point in points {
+      if point.Y < lo { lo = point.Y; };
+      if point.Y > hi { hi = point.Y; };
+    };
+    let row = lo;
+    while row < hi {
+      let height = hi - row;
+      if height > 1.0 { height = 1.0; };
+      let sample = row + height * 0.5;
+      let left = w;
+      let right = 0.0;
+      let i = 0;
+      while i < count {
+        let v = points[i];
+        let next = points[(i + 1) % count];
+        if (v.Y <= sample && next.Y > sample) || (next.Y <= sample && v.Y > sample) {
+          let cross = v.X + (sample - v.Y) * (next.X - v.X) / (next.Y - v.Y);
+          if cross < left { left = cross; };
+          if cross > right { right = cross; };
+        };
+        i += 1;
+      };
+      surface.Span(left, right, row, height);
+      row += height;
+    };
+    return surface;
   }
 
-  public static func Bevel(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, leftCut: Float, rightCut: Float, tint: HDRColor) -> ref<inkShape> {
-    let points: array<Vector2>;
-    ArrayPush(points, Vector2(0.0, 0.0));
-    ArrayPush(points, Vector2(w, 0.0));
-    if rightCut > 0.0 { ArrayPush(points, Vector2(w, h - rightCut)); };
-    ArrayPush(points, Vector2(w - rightCut, h));
-    ArrayPush(points, Vector2(leftCut, h));
-    if leftCut > 0.0 { ArrayPush(points, Vector2(0.0, h - leftCut)); };
-    return SSPaletteShapes.Polygon(parent, x, y, w, h, points, tint);
+  public static func Bevel(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, leftCut: Float, rightCut: Float, tint: HDRColor) -> ref<SSPaletteSurface> {
+    let surface = SSPaletteSurface.Create(parent, x, y, w, h, tint);
+    let cut = leftCut > rightCut ? leftCut : rightCut;
+    let top = h - cut;
+    surface.AddRect(0.0, 0.0, w, top, 1.0);
+    let row = top;
+    while row < h {
+      let height = h - row;
+      if height > 1.0 { height = 1.0; };
+      let distance = h - (row + height * 0.5);
+      let left = leftCut - distance;
+      let right = rightCut - distance;
+      if left < 0.0 { left = 0.0; };
+      if right < 0.0 { right = 0.0; };
+      surface.Span(left, w - right, row, height);
+      row += height;
+    };
+    return surface;
   }
 }
 
@@ -93,8 +172,8 @@ public abstract class SSPaletteShapes {
 // the applied state uses its own thicker outline and cyan corner accents.
 public class SSPaletteCell extends CustomButton {
   private let m_icon: ref<inkImage>;
-  private let m_outline: ref<inkShape>;
-  private let m_fill: ref<inkShape>;
+  private let m_outline: ref<SSPaletteSurface>;
+  private let m_fill: ref<SSPaletteSurface>;
   private let m_applied: Bool;
   private let m_keyFocused: Bool;
   private let m_scopeMode: Bool;
