@@ -339,7 +339,7 @@ public class SSPaletteCell extends CustomButton {
   }
 
   public func SetApplied(applied: Bool) -> Void {
-    if this.m_applied == applied { return; };
+    if Equals(this.m_applied, applied) { return; };
     this.m_applied = applied;
     this.RefreshFrames();
   }
@@ -866,7 +866,7 @@ public class SSPalettePopup extends inkLogicController {
   }
 
   public func Matches(command: ref<SSPaletteCommand>) -> Bool {
-    return this.m_command.weapon == command.weapon && this.m_command.isScope == command.isScope
+    return this.m_command.weapon == command.weapon && Equals(this.m_command.isScope, command.isScope)
       && (!command.isScope || this.m_command.scope == command.scope);
   }
 
@@ -890,7 +890,7 @@ public class SSPalettePopup extends inkLogicController {
     this.m_appliedIndex = 0;
     let i = 1;
     while i < ArraySize(this.m_options) {
-      if TweakDBID.Create(this.m_options[i].id) == current { this.m_appliedIndex = i; break; };
+      if TDBID.Create(this.m_options[i].id) == current { this.m_appliedIndex = i; break; };
       i += 1;
     };
     i = 0;

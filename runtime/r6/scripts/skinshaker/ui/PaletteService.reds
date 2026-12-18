@@ -115,9 +115,10 @@ public class SSPaletteService extends ScriptableService {
     let i = 0;
     while i < ArraySize(this.m_cache) {
       let entry = this.m_cache[i];
-      if Equals(entry.owner, owner) && entry.scope == command.isScope {
+      let view: wref<SSPalettePopup> = entry.view;
+      if Equals(entry.owner, owner) && Equals(entry.scope, command.isScope) {
         if entry.view.Matches(command) { return entry.view; };
-        if Equals(entry.view, this.m_popup) { return null; };
+        if Equals(view, this.m_popup) { return null; };
         entry.view.Dispose();
         ArrayErase(this.m_cache, i);
         return null;
@@ -526,7 +527,8 @@ public class SSPaletteService extends ScriptableService {
         this.m_reopenAge += step;
         let entry: ref<SSPaletteCacheEntry>;
         for entry in this.m_cache {
-          if Equals(entry.view, reopen) && IsDefined(entry.owner) && SSPaletteItems.Equipped(reopen.Command().weapon) {
+          let view: wref<SSPalettePopup> = entry.view;
+          if Equals(view, reopen) && IsDefined(entry.owner) && SSPaletteItems.Equipped(reopen.Command().weapon) {
             entry.owner.SSOpenPalette(reopen.Command());
             break;
           };
@@ -543,7 +545,8 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(this.m_popup) { this.m_popup.TickWarm(step); };
       let entry: ref<SSPaletteCacheEntry>;
       for entry in this.m_cache {
-        if !Equals(entry.view, this.m_popup) && !entry.view.IsWarmed() { entry.view.TickWarm(step); break; };
+        let view: wref<SSPalettePopup> = entry.view;
+        if !Equals(view, this.m_popup) && !entry.view.IsWarmed() { entry.view.TickWarm(step); break; };
       };
       this.ProcessRawKey();
       if IsDefined(this.m_popup) { this.m_popup.TickInput(step); };
