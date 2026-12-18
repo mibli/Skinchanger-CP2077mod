@@ -38,6 +38,7 @@ public class SSPaletteService extends ScriptableService {
   private let m_postGuardHits: Int32;
   private let m_confirmGuard: Float;
   private let m_openCooldown: Float;
+  private let m_nativeProbe: ref<SSPaletteNativeProbe>;
   private let m_nativeReadyAge: Float;
   private let m_nativeWasReady: Bool;
   private let m_openWaitAge: Float;
@@ -125,6 +126,16 @@ public class SSPaletteService extends ScriptableService {
 
   public func IsReady() -> Bool { return this.m_ready; }
   public func CanOpen() -> Bool { return this.m_ready && this.m_openCooldown <= 0.0 && !IsDefined(this.m_popup) && !IsDefined(this.m_pending) && !IsDefined(this.m_openCommand); }
+  private func NativeProbe() -> ref<SSPaletteNativeProbe> {
+    if !IsDefined(this.m_nativeProbe) { this.m_nativeProbe = new SSPaletteNativeProbe(); };
+    return this.m_nativeProbe;
+  }
+
+  public func NativeOwnQueuePresent() -> Bool {
+    let manager = CustomPopupManager.GetInstance();
+    return IsDefined(manager) && this.NativeProbe().OwnQueuePresent(manager);
+  }
+
   public func TraceModal(message: String) -> Void {
     if ArraySize(this.m_trace) >= 48 { ArrayErase(this.m_trace, 0); };
     ArrayPush(this.m_trace, ToString(this.m_traceTime) + " #" + ToString(this.m_modalSequence) + " " + message);
@@ -133,7 +144,7 @@ public class SSPaletteService extends ScriptableService {
   public func ModalTrace() -> String {
     let report = "Modal=" + ToString(IsDefined(this.m_popup)) + " | orphan=" + ToString(IsDefined(this.m_orphan)) + " | pending open=" + ToString(IsDefined(this.m_openCommand)) + " | ready age=" + ToString(this.m_nativeReadyAge) + " | nav guard=" + ToString(this.m_navGuard) + " | confirm guard=" + ToString(this.m_confirmGuard);
     let manager = CustomPopupManager.GetInstance();
-    if IsDefined(manager) { report += "\nNative: " + manager.SSPaletteNativeState(); };
+    if IsDefined(manager) { report += "\nNative: " + this.NativeProbe().State(manager); };
     let line: String;
     for line in this.m_trace { report += "\n" + line; };
     return report;
@@ -141,7 +152,7 @@ public class SSPaletteService extends ScriptableService {
 
   public func TraceNative(message: String) -> Void {
     let manager = CustomPopupManager.GetInstance();
-    this.TraceModal(message + " | " + (IsDefined(manager) ? manager.SSPaletteNativeState() : "manager unavailable"));
+    this.TraceModal(message + " | " + (IsDefined(manager) ? this.NativeProbe().State(manager) : "manager unavailable"));
   }
 
   public func MarkOrphan(popup: ref<SSPalettePopup>) -> Void {
@@ -585,7 +596,7 @@ public class SSPaletteService extends ScriptableService {
     if step > 0.05 { step = 0.05; };
     this.m_traceTime += step;
     let manager = CustomPopupManager.GetInstance();
-    let nativeReady = IsDefined(this.m_screenHost) && IsDefined(manager) && manager.SSPaletteNativeReady();
+    let nativeReady = IsDefined(this.m_screenHost) && IsDefined(manager) && this.NativeProbe().Ready(manager);
     if !Equals(this.m_nativeWasReady, nativeReady) {
       this.m_nativeWasReady = nativeReady;
       if IsDefined(this.m_screenHost) { this.TraceNative(nativeReady ? "native layer ready" : "native layer busy"); };
@@ -737,43 +748,71 @@ public abstract class SSPaletteItems {
 }
 
 
-// Read-only Codeware manager inspection. Do not remove any native widget,
-// clear the manager queue, or poke other mods' popup tokens.
-@addMethod(Codeware.UI.CustomPopupManager)
-public final func SSPaletteNativeReady() -> Bool {
-  return this.IsInitialized() && IsDefined(this.m_notificationsContainer) && ArraySize(this.m_notificationQueues) == 0 && this.m_notificationsContainer.GetNumChildren() == 0;
-}
+// Read-only Codeware reflection; namespaced mod classes cannot be annotation
+// targets in the REDscript compiler. Cache property descriptors, not values.
+public class SSPaletteNativeProbe extends IScriptable {
+  private let m_queueProp: ref<ReflectionProp>;
+  private let m_containerProp: ref<ReflectionProp>;
 
-@addMethod(Codeware.UI.CustomPopupManager)
-public final func SSPaletteOwnQueuePresent() -> Bool {
-  return ArrayContains(this.m_notificationQueues, n"menu_popup");
-}
-
-@addMethod(Codeware.UI.CustomPopupManager)
-public final func SSPaletteNativeState() -> String {
-  let report = "queues=" + ToString(ArraySize(this.m_notificationQueues));
-  let queue: CName;
-  for queue in this.m_notificationQueues { report += " " + NameToString(queue); };
-  if !IsDefined(this.m_notificationsContainer) { return report + " | no notification container"; };
-  let count = this.m_notificationsContainer.GetNumChildren();
-  report += " | native children=" + ToString(count);
-  let i = 0;
-  while i < count && i < 8 {
-    let widget = this.m_notificationsContainer.GetWidget(i);
-    if IsDefined(widget) {
-      report += " [" + NameToString(widget.GetName()) + " visible=" + ToString(widget.IsVisible()) + " opacity=" + ToString(widget.GetOpacity());
-      let compound = widget as inkCompoundWidget;
-      if IsDefined(compound) {
-        let j = 0;
-        while j < compound.GetNumChildren() && j < 8 {
-          let child = compound.GetWidget(j);
-          if IsDefined(child) { report += " / " + NameToString(child.GetName()) + " visible=" + ToString(child.IsVisible()) + " opacity=" + ToString(child.GetOpacity()); };
-          j += 1;
-        };
-      };
-      report += "]";
+  private func Resolve(manager: ref<CustomPopupManager>) -> Bool {
+    if !IsDefined(manager) { return false; };
+    if !IsDefined(this.m_queueProp) || !IsDefined(this.m_containerProp) {
+      let cls = Reflection.GetClassOf(manager);
+      if !IsDefined(cls) { return false; };
+      this.m_queueProp = cls.GetProperty(n"m_notificationQueues");
+      this.m_containerProp = cls.GetProperty(n"m_notificationsContainer");
     };
-    i += 1;
-  };
-  return report;
+    return IsDefined(this.m_queueProp) && IsDefined(this.m_containerProp);
+  }
+
+  private func Read(manager: ref<CustomPopupManager>, out queues: array<CName>, out container: wref<inkCompoundWidget>) -> Bool {
+    if !this.Resolve(manager) { return false; };
+    queues = FromVariant<array<CName>>(this.m_queueProp.GetValue(manager));
+    container = FromVariant<wref<inkCompoundWidget>>(this.m_containerProp.GetValue(manager));
+    return true;
+  }
+
+  public func Ready(manager: ref<CustomPopupManager>) -> Bool {
+    if !IsDefined(manager) || !manager.IsInitialized() { return false; };
+    let queues: array<CName>;
+    let container: wref<inkCompoundWidget>;
+    return this.Read(manager, queues, container) && IsDefined(container) && ArraySize(queues) == 0 && container.GetNumChildren() == 0;
+  }
+
+  public func OwnQueuePresent(manager: ref<CustomPopupManager>) -> Bool {
+    let queues: array<CName>;
+    let container: wref<inkCompoundWidget>;
+    return this.Read(manager, queues, container) && ArrayContains(queues, n"menu_popup");
+  }
+
+  public func State(manager: ref<CustomPopupManager>) -> String {
+    let queues: array<CName>;
+    let container: wref<inkCompoundWidget>;
+    if !this.Read(manager, queues, container) { return "Codeware reflection properties unavailable"; };
+    let report = "queues=" + ToString(ArraySize(queues));
+    let queue: CName;
+    for queue in queues { report += " " + NameToString(queue); };
+    if !IsDefined(container) { return report + " | no notification container"; };
+    let count = container.GetNumChildren();
+    report += " | native children=" + ToString(count);
+    let i = 0;
+    while i < count && i < 8 {
+      let widget = container.GetWidget(i);
+      if IsDefined(widget) {
+        report += " [" + NameToString(widget.GetName()) + " visible=" + ToString(widget.IsVisible()) + " opacity=" + ToString(widget.GetOpacity());
+        let compound = widget as inkCompoundWidget;
+        if IsDefined(compound) {
+          let j = 0;
+          while j < compound.GetNumChildren() && j < 8 {
+            let child = compound.GetWidget(j);
+            if IsDefined(child) { report += " / " + NameToString(child.GetName()) + " visible=" + ToString(child.IsVisible()) + " opacity=" + ToString(child.GetOpacity()); };
+            j += 1;
+          };
+        };
+        report += "]";
+      };
+      i += 1;
+    };
+    return report;
+  }
 }

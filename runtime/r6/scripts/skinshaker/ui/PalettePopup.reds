@@ -1108,17 +1108,16 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_hidden = true;
     this.m_apply = false;
     this.m_chrome = null;
-    let manager = CustomPopupManager.GetInstance();
+    let service = SSPaletteService.Get();
     this.TraceNative("orphan cleanup before token reset");
     // Only the token owned by this exact popup may be released, once.
-    if IsDefined(this.m_notificationToken) && IsDefined(manager) && manager.SSPaletteOwnQueuePresent() {
+    if IsDefined(this.m_notificationToken) && IsDefined(service) && service.NativeOwnQueuePresent() {
       super.OnHidden();
     } else {
       this.ResetGameController();
       this.ResetRootWidget();
     };
     this.TraceNative("orphan cleanup completed");
-    let service = SSPaletteService.Get();
     if IsDefined(service) { service.ClearPopup(this); };
   }
 
