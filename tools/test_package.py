@@ -1,5 +1,6 @@
-"""Exercise the release naming and cosmetic-only package guard in isolation."""
-from datetime import date
+"""Exercise Git-derived versions, metadata and the cosmetic resource guard."""
+import configparser
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,21 +18,59 @@ with tempfile.TemporaryDirectory() as temp:
     tweak = root / "resource-pack/r6/tweaks/sample.yaml"
     tweak.write_text("Items.SCP_Test:\n  appearanceName: test\n")
 
+    def git(*args, env=None):
+        return subprocess.run(["git", "-C", str(root), *args], check=True,
+                              capture_output=True, text=True, env=env)
+
+    def commit(date):
+        env = dict(os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+        git("commit", "--allow-empty", "-m", date, env=env)
+
     def build(*args):
         return subprocess.run([sys.executable, str(root / "tools/package.py"), *args],
                               capture_output=True, text=True)
 
-    for args, version in [((), date.today().strftime("d%Y%m%d")),
-                          (("--version", "d20261218.1"), "d20261218.1")]:
-        result = build(*args)
-        assert result.returncode == 0, result.stderr
+    def verify(version, mod_id):
         for component, member in [("runtime", "r6/scripts/sample.reds"),
                                   ("resources", "r6/tweaks/sample.yaml")]:
             with ZipFile(root / "dist" / f"SkinShaker-{component}-{version}.zip") as archive:
-                assert archive.namelist() == [member]
-    for version in ("20261218", "d20260230", "d20261218.0", "d20261218/1"):
+                assert set(archive.namelist()) == {member, "meta.ini"}
+                config = configparser.ConfigParser()
+                config.read_string(archive.read("meta.ini").decode())
+                assert config["General"] == {
+                    "gamename": "cyberpunk2077", "modid": str(mod_id),
+                    "fileid": "0", "version": version,
+                }
+
+    # Building outside Git requires an explicit version.
+    assert build().returncode != 0
+    git("init")
+    git("config", "user.name", "Package Test")
+    git("config", "user.email", "package-test@example.invalid")
+    git("add", ".")
+    commit("2026-12-17T20:00:00+00:00")
+    commit("2026-12-18T10:00:00+00:00")
+    commit("2026-12-18T12:00:00+00:00")
+    # This commit's local calendar date is 19th; in UTC it is still 18th.
+    commit("2026-12-19T00:30:00+02:00")
+    result = build()
+    assert result.returncode == 0, result.stderr
+    verify("d2026.12.18.3", 0)
+    # Rebuilding HEAD preserves its version.
+    assert build().returncode == 0
+    verify("d2026.12.18.3", 0)
+    git("checkout", "--detach", "HEAD~2")
+    result = build()
+    assert result.returncode == 0, result.stderr
+    verify("d2026.12.18.1", 0)
+    result = build("--version", "d2026.12.18.12", "--mod-id", "12345")
+    assert result.returncode == 0, result.stderr
+    verify("d2026.12.18.12", 12345)
+    for version in ("20261218", "d2026.02.30.1", "d2026.12.18", "d2026.12.18/1"):
         assert build("--version", version).returncode != 0
+    assert build("--mod-id", "-1").returncode != 0
     tweak.write_text("Items.UnwantedGameplayRecord:\n  statModifierGroups: []\n")
-    assert build("--version", "d20261218.2").returncode != 0
+    assert build("--version", "d2026.12.18.99").returncode != 0
+    assert not list((root / "dist").glob("*d2026.12.18.99.zip"))
 
 print("package tests passed")

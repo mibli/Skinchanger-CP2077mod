@@ -1,20 +1,4 @@
 // The configuration is independent of per-save cosmetic preferences.
-// Use compact selectors instead of arbitrary conflicting menu bindings.
-enum SSKeyboardPickerKey {
-  V = 0,
-  T = 1,
-  F6 = 2,
-  F7 = 3,
-  F8 = 4,
-  Disabled = 5
-}
-
-enum SSControllerPickerKey {
-  RightStick = 0,
-  X = 1,
-  Disabled = 2
-}
-
 enum SSReassemblyAnimation {
   Instant = 0,
   Normal = 1,
@@ -24,15 +8,13 @@ enum SSReassemblyAnimation {
 public class SSUserSettings extends IScriptable {
   @runtimeProperty("ModSettings.mod", "Skin Shaker")
   @runtimeProperty("ModSettings.displayName", "Keyboard picker shortcut")
-  @runtimeProperty("ModSettings.description", "Open the appearance picker while focusing a supported equipped item.")
-  public let keyboardPicker: SSKeyboardPickerKey = SSKeyboardPickerKey.V;
+  @runtimeProperty("ModSettings.description", "Press the desired key to bind it. Opens the picker while focusing a supported equipped item.")
+  public let ssKeyboardPicker: EInputKey = EInputKey.IK_V;
 
   @runtimeProperty("ModSettings.mod", "Skin Shaker")
   @runtimeProperty("ModSettings.displayName", "Controller picker shortcut")
-  @runtimeProperty("ModSettings.description", "Right stick press is recommended. X / Square overrides select only on eligible equipped items.")
-  @runtimeProperty("ModSettings.displayValues.RightStick", "Right stick (R3)")
-  @runtimeProperty("ModSettings.displayValues.X", "X / Square")
-  public let controllerPicker: SSControllerPickerKey = SSControllerPickerKey.RightStick;
+  @runtimeProperty("ModSettings.description", "Press the desired controller button to bind it. Avoid overlapping bindings if they trigger other actions.")
+  public let ssControllerPicker: EInputKey = EInputKey.IK_Pad_RightThumb;
 
   @runtimeProperty("ModSettings.mod", "Skin Shaker")
   @runtimeProperty("ModSettings.displayName", "Show SKIN buttons")
@@ -50,24 +32,9 @@ public class SSUserSettings extends IScriptable {
   @runtimeProperty("ModSettings.description", "Enable all Skin Shaker debug log categories in the CET log.")
   public let debugLogging: Bool = false;
 
-  public func KeyboardKey() -> EInputKey {
-    switch this.keyboardPicker {
-      case SSKeyboardPickerKey.T: return EInputKey.IK_T;
-      case SSKeyboardPickerKey.F6: return EInputKey.IK_F6;
-      case SSKeyboardPickerKey.F7: return EInputKey.IK_F7;
-      case SSKeyboardPickerKey.F8: return EInputKey.IK_F8;
-      case SSKeyboardPickerKey.Disabled: return EInputKey.IK_None;
-    };
-    return EInputKey.IK_V;
-  }
-
-  public func ControllerKey() -> EInputKey {
-    switch this.controllerPicker {
-      case SSControllerPickerKey.X: return EInputKey.IK_Pad_X_SQUARE;
-      case SSControllerPickerKey.Disabled: return EInputKey.IK_None;
-    };
-    return EInputKey.IK_Pad_RightThumb;
-  }
+  // Mod Settings recognizes EInputKey as a native keybinding capture row.
+  public func KeyboardKey() -> EInputKey { return this.ssKeyboardPicker; }
+  public func ControllerKey() -> EInputKey { return this.ssControllerPicker; }
 
   public func AnimationMode() -> String {
     switch this.reassemblyAnimation {

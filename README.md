@@ -23,8 +23,15 @@ attachment tier upgrades or legacy uninstall workflow is included.
   never as inventory replacements.
 - Run `python3 tools/package.py` from the checkout to create two separate
   installable date-versioned ZIPs in `dist/` (for example,
-  `SkinShaker-runtime-d20261218.zip` and `SkinShaker-resources-d20261218.zip`).
-  Use `--version d20261218.1` for another build on the same day.
+  `SkinShaker-runtime-d2026.12.18.3.zip` and
+  `SkinShaker-resources-d2026.12.18.3.zip`). Each contains generated
+  MO2 `meta.ini` metadata at the archive root. The version is the HEAD
+  commit's UTC committer date and the number of first-parent commits on
+  that date, including HEAD. Rebuilding the same commit retains its version.
+  Use a full Git checkout, or override with `--version d2026.12.18.3`.
+  Nexus mod ID defaults to 0 until publication; pass `--mod-id ID` to
+  set the published ID. Nexus assigns actual file IDs on upload, so the
+  package does not invent them. MO2 may substitute download metadata when installing.
 
 Requires Cyber Engine Tweaks, REDscript, Codeware, TweakXL and ArchiveXL
 (for the look-tag and secret-look patches). Use this branch with its
@@ -38,9 +45,11 @@ has not yet been verified.
 Install [Mod Settings](https://github.com/jackhumbert/mod_settings) to expose
 five persistent options under Skin Shaker:
 
-- **Keyboard picker shortcut:** V (default), T, F6, F7, F8, or Disabled.
-- **Controller picker shortcut:** right stick press (default), X / Square,
-  or Disabled. X / Square overrides select only in eligible equipped-item context.
+- **Keyboard picker shortcut:** native key capture (default V).
+- **Controller picker shortcut:** native button capture (default right stick
+  press). Use a Mod Settings version with gamepad binding support.
+  Choose the appropriate input device for each row. Overlapping custom
+  bindings may also trigger their normal game or mod action; rebind if needed.
 - **Show SKIN buttons:** on by default; hiding both weapon and scope tabs
   leaves the contextual shortcuts and their native hints available.
 - **Reassembly animation:** Instant (default), Normal, or First equip.
@@ -67,13 +76,14 @@ Click a tab, press **V**, or click the **right stick (R3)** while the
 mouse or virtual cursor focuses the actual equipped weapon/attachment tile
 or its SKIN tab. These are the default contextual hotkeys. The hint uses a
 native ButtonHintListItem and its raw-key input display; the glyph is updated
-only when switching between keyboard and gamepad. Native hint refreshes may
+when switching between keyboard and gamepad or changing a binding. Native hint refreshes may
 remove the row; only a missing row is recreated. Transient hover-out events
 do not clear focus; focusing another item, changing the targeted item identity
 or leaving the detail screen does. Both hotkeys use the same validated item
-identity. The pad's sort/sell-junk actions are intercepted only in this detail
-screen during eligible focus, the modal, or its short R3 guard. No Input Loader
-dependency is needed. See the optional settings below.
+identity. The pad's sort/sell-junk actions are intercepted only when R3 is
+bound, in this detail screen during eligible focus, the modal, or its short R3
+guard. Other custom key conflicts are left to the player. The native key
+capture rows use `EInputKey` values directly; no Input Loader mapping is needed.
 The titleless compact picker uses the SKIN tab's left edge and equipped tile's top edge as its anchor, centers when
 space is limited, and does not dim the inventory. It preserves native notification
 scaling and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the original layout model when transforms disagree) (313 x 98 weapon

@@ -98,23 +98,9 @@ public class SSPaletteService extends ScriptableService {
     if ready && !this.m_rawRegistered {
       let callbacks = GameInstance.GetCallbackSystem();
       if IsDefined(callbacks) {
-        callbacks.RegisterCallback(n"Input/Key", this, n"OnSSRawKey")
-          .AddTarget(InputTarget.Key(EInputKey.IK_V))
-          .AddTarget(InputTarget.Key(EInputKey.IK_T))
-          .AddTarget(InputTarget.Key(EInputKey.IK_F6))
-          .AddTarget(InputTarget.Key(EInputKey.IK_F7))
-          .AddTarget(InputTarget.Key(EInputKey.IK_F8))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Pad_RightThumb))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Pad_X_SQUARE))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Left))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Right))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Up))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Down))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Enter))
-          .AddTarget(InputTarget.Key(EInputKey.IK_C))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Escape))
-          .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelUp))
-          .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelDown));
+        // A native keybinding can be changed to any button at runtime.
+        // OnSSRawKey filters immediately to the active inventory and relevant keys.
+        callbacks.RegisterCallback(n"Input/Key", this, n"OnSSRawKey");
         this.m_rawRegistered = true;
       };
     };
@@ -253,20 +239,11 @@ public class SSPaletteService extends ScriptableService {
   }
 
   private func BlockPadOpenConflict(evt: ref<inkPointerEvent>) -> Bool {
-    let key = this.ControllerKey();
-    let contextual = this.m_padOpenGuard > 0.0 || (this.m_layoutReady && this.FocusValid());
-    if Equals(key, EInputKey.IK_Pad_RightThumb) {
-      // Preserve the established R3 confinement for native sort/sell actions.
-      return (evt.IsAction(n"sort_list") || evt.IsAction(n"sell_junk")) && this.IsPadInput()
-        && (contextual || IsDefined(this.m_popup));
-    };
-    if Equals(key, EInputKey.IK_Pad_X_SQUARE) {
-      // Do not eat X on unrelated items, or interfere with native Apply
-      // while the actual picker modal owns confirm input.
-      return !IsDefined(this.m_popup) && contextual && this.IsPadInput()
-        && (evt.IsAction(n"select") || evt.IsAction(n"equip_item") || evt.IsAction(n"use_item"));
-    };
-    return false;
+    // Preserve the established default R3 behavior. Custom overlapping
+    // bindings are left to the player rather than stealing native actions.
+    return this.IsOpenKey(EInputKey.IK_Pad_RightThumb) && this.IsPadInput()
+      && (evt.IsAction(n"sort_list") || evt.IsAction(n"sell_junk"))
+      && (this.m_padOpenGuard > 0.0 || (this.m_layoutReady && this.FocusValid()) || IsDefined(this.m_popup));
   }
 
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
@@ -379,9 +356,11 @@ public class SSPaletteService extends ScriptableService {
     if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) { return; };
     let key = evt.GetKey();
     let openKey = this.IsOpenKey(key);
-    let padOpen = openKey && Equals(key, this.ControllerKey());
+    let padOpen = openKey && Equals(key, EInputKey.IK_Pad_RightThumb);
     let direction = this.IsDirectionKey(key);
     let confirm = Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape);
+    let wheel = Equals(key, EInputKey.IK_MouseWheelUp) || Equals(key, EInputKey.IK_MouseWheelDown);
+    if !openKey && !direction && !confirm && !wheel { return; };
     if Equals(evt.GetAction(), EInputAction.IACT_Release) {
       if padOpen && this.m_padOpenGuard > 0.0 { this.m_padOpenGuard = 0.10; };
       if Equals(key, this.m_closeHeldKey) { this.m_closeHeldKey = EInputKey.IK_None; };
@@ -389,17 +368,20 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(this.m_popup) && (direction || confirm) { this.m_popup.NoteInputActivity(); };
       return;
     };
-    if !Equals(evt.GetAction(), EInputAction.IACT_Press) || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
+    if !Equals(evt.GetAction(), EInputAction.IACT_Press) { return; };
+    // Mod Settings can bind a modifier itself. Do not discard the chosen
+    // raw key merely because that modifier is currently down.
+    if !openKey && (evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown()) { return; };
     if padOpen && (IsDefined(this.m_popup) || (this.m_layoutReady && this.FocusValid())) { this.m_padOpenGuard = 0.20; };
     if IsDefined(this.m_popup) {
-      if openKey {
+      if openKey && !direction && !confirm && !wheel {
         if this.m_popup.IsClosing() { this.m_reopenRequested = true; };
         return;
       };
       if direction && !ArrayContains(this.m_heldDirections, key) { ArrayPush(this.m_heldDirections, key); };
       if confirm { this.m_closeHeldKey = key; };
       if direction || confirm { this.m_popup.NoteInputActivity(); };
-      if direction || confirm || Equals(key, EInputKey.IK_MouseWheelUp) || Equals(key, EInputKey.IK_MouseWheelDown) { this.m_rawKey = key; };
+      if direction || confirm || wheel { this.m_rawKey = key; };
     } else {
       // A genuinely new physical press is not a delayed native event.
       if direction { this.m_navGuard = 0.0; };
@@ -525,7 +507,7 @@ public class SSPaletteService extends ScriptableService {
   }
 
   private func ProcessRawKey() -> Void {
-    if this.m_openCooldown > 0.0 && this.IsOpenKey(this.m_rawKey) { return; };
+    if !IsDefined(this.m_popup) && this.m_openCooldown > 0.0 && this.IsOpenKey(this.m_rawKey) { return; };
     let key = this.m_rawKey;
     this.m_rawKey = EInputKey.IK_None;
     if Equals(key, EInputKey.IK_None) || !IsDefined(this.m_screenHost) { return; };
