@@ -19,6 +19,12 @@ public class SSPaletteService extends ScriptableService {
   private let m_layoutRetries: Int32;
   private let m_rawRegistered: Bool;
   private let m_rawKey: EInputKey;
+  private let m_hintRow: wref<inkWidget>;
+  private let m_hintController: wref<ButtonHints>;
+  private let m_hintRetry: Float;
+  private let m_hintDiagnostic: String;
+  private let m_hintFailed: wref<ButtonHints>;
+  private let m_consumed: Int32;
   private let m_hoveredTile: wref<inkWidget>;
   private let m_inputDiagnostic: String;
   private let m_update: wref<InventoryItemModeLogicController>;
@@ -57,6 +63,12 @@ public class SSPaletteService extends ScriptableService {
   public func IsReady() -> Bool { return this.m_ready; }
   public func CanOpen() -> Bool { return this.m_ready && !IsDefined(this.m_popup) && !IsDefined(this.m_pending) && !IsDefined(this.m_openCommand); }
   public func SetPopup(popup: wref<SSPalettePopup>) -> Void { this.m_popup = popup; }
+
+  public func RecordConsumed() -> Void { this.m_consumed += 1; }
+
+  public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
+    return this.IsScreenHost(host) && IsDefined(this.m_popup) && IsDefined(evt) && SSPaletteInput.Direction(evt) > 0;
+  }
   public func ClearPopup(popup: wref<SSPalettePopup>) -> Void {
     if Equals(this.m_popup, popup) { this.m_popup = null; };
   }
@@ -70,7 +82,7 @@ public class SSPaletteService extends ScriptableService {
     let secondary = this.m_secondaryDiagnostic;
     if IsDefined(this.m_right) { primary += this.m_right.SSTabStatus(); };
     if IsDefined(this.m_left) { secondary += this.m_left.SSTabStatus(); };
-    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic;
+    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed);
   }
 
   public func HoverTile(host: wref<gameuiInventoryGameController>, tile: wref<inkWidget>) -> Void {
@@ -83,6 +95,74 @@ public class SSPaletteService extends ScriptableService {
     let key = evt.GetKey();
     // Raw callbacks must not open widgets or consume vanilla input.
     if Equals(key, EInputKey.IK_V) || IsDefined(this.m_popup) { this.m_rawKey = key; };
+  }
+
+  private func RemoveHint() -> Void {
+    if IsDefined(this.m_hintRow) {
+      let parent = this.m_hintRow.GetParentWidget() as inkCompoundWidget;
+      if IsDefined(parent) { parent.RemoveChild(this.m_hintRow); };
+    };
+    this.m_hintRow = null;
+    this.m_hintController = null;
+  }
+
+  private func UpdateHint(active: wref<InventoryItemModeLogicController>, step: Float) -> Void {
+    let rightMode: Int32;
+    let leftMode: Int32;
+    if this.CanOpen() && this.m_layoutReady {
+      if IsDefined(this.m_right) { rightMode = this.m_right.SSTargetMode(this.m_hoveredTile); };
+      if IsDefined(this.m_left) { leftMode = this.m_left.SSTargetMode(this.m_hoveredTile); };
+    };
+    let show = (rightMode > 0 && leftMode == 0) || (leftMode > 0 && rightMode == 0);
+    if !show || !IsDefined(active) {
+      this.RemoveHint();
+      this.m_hintRetry = 0.0;
+      this.m_hintDiagnostic = "hidden";
+      return;
+    };
+    let hints = active.SSGetButtonHints();
+    if !IsDefined(hints) {
+      this.RemoveHint();
+      this.m_hintDiagnostic = "native hints unavailable";
+      return;
+    };
+    if Equals(this.m_hintFailed, hints) { this.m_hintDiagnostic = "native row not uniquely captured"; return; };
+    if IsDefined(this.m_hintRow) && Equals(this.m_hintController, hints) && IsDefined(this.m_hintRow.GetParentWidget()) { return; };
+    this.RemoveHint();
+    if this.m_hintRetry > 0.0 { this.m_hintRetry -= step; return; };
+    let root = hints.GetRootWidget();
+    if !IsDefined(root) { return; };
+    let before: array<wref<inkWidget>>;
+    let after: array<wref<inkWidget>>;
+    let budget = 256;
+    SSPaletteUI.CollectHintRows(root, 0, budget, before);
+    // The physical-key overload uses the genuine native V key glyph.
+    // No Input Loader mapping or simulated keyboard icon is necessary.
+    hints.AddButtonHint(EInputKey.IK_V, "Change appearance");
+    budget = 256;
+    SSPaletteUI.CollectHintRows(root, 0, budget, after);
+    let row: wref<inkWidget>;
+    let old: wref<inkWidget>;
+    let candidate: wref<inkWidget>;
+    let already: Bool;
+    let count = 0;
+    for row in after {
+      already = false;
+      for old in before {
+        if Equals(old, row) { already = true; break; };
+      };
+      if !already { candidate = row; count += 1; };
+    };
+    if count == 1 && IsDefined(candidate) {
+      this.m_hintRow = candidate;
+      this.m_hintController = hints;
+      this.m_hintDiagnostic = "shown";
+      this.m_hintRetry = 0.10;
+    } else {
+      // Fail closed rather than append more untracked native hints.
+      this.m_hintDiagnostic = "native row not uniquely captured";
+      this.m_hintFailed = hints;
+    };
   }
 
   private func ProcessRawKey() -> Void {
@@ -118,6 +198,8 @@ public class SSPaletteService extends ScriptableService {
     if !IsDefined(host) { return; };
     if IsDefined(this.m_screenHost) && !Equals(host, this.m_screenHost) { this.CancelUI(); };
     this.m_screenHost = host;
+    this.m_hintFailed = null;
+    this.m_consumed = 0;
     this.m_hoveredTile = null;
     this.m_rawKey = EInputKey.IK_None;
     this.m_layoutReady = false;
@@ -228,7 +310,9 @@ public class SSPaletteService extends ScriptableService {
     if step > 0.05 { step = 0.05; };
     if this.m_removeOverlay {
       if IsDefined(this.m_popup) { this.m_popup.Cancel(); };
+      this.RemoveHint();
       this.RemoveOverlay();
+      this.m_hintRetry = 0.0;
     };
     let selection = SSSelectionService.Get();
     let active: wref<InventoryItemModeLogicController>;
@@ -250,6 +334,7 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(this.m_left) { this.m_left.SSTrackPalettes(step, this.m_layoutReady); };
       this.ProcessRawKey();
       if IsDefined(this.m_popup) { this.m_popup.TickInput(); };
+      this.UpdateHint(active, step);
     };
     let owner = this.m_openOwner;
     let openCommand = this.m_openCommand;

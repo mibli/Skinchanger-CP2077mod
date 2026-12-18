@@ -1,5 +1,17 @@
 import Codeware.UI.*
 
+// Several different action names can be emitted for the same menu arrows.
+public abstract class SSPaletteInput {
+  public static func Direction(evt: ref<inkPointerEvent>) -> Int32 {
+    if !IsDefined(evt) { return 0; };
+    if evt.IsAction(n"navigate_left") || evt.IsAction(n"left_button") || evt.IsAction(n"UI_MoveLeft") || evt.IsAction(n"dpad_left") { return 1; };
+    if evt.IsAction(n"navigate_right") || evt.IsAction(n"right_button") || evt.IsAction(n"UI_MoveRight") || evt.IsAction(n"dpad_right") { return 2; };
+    if evt.IsAction(n"navigate_up") || evt.IsAction(n"up_button") || evt.IsAction(n"UI_MoveUp") || evt.IsAction(n"dpad_up") { return 3; };
+    if evt.IsAction(n"navigate_down") || evt.IsAction(n"down_button") || evt.IsAction(n"UI_MoveDown") || evt.IsAction(n"dpad_down") { return 4; };
+    return 0;
+  }
+}
+
 // Lightweight native picker. The renderer and the inventory icon resolver
 // remain independent; these images are only the selectable finish thumbnails.
 public abstract class SSPaletteThumb {
@@ -131,6 +143,7 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_keyFocus: Int32;
   private let m_keyNav: Bool;
   private let m_input: Int32;
+  private let m_captureRegistered: Bool;
 
   public func Setup(command: ref<SSPaletteCommand>, options: array<ref<SSVariantOption>>) -> Void {
     this.m_command = command;
@@ -242,23 +255,55 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_next.GetRootWidget().SetVisible((this.m_page + 1) * 9 < ArraySize(this.m_options));
   }
 
-  // Reuse the popup's own existing input listener. Only record a single
-  // action; the service tick performs navigation/confirmation later.
-  protected cb func OnGlobalReleaseInput(evt: ref<inkPointerEvent>) -> Bool {
-    if !this.m_closing && !this.m_invalidated && !evt.IsHandled() && this.IsTopPopup()
-      && !evt.IsAction(n"click") && !evt.IsAction(n"mouse_left") {
-      let action: Int32;
-      if evt.IsAction(n"navigate_left") { action = 1; };
-      if evt.IsAction(n"navigate_right") { action = 2; };
-      if evt.IsAction(n"navigate_up") { action = 3; };
-      if evt.IsAction(n"navigate_down") { action = 4; };
-      if evt.IsAction(n"proceed") || evt.IsAction(n"select") { action = 5; };
-      if action > 0 {
-        this.m_input = action;
-        evt.Handle();
-        return true;
-      };
+  // Register only while this popup exists, before native inventory dispatch.
+  // Never construct, destroy or redraw widgets in the input callbacks.
+  protected cb func OnAttach() {
+    super.OnAttach();
+    if !this.m_captureRegistered {
+      this.RegisterToGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPrePress");
+      this.RegisterToGlobalInputCallback(n"OnPreOnRelease", this, n"OnSSPreRelease");
+      this.RegisterToGlobalInputCallback(n"OnPreOnHold", this, n"OnSSPrePress");
+      this.RegisterToGlobalInputCallback(n"OnPreOnRepeat", this, n"OnSSPrePress");
+      this.m_captureRegistered = true;
     };
+  }
+
+  private func UnregisterCapture() -> Void {
+    if !this.m_captureRegistered { return; };
+    this.m_captureRegistered = false;
+    if IsDefined(this.GetGameController()) {
+      this.UnregisterFromGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPrePress");
+      this.UnregisterFromGlobalInputCallback(n"OnPreOnRelease", this, n"OnSSPreRelease");
+      this.UnregisterFromGlobalInputCallback(n"OnPreOnHold", this, n"OnSSPrePress");
+      this.UnregisterFromGlobalInputCallback(n"OnPreOnRepeat", this, n"OnSSPrePress");
+    };
+  }
+
+  private func InputAction(evt: ref<inkPointerEvent>) -> Int32 {
+    if !IsDefined(evt) || evt.IsAction(n"click") || evt.IsAction(n"mouse_left") { return 0; };
+    let direction = SSPaletteInput.Direction(evt);
+    if direction > 0 { return direction; };
+    if evt.IsAction(n"proceed") || evt.IsAction(n"select") { return 5; };
+    return 0;
+  }
+
+  private func Capture(evt: ref<inkPointerEvent>, release: Bool) -> Bool {
+    if this.m_invalidated || (!this.m_closing && !this.IsTopPopup()) { return false; };
+    let action = this.InputAction(evt);
+    if action == 0 { return false; };
+    if release && !this.m_closing && !evt.IsConsumed() { this.m_input = action; };
+    evt.Consume();
+    evt.Handle();
+    let service = SSPaletteService.Get();
+    if IsDefined(service) { service.RecordConsumed(); };
+    return true;
+  }
+
+  protected cb func OnSSPrePress(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, false); }
+  protected cb func OnSSPreRelease(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, true); }
+
+  protected cb func OnGlobalReleaseInput(evt: ref<inkPointerEvent>) -> Bool {
+    if this.Capture(evt, true) { return true; };
     return super.OnGlobalReleaseInput(evt);
   }
 
@@ -359,6 +404,7 @@ public class SSPalettePopup extends InMenuPopup {
   protected cb func OnHidden() {
     if this.m_hidden { return; };
     this.m_hidden = true;
+    this.UnregisterCapture();
     super.OnHidden();
     let service = SSPaletteService.Get();
     if IsDefined(service) {
@@ -368,6 +414,7 @@ public class SSPalettePopup extends InMenuPopup {
   }
   protected cb func OnUninitialize() -> Bool {
     // Cancelled popups never enqueue an application.
+    this.UnregisterCapture();
     let service = SSPaletteService.Get();
     if IsDefined(service) { service.ClearPopup(this); };
     return true;

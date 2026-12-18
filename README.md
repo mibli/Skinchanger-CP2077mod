@@ -44,8 +44,11 @@ and border; the original appearance retains the normal red styling.
 
 Click a tab, or release **V** while the mouse or virtual cursor is on
 the actual equipped weapon/attachment tile or its SKIN tab. V is the
-default experimental contextual hotkey; ordinary arrow navigation in
-inventory remains untouched. Codeware's raw key callback records the key
+default contextual hotkey; the native bottom-right button-hint list displays
+V / Change appearance only over an eligible equipped item or tab. Ordinary
+arrow navigation in inventory remains untouched. While the palette is open,
+menu direction actions are consumed before inventory dispatch, including
+press, hold, repeat, and release. Codeware's raw key callback records the key
 without consuming vanilla input; selection and popup construction happen
 on the existing CET update. The temporary menu popup accepts arrow keys
 and Enter, with its native cancel action. Red marks focus and blue marks

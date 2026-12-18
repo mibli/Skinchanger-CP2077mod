@@ -28,6 +28,27 @@ public abstract class SSPaletteUI {
     return false;
   }
 
+  // Native hints are created by ButtonHints. Snapshot their actual row
+  // widgets so we can remove our own row without touching other hints.
+  public static func CollectHintRows(widget: wref<inkWidget>, depth: Int32, out budget: Int32, out rows: array<wref<inkWidget>>) -> Void {
+    if !IsDefined(widget) || depth >= 16 || budget <= 0 { return; };
+    budget -= 1;
+    let item = widget.GetController() as ButtonHintListItem;
+    if !IsDefined(item) { item = widget.GetControllerByType(n"ButtonHintListItem") as ButtonHintListItem; };
+    if IsDefined(item) {
+      ArrayPush(rows, widget);
+      return;
+    };
+    let compound = widget as inkCompoundWidget;
+    if !IsDefined(compound) { return; };
+    let i = 0;
+    let count = compound.GetNumChildren();
+    while i < count && i < 128 && budget > 0 {
+      SSPaletteUI.CollectHintRows(compound.GetWidget(i), depth + 1, budget, rows);
+      i += 1;
+    };
+  }
+
   public static func FindTile(widget: wref<inkWidget>, id: ItemID, depth: Int32, out budget: Int32) -> wref<inkCompoundWidget> {
     if !IsDefined(widget) || !ItemID.IsValid(id) || depth >= 32 || budget <= 0 { return null; };
     budget -= 1;
@@ -383,6 +404,36 @@ public final func SSRunPaletteUpdate() -> Void {
   let overlay = service.EnsureOverlay(this.m_inventoryController, right, left);
   if IsDefined(right) { right.SSRunPalettes(this.m_inventoryController, overlay, false); } else { service.SetDiagnostics(false, "No weapon chooser"); };
   if IsDefined(left) { left.SSRunPalettes(this.m_inventoryController, overlay, true); } else { service.SetDiagnostics(true, "No weapon chooser"); };
+}
+
+@addMethod(InventoryItemModeLogicController)
+public final func SSGetButtonHints() -> wref<ButtonHints> {
+  return this.m_buttonHintsController;
+}
+
+// Secondary protection: even if a native post callback is dispatched for a
+// consumed event, the inventory's own selection logic must not navigate
+// under the modal palette.
+@wrapMethod(InventoryItemModeLogicController)
+protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
+  let service = SSPaletteService.Get();
+  if IsDefined(service) && service.BlockInventoryNavigation(this.m_inventoryController, evt) {
+    evt.Consume();
+    evt.Handle();
+    return true;
+  };
+  return wrappedMethod(evt);
+}
+
+@wrapMethod(InventoryItemModeLogicController)
+protected cb func OnPostOnAxis(evt: ref<inkPointerEvent>) -> Bool {
+  let service = SSPaletteService.Get();
+  if IsDefined(service) && service.BlockInventoryNavigation(this.m_inventoryController, evt) {
+    evt.Consume();
+    evt.Handle();
+    return true;
+  };
+  return wrappedMethod(evt);
 }
 
 // Observe the game's actual hover events (mouse or virtual menu cursor).
