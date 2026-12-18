@@ -47,18 +47,12 @@ the actual equipped weapon/attachment tile or its SKIN tab. V is the
 default contextual hotkey; the native bottom-right button-hint list uses a
 dedicated V / Change appearance keycap row over eligible equipped items or tabs.
 The titleless compact picker uses the SKIN tab's left edge and equipped tile's top edge as its anchor, centers when
-space is limited, and does not dim the inventory. It preserves native notification
-scaling and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the original layout model when transforms disagree) (313 x 98 weapon
-and 96 x 98 scope cells at the 1080p reference). The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The popup releases its whole widget tree on dismissal;
+space is limited, and does not dim the inventory. It lives in the inventory render layer and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the layout model when transforms disagree) (313 x 98 weapon
+and 96 x 98 scope cells at the 1080p reference). The full grid is prepared after the equipped tile settles, in bounded batches, with a persistent atlas-backed image for each finish. Up to four views (weapon and scope for each detail column) are kept in the detail-screen cache; changing the underlying item replaces its stale view. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The picker fades out and hides on dismissal without releasing its widget tree. It is reused on the next open, with position and applied state refreshed; the cache is disposed when the detail screen/overlay exits;
 the Close control is right aligned beside the shared caption inside the opaque, native vector-beveled picker body. It has a frame only on hover. The applied or focused
 finish name is shown in a shared caption below the grid. The V hint uses a literal keycap and the vanilla
-hint rows are temporarily hidden while the picker is open, replaced by Enter Apply / Esc Close keycaps inside the native hint holder. It retains Codeware's
-modal notification input ownership: ordinary inventory arrow navigation is
-untouched outside the picker, and press, hold, repeat, and release are
-consumed while it is open. Arrow keys move focus on press, Enter confirms,
-C or Esc cancels, and clicking outside dismisses the picker. Closing
-responds visually on press but retains input ownership until key release
-(or a bounded timeout), to avoid passing the closing key to inventory.
+hint rows are temporarily hidden while the picker is open, replaced by Enter Apply / Esc Close keycaps inside the native hint holder. Input is routed through the existing inventory controller rather than a modal notification: press, hold, repeat, and release for picker actions are captured only while it is active. Arrow keys move focus on press, Enter confirms,
+C or Esc cancels, and clicking outside dismisses the picker. Closing fades the retained tree over 60 ms before hiding it; a bounded release guard covers delayed direction/confirm/cancel events, and a fresh press clears the corresponding guard. V pressed during that fade requests a reopen after it finishes.
 Red marks unapplied focus, teal marks the applied finish and bright cyan marks applied focus. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
 column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
@@ -72,7 +66,7 @@ print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteServic
 This reports the weapon and scope record names, materialized catalogue option
 counts, whether their display widgets were found, whether the tabs have
 settled, the most recent contextual V-key result, and the last popup geometry (host,
-notification root, native scale and calculated tile unit).
+overlay root, native scale and calculated tile unit), plus cache size, warmed views, constructions, opens and active state.
 
 The original console commands remain available for testing:
 
