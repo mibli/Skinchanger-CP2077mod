@@ -23,10 +23,10 @@ end
 -- Do not infer extra geometry from a failed replacement or an ambiguous stem.
 local function additive_marker(entry,source,target,unmatchedSource,recipe)
   local ns=namespace(entry.name)
-  if not ns or not recipe then return nil end
+  if not ns or not recipe then return nil, "missing namespace or saved recipe" end
   local skin,parent=cname_value(recipe.skinBind),cname_value(recipe.parentBind)
   local app=recipe.appearanceHash and tostring(recipe.appearanceHash):gsub("[Uu][Ll][Ll]$","") or ""
-  if skin=="" or skin=="None" or parent=="" or parent=="None" or app=="" or app=="0" then return nil end
+  if skin=="" or skin=="None" or parent=="" or parent=="None" or app=="" or app=="0" then return nil, "invalid recipe binding or appearance resource" end
   for n,v in pairs(unmatchedSource) do
     if namespace(n)==ns and not n:lower():find("decal",1,true) then
       -- A leftover mesh in the target binding group could be a failed
@@ -34,7 +34,7 @@ local function additive_marker(entry,source,target,unmatchedSource,recipe)
       -- to Magazine/MagazineReload cannot veto an addition bound to Barrel.
       local otherSkin,otherParent=cname_value(v.skinBind),cname_value(v.parentBind)
       if otherSkin=="" or otherSkin=="None" or otherParent=="" or otherParent=="None"
-        or otherSkin==skin or otherParent==parent then return nil end
+        or otherSkin==skin or otherParent==parent then return nil, "unmatched source in same or unknown binding: "..n end
     end
   end
   local best,score,tied=nil,#ns+3,false
@@ -48,9 +48,36 @@ local function additive_marker(entry,source,target,unmatchedSource,recipe)
       elseif best and j==score then tied=true end
     end
   end
-  return not tied and best or nil
+  if tied then return nil, "ambiguous retained marker" end
+  if not best then return nil, "no retained marker with matching binding/resource and stem" end
+  return best
 end
-function Decals.plan(source,target,prototypes,geometry,recipes)
+
+-- Diagnostic only: report the actual source used for planning, not the
+-- currently held weapon (which may belong to a different assembly context).
+local function report_rejected_addition(report,entry,source,target,unmatchedSource,recipe,reason)
+  local function descriptor(v)
+    if not v then return "<none>" end
+    return "skin="..cname_value(v.skinBind).." | parent="..cname_value(v.parentBind)..
+      " | app="..tostring(v.appearanceHashKey or v.appearanceHash or "?")
+  end
+  report("addition rejected: "..entry.name.." | "..reason..
+    " | donor "..descriptor(entry).." | recipe "..descriptor(recipe))
+  local names={}
+  for n in pairs(source) do
+    if namespace(n)==namespace(entry.name) then names[#names+1]=n end
+  end
+  table.sort(names)
+  for i=1,math.min(#names,12) do
+    local n=names[i]
+    local row,t=source[n],target[n]
+    local relation=unmatchedSource[n] and "unmatched" or (t and t.hashKey==row.hashKey and "retained" or "other")
+    report("addition source: "..n.." | "..relation.." | "..descriptor(row).." | donor peer "..descriptor(t))
+  end
+  if #names>12 then report("addition source: "..(#names-12).." more same-model entries") end
+end
+
+function Decals.plan(source,target,prototypes,geometry,recipes,report)
   local _,unmatchedSource,missing=geometry.plan(source,target)
   local spaces, resources={},{}
   for name, entry in pairs(source) do
@@ -65,9 +92,12 @@ function Decals.plan(source,target,prototypes,geometry,recipes)
       if name:lower():find("decal",1,true) then
         if prototypes[name] then result[#result+1]=entry end
       else
-        local marker=additive_marker(entry,source,target,unmatchedSource,recipes and recipes[name])
+        local recipe=recipes and recipes[name]
+        local marker,reason=additive_marker(entry,source,target,unmatchedSource,recipe)
         if marker then
           result[#result+1]={name=name,hash=entry.hash,hashKey=entry.hashKey,look=entry.look,nativeMarker=marker}
+        elseif report then
+          report_rejected_addition(report,entry,source,target,unmatchedSource,recipe,reason)
         end
       end
     end
@@ -393,7 +423,7 @@ function Decals.new(resolver,runtime,utils,geometry,logger)
       end
     end
     local recipes=resolver.saved_recipes and resolver.saved_recipes(variant)
-    local plan=Decals.plan(source,target,prototypes,geometry,recipes)
+    local plan=Decals.plan(source,target,prototypes,geometry,recipes,apply and log or nil)
     local planned={}
     for _,entry in ipairs(plan) do planned[entry.name]=true end
     for name,entry in pairs(cached) do if not planned[name] then plan[#plan+1]=entry end end

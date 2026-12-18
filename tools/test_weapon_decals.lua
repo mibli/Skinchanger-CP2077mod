@@ -28,6 +28,15 @@ do
   assert(#D.plan(src,dst,{},G)==0)
   assert(#D.plan(src,dst,{},G,{[a.name]={skinBind="Wrong",parentBind="Receiver",appearanceHash="99ULL"}})==0)
   assert(#D.plan(src,dst,{},G,{[a.name]={skinBind="Receiver",parentBind="Receiver",appearanceHash="98ULL"}})==0)
+  -- Diagnostics are optional and report actual binding evidence without
+  -- changing the result of the conservative matching rules.
+  local messages={}
+  local mismatch={[a.name]={skinBind="Receiver",parentBind="Receiver",appearanceHash="98ULL"}}
+  assert(#D.plan(src,dst,{},G,mismatch,function(msg) messages[#messages+1]=msg end)==0)
+  local diagnostic=table.concat(messages,"\n")
+  assert(diagnostic:find("no retained marker with matching binding/resource and stem",1,true))
+  assert(diagnostic:find("recipe skin=Receiver | parent=Receiver | app=98ULL",1,true))
+  assert(diagnostic:find("retained | skin=Receiver | parent=Receiver | app=99",1,true))
   -- A leftover original ordinary mesh could be a failed replacement; refuse.
   local extra=entry(p.."unmatched_original","15")
   src[extra.name]=extra

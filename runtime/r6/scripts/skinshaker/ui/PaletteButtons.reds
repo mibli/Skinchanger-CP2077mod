@@ -686,7 +686,7 @@ public final func SSCreatePickerResetHint(key: EInputKey) -> Bool {
     return false;
   };
   item.m_actionName = n"SSAppearanceReset";
-  inkTextRef.SetText(item.m_label, "Reset appearance");
+  inkTextRef.SetText(item.m_label, "Reset");
   if !this.SSSetAppearanceHintKey(row, key) {
     holder.RemoveChild(row);
     return false;
