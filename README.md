@@ -56,7 +56,7 @@ hint rows are temporarily hidden while the picker is open, replaced by Enter App
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
 consumed while it is open. Arrow keys move focus on press, Enter confirms,
-C or Esc cancels, and clicking outside dismisses the picker. Closing fades the content panel over 60 ms while the native notification and its input shield remain active. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V during the close transition queues reopening the same validated item after native teardown.
+C or Esc cancels, and clicking outside dismisses the picker. Closing fades the content panel over 60 ms while the native notification and its input shield remain active. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V during the close transition queues reopening the same validated item after native teardown. Requests wait for Codeware's notification queue and native container to both be empty for at least 50 ms; if that does not happen within 1.5 seconds, the request expires. The modal trace records native layer transitions and unexpected uninitialization, including cleanup of an orphan's own notification token.
 Red marks unapplied focus, teal marks the applied finish and bright cyan marks applied focus. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
 column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
@@ -71,6 +71,12 @@ This reports the weapon and scope record names, materialized catalogue option
 counts, whether their display widgets were found, whether the tabs have
 settled, the most recent contextual V-key result, and the last popup geometry (host,
 notification root, native scale and calculated tile unit), plus host/post input guard counts, late events, active modal state and decorative chrome cache hits.
+
+For rapid-open/close input locks, capture the native modal lifecycle and the last 48 trace entries before leaving the affected screen:
+
+```lua
+print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteService")):ModalTrace())
+```
 
 The original console commands remain available for testing:
 

@@ -438,6 +438,7 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_closeQuietAge: Float;
   private let m_showPending: Bool;
   private let m_hidePending: Bool;
+  private let m_orphaned: Bool;
   private let m_tileSize: Vector2;
   private let m_hostSize: Vector2;
   private let m_columns: Int32;
@@ -876,6 +877,7 @@ public class SSPalettePopup extends InMenuPopup {
   // The actual fade is driven on the content panel, not the native
   // notification root. Its input shield stays alive until after fading.
   protected cb func OnShow() {
+    this.TraceNative("OnShow");
     this.GetRootWidget().SetOpacity(1.0);
     this.m_showPending = true;
   }
@@ -883,6 +885,7 @@ public class SSPalettePopup extends InMenuPopup {
   // Codeware calls OnHide from Detach. Our content is already transparent.
   // Finish the notification on the following update, outside that call stack.
   protected cb func OnHide() {
+    this.TraceNative("OnHide (native detach)");
     if IsDefined(this.m_container) { this.m_container.SetOpacity(0.0); };
     this.GetRootWidget().SetOpacity(0.0);
     this.m_hidePending = true;
@@ -971,6 +974,7 @@ public class SSPalettePopup extends InMenuPopup {
   // Register only while this popup exists, before native inventory dispatch.
   // Never construct, destroy or redraw widgets in the input callbacks.
   protected cb func OnAttach() {
+    this.TraceNative("OnAttach");
     super.OnAttach();
     if !this.m_captureRegistered {
       this.RegisterToGlobalInputCallback(n"OnPreOnPress", this, n"OnSSPrePress");
@@ -1094,15 +1098,42 @@ public class SSPalettePopup extends InMenuPopup {
   public func IsClosing() -> Bool { return this.m_closing || this.m_input == 6; }
   public func NoteInputActivity() -> Void { if this.m_closing { this.m_closeQuietAge = 0.0; }; }
 
+  private func TraceNative(message: String) -> Void {
+    let service = SSPaletteService.Get();
+    if IsDefined(service) { service.TraceModal(message + " | token=" + ToString(IsDefined(this.m_notificationToken)) + " root=" + ToString(IsDefined(this.GetRootWidget()))); };
+  }
+
+  private func FinishOrphan() -> Void {
+    this.m_orphaned = false;
+    this.m_hidden = true;
+    this.m_apply = false;
+    this.m_chrome = null;
+    let manager = CustomPopupManager.GetInstance();
+    this.TraceNative("orphan cleanup before token reset");
+    // Only the token owned by this exact popup may be released, once.
+    if IsDefined(this.m_notificationToken) && IsDefined(manager) && manager.SSPaletteOwnQueuePresent() {
+      super.OnHidden();
+    } else {
+      this.ResetGameController();
+      this.ResetRootWidget();
+    };
+    this.TraceNative("orphan cleanup completed");
+    let service = SSPaletteService.Get();
+    if IsDefined(service) { service.ClearPopup(this); };
+  }
+
   public func TickInput(dt: Float) -> Void {
+    if this.m_orphaned { this.FinishOrphan(); return; };
     // Native notification callbacks are completed once, outside OnAttach /
     // OnDetach; this also handles closing during the initial reveal.
     if this.m_showPending {
       this.m_showPending = false;
+      this.TraceNative("OnShowFinish");
       super.OnShowFinish(null);
     };
     if this.m_hidePending {
       this.m_hidePending = false;
+      this.TraceNative("OnHideFinish");
       super.OnHideFinish(null);
       return;
     };
@@ -1233,12 +1264,14 @@ public class SSPalettePopup extends InMenuPopup {
     // settled. Never let a missing release keep the native modal forever.
     if !this.m_invalidated && (this.m_panelAlpha > 0.0 || ((held || this.m_closeQuietAge < 0.10) && this.m_closeAge < 0.75)) { return; };
     this.m_closeSent = true;
+    this.TraceNative("queue native Close");
     super.Close();
   }
 
   public func Close() {
     if this.m_closing { return; };
     this.m_closing = true;
+    this.TraceNative("begin close fade");
     this.m_closeAge = 0.0;
     this.m_closeQuietAge = 0.0;
     this.m_input = 0;
@@ -1247,9 +1280,11 @@ public class SSPalettePopup extends InMenuPopup {
   protected cb func OnHidden() {
     if this.m_hidden { return; };
     this.m_hidden = true;
+    this.TraceNative("OnHidden before reset");
     this.UnregisterCapture();
     this.ReleaseChrome();
     super.OnHidden();
+    this.TraceNative("OnHidden after reset");
     // Drop the complete preloaded list only after notification teardown.
     ArrayClear(this.m_buttons);
     this.m_scroll = null;
@@ -1267,7 +1302,11 @@ public class SSPalettePopup extends InMenuPopup {
     // Cancelled popups never enqueue an application.
     this.UnregisterCapture();
     let service = SSPaletteService.Get();
-    if IsDefined(service) && !this.m_hidden { service.ClearPopup(this); };
+    this.TraceNative("OnUninitialize | hidden=" + ToString(this.m_hidden));
+    if !this.m_hidden && IsDefined(service) {
+      this.m_orphaned = true;
+      service.MarkOrphan(this);
+    };
     super.OnUninitialize();
     return true;
   }

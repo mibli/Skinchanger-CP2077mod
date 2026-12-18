@@ -437,6 +437,18 @@ public final func SSRequestHotkey(mode: Int32) -> Bool {
 }
 
 @addMethod(InventoryWeaponItemChooser)
+public final func SSRequestReopen(command: ref<SSPaletteCommand>) -> Bool {
+  let service = SSPaletteService.Get();
+  if !IsDefined(service) || !service.CanOpen() || !service.IsScreenHost(this.ssPaletteHost) || !IsDefined(command) { return false; };
+  let tab = command.isScope ? this.ssScopePalette : this.ssWeaponPalette;
+  if !IsDefined(tab) || !tab.IsSettled() { return false; };
+  let data = this.GetModifiedItemData();
+  if data.ID != command.weapon || !SSPaletteItems.Equipped(data.ID) { return false; };
+  if command.isScope && SSPaletteItems.Scope(data) != command.scope { return false; };
+  return service.RequestOpen(this, command);
+}
+
+@addMethod(InventoryWeaponItemChooser)
 public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
   let service = SSPaletteService.Get();
   if !IsDefined(service) || !service.CanOpen() || !service.IsScreenHost(this.ssPaletteHost) || !IsDefined(command) || !SSPaletteUI.Visible(this.GetRootWidget()) { return; };

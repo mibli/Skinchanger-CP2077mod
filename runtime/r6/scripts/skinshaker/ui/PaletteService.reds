@@ -38,6 +38,13 @@ public class SSPaletteService extends ScriptableService {
   private let m_postGuardHits: Int32;
   private let m_confirmGuard: Float;
   private let m_openCooldown: Float;
+  private let m_nativeReadyAge: Float;
+  private let m_nativeWasReady: Bool;
+  private let m_openWaitAge: Float;
+  private let m_trace: array<String>;
+  private let m_traceTime: Float;
+  private let m_modalSequence: Int32;
+  private let m_orphan: ref<SSPalettePopup>;
   private let m_screenHost: wref<gameuiInventoryGameController>;
   private let m_layoutReady: Bool;
   private let m_layoutAge: Float;
@@ -118,8 +125,38 @@ public class SSPaletteService extends ScriptableService {
 
   public func IsReady() -> Bool { return this.m_ready; }
   public func CanOpen() -> Bool { return this.m_ready && this.m_openCooldown <= 0.0 && !IsDefined(this.m_popup) && !IsDefined(this.m_pending) && !IsDefined(this.m_openCommand); }
+  public func TraceModal(message: String) -> Void {
+    if ArraySize(this.m_trace) >= 48 { ArrayErase(this.m_trace, 0); };
+    ArrayPush(this.m_trace, ToString(this.m_traceTime) + " #" + ToString(this.m_modalSequence) + " " + message);
+  }
+
+  public func ModalTrace() -> String {
+    let report = "Modal=" + ToString(IsDefined(this.m_popup)) + " | orphan=" + ToString(IsDefined(this.m_orphan)) + " | pending open=" + ToString(IsDefined(this.m_openCommand)) + " | ready age=" + ToString(this.m_nativeReadyAge) + " | nav guard=" + ToString(this.m_navGuard) + " | confirm guard=" + ToString(this.m_confirmGuard);
+    let manager = CustomPopupManager.GetInstance();
+    if IsDefined(manager) { report += "\nNative: " + manager.SSPaletteNativeState(); };
+    let line: String;
+    for line in this.m_trace { report += "\n" + line; };
+    return report;
+  }
+
+  public func TraceNative(message: String) -> Void {
+    let manager = CustomPopupManager.GetInstance();
+    this.TraceModal(message + " | " + (IsDefined(manager) ? manager.SSPaletteNativeState() : "manager unavailable"));
+  }
+
+  public func MarkOrphan(popup: ref<SSPalettePopup>) -> Void {
+    let weak: wref<SSPalettePopup> = popup;
+    if !Equals(this.m_popup, weak) { this.TraceModal("unexpected uninitialize of non-active popup"); return; };
+    this.m_orphan = popup;
+    this.m_reopenRequested = false;
+    this.TraceModal("unexpected uninitialize; defer owned token cleanup");
+  }
+
   public func SetPopup(popup: wref<SSPalettePopup>, owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>) -> Void {
+    this.m_modalSequence += 1;
+    this.m_nativeReadyAge = 0.0;
     this.m_popup = popup;
+    this.TraceNative("request native Open");
     this.m_popupOwner = owner;
     this.m_popupCommand = command;
     this.m_reopenRequested = false;
@@ -191,7 +228,10 @@ public class SSPaletteService extends ScriptableService {
       this.m_reopenAge = 0.0;
     };
     this.m_reopenRequested = false;
+    this.TraceNative("clear SkinShaker popup");
     this.m_popup = null;
+    this.m_orphan = null;
+    this.m_nativeReadyAge = 0.0;
     this.m_popupOwner = null;
     this.m_popupCommand = null;
     this.m_rawKey = EInputKey.IK_None;
@@ -421,6 +461,7 @@ public class SSPaletteService extends ScriptableService {
     this.m_navGuard = 0.0;
     this.m_confirmGuard = 0.0;
     this.m_openCooldown = 0.0;
+    this.m_nativeReadyAge = 0.0;
     this.m_chromeHits = 0;
     this.m_releaseGuardHits = 0;
     this.m_postGuardHits = 0;
@@ -458,6 +499,8 @@ public class SSPaletteService extends ScriptableService {
     if !this.CanOpen() || !IsDefined(this.m_screenHost) || !IsDefined(owner) || !IsDefined(command) { return false; };
     this.m_openOwner = owner;
     this.m_openCommand = command;
+    this.m_openWaitAge = 0.0;
+    this.TraceModal("queued open request");
     return true;
   }
 
@@ -472,6 +515,7 @@ public class SSPaletteService extends ScriptableService {
     this.m_navGuard = 0.0;
     this.m_confirmGuard = 0.0;
     this.m_openCooldown = 0.0;
+    this.m_nativeReadyAge = 0.0;
     this.m_reopenRequested = false;
     this.m_reopenOwner = null;
     this.m_reopenCommand = null;
@@ -539,6 +583,14 @@ public class SSPaletteService extends ScriptableService {
     let step = dt;
     if step <= 0.0 { step = 0.016; };
     if step > 0.05 { step = 0.05; };
+    this.m_traceTime += step;
+    let manager = CustomPopupManager.GetInstance();
+    let nativeReady = IsDefined(this.m_screenHost) && IsDefined(manager) && manager.SSPaletteNativeReady();
+    if !Equals(this.m_nativeWasReady, nativeReady) {
+      this.m_nativeWasReady = nativeReady;
+      if IsDefined(this.m_screenHost) { this.TraceNative(nativeReady ? "native layer ready" : "native layer busy"); };
+    };
+    if !IsDefined(this.m_popup) && nativeReady { this.m_nativeReadyAge += step; } else { this.m_nativeReadyAge = 0.0; };
     if this.m_navGuard > 0.0 { this.m_navGuard -= step; };
     if this.m_confirmGuard > 0.0 { this.m_confirmGuard -= step; };
     if this.m_openCooldown > 0.0 { this.m_openCooldown -= step; };
@@ -571,7 +623,10 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(this.m_reopenCommand) && this.CanOpen() {
         this.m_reopenAge += step;
         if IsDefined(this.m_reopenOwner) && (Equals(this.m_reopenOwner, this.m_right) || Equals(this.m_reopenOwner, this.m_left)) {
-          this.m_reopenOwner.SSOpenPalette(this.m_reopenCommand);
+          if this.m_reopenOwner.SSRequestReopen(this.m_reopenCommand) {
+            this.m_reopenOwner = null;
+            this.m_reopenCommand = null;
+          };
         };
         if this.m_reopenAge >= 0.65 || IsDefined(this.m_popup) {
           this.m_reopenOwner = null;
@@ -581,16 +636,36 @@ public class SSPaletteService extends ScriptableService {
       this.ProcessRawKey();
     };
     // Finish a queued native detach even if the inventory has just exited.
-    if IsDefined(this.m_popup) { this.m_popup.TickInput(step); };
+    if IsDefined(this.m_orphan) { this.m_orphan.TickInput(step); } else {
+      if IsDefined(this.m_popup) { this.m_popup.TickInput(step); };
+    };
     if IsDefined(this.m_screenHost) {
       this.UpdateHint(active, step);
     };
-    let owner = this.m_openOwner;
-    let openCommand = this.m_openCommand;
-    this.m_openOwner = null;
-    this.m_openCommand = null;
-    if IsDefined(this.m_screenHost) && IsDefined(active) && IsDefined(owner) && (Equals(owner, this.m_right) || Equals(owner, this.m_left)) && IsDefined(openCommand) {
-      owner.SSOpenPalette(openCommand);
+    if IsDefined(this.m_openCommand) {
+      this.m_openWaitAge += step;
+      if !IsDefined(this.m_screenHost) || !IsDefined(active) || !IsDefined(this.m_openOwner) || (!Equals(this.m_openOwner, this.m_right) && !Equals(this.m_openOwner, this.m_left)) {
+        this.m_openOwner = null;
+        this.m_openCommand = null;
+      } else {
+        // Codeware's queue list can be cleared before the native child is
+        // removed. Require a genuinely empty notification layer for two
+        // update passes, not just a null SkinShaker popup reference.
+        if !IsDefined(this.m_popup) && this.m_nativeReadyAge >= 0.05 && this.m_openCooldown <= 0.0 && !IsDefined(this.m_pending) {
+          let owner = this.m_openOwner;
+          let openCommand = this.m_openCommand;
+          this.m_openOwner = null;
+          this.m_openCommand = null;
+          owner.SSOpenPalette(openCommand);
+        } else {
+          if this.m_openWaitAge >= 1.50 {
+            this.TraceNative("open abandoned: notification layer not ready");
+            this.m_inputDiagnostic = "native notification layer not ready";
+            this.m_openOwner = null;
+            this.m_openCommand = null;
+          };
+        };
+      };
     };
     let command = this.m_pending;
     this.m_pending = null;
@@ -661,3 +736,44 @@ public abstract class SSPaletteItems {
   }
 }
 
+
+// Read-only Codeware manager inspection. Do not remove any native widget,
+// clear the manager queue, or poke other mods' popup tokens.
+@addMethod(CustomPopupManager)
+public final func SSPaletteNativeReady() -> Bool {
+  return this.IsInitialized() && IsDefined(this.m_notificationsContainer) && ArraySize(this.m_notificationQueues) == 0 && this.m_notificationsContainer.GetNumChildren() == 0;
+}
+
+@addMethod(CustomPopupManager)
+public final func SSPaletteOwnQueuePresent() -> Bool {
+  return ArrayContains(this.m_notificationQueues, n"menu_popup");
+}
+
+@addMethod(CustomPopupManager)
+public final func SSPaletteNativeState() -> String {
+  let report = "queues=" + ToString(ArraySize(this.m_notificationQueues));
+  let queue: CName;
+  for queue in this.m_notificationQueues { report += " " + NameToString(queue); };
+  if !IsDefined(this.m_notificationsContainer) { return report + " | no notification container"; };
+  let count = this.m_notificationsContainer.GetNumChildren();
+  report += " | native children=" + ToString(count);
+  let i = 0;
+  while i < count && i < 8 {
+    let widget = this.m_notificationsContainer.GetWidget(i);
+    if IsDefined(widget) {
+      report += " [" + NameToString(widget.GetName()) + " visible=" + ToString(widget.IsVisible()) + " opacity=" + ToString(widget.GetOpacity());
+      let compound = widget as inkCompoundWidget;
+      if IsDefined(compound) {
+        let j = 0;
+        while j < compound.GetNumChildren() && j < 8 {
+          let child = compound.GetWidget(j);
+          if IsDefined(child) { report += " / " + NameToString(child.GetName()) + " visible=" + ToString(child.IsVisible()) + " opacity=" + ToString(child.GetOpacity()); };
+          j += 1;
+        };
+      };
+      report += "]";
+    };
+    i += 1;
+  };
+  return report;
+}
