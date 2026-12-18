@@ -42,21 +42,27 @@ geometry settles for 90 ms the tab fades in over 90 ms. The outline alone
 changes on hover. A configured finish uses the subdued teal tab background
 and border; the original appearance retains the normal red styling.
 
-Click a tab, or press **V** while the mouse or virtual cursor is on
-the actual equipped weapon/attachment tile or its SKIN tab. V is the
-default contextual hotkey; the native bottom-right button-hint list uses a
-dedicated V / Change appearance keycap row for the last focused eligible equipped item or tab. Transient hover-out events do not clear focus; focusing another item, changing the targeted item identity or leaving the detail screen does. The hotkey uses the same validated item identity.
+Click a tab, press **V**, or click the **right stick (R3)** while the
+mouse or virtual cursor focuses the actual equipped weapon/attachment tile
+or its SKIN tab. These are the default contextual hotkeys. The hint uses a
+native ButtonHintListItem and its raw-key input display; the glyph is updated
+only when switching between keyboard and gamepad. Native hint refreshes may
+remove the row; only a missing row is recreated. Transient hover-out events
+do not clear focus; focusing another item, changing the targeted item identity
+or leaving the detail screen does. Both hotkeys use the same validated item
+identity. The pad's sort/sell-junk actions are intercepted only in this detail
+screen during eligible focus, the modal, or its short R3 guard. No Input Loader
+dependency is needed. Configurable keys are planned.
 The titleless compact picker uses the SKIN tab's left edge and equipped tile's top edge as its anchor, centers when
 space is limited, and does not dim the inventory. It preserves native notification
 scaling and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the original layout model when transforms disagree) (313 x 98 weapon
-and 96 x 98 scope cells at the 1080p reference). The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The modal releases its item grid and controllers on dismissal; only the noninteractive decorative frame canvas is retained, keyed by its dimensions, for reuse within the detail screen. The first reveal warms the native shapes for 140 ms; cached chrome needs only a short layout settling interval.
+and 96 x 98 scope cells at the 1080p reference). The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The modal releases its item grid and controllers on dismissal; only the noninteractive decorative frame canvas is retained, keyed by its dimensions, for reuse within the detail screen. The first reveal warms the native shapes for 100 ms; cached chrome uses 40 ms. Once geometry and the widget grid are assembled, the opaque chrome is revealed immediately; individual atlas images continue fading in without delaying the window.
 the Close control is right aligned beside the shared caption inside the opaque, native vector-beveled picker body. It has a frame only on hover. The applied or focused
-finish name is shown in a shared caption below the grid. The V hint uses a literal keycap and the vanilla
-hint rows are temporarily hidden while the picker is open, replaced by Enter Apply / Esc Close keycaps inside the native hint holder. It retains Codeware's
+finish name is shown in a shared caption below the grid. The vanilla hint rows are temporarily hidden while the picker is open, replaced by native Apply / Back action hints inside the native hint holder (literal keycaps as a fallback). The action glyphs follow the game's current input device. It retains Codeware's
 modal notification input ownership: ordinary inventory arrow navigation is
 untouched outside the picker, and press, hold, repeat, and release are
 consumed while it is open. Arrow keys move focus on press, Enter confirms,
-C or Esc cancels, and clicking outside dismisses the picker. Closing fades the content panel over 60 ms while the native notification and its input shield remain active. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. The modal trace records native layer transitions and unexpected uninitialization, including cleanup of an orphan's own notification token.
+C or Esc cancels, and clicking outside dismisses the picker. Closing hides the opaque panel immediately while retaining the native notification and its input shield for at least 60 ms. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing V or R3 during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. The modal trace records native layer transitions and unexpected uninitialization, including cleanup of an orphan's own notification token.
 Red marks unapplied focus, teal marks the applied finish and bright cyan marks applied focus. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
 column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
@@ -69,7 +75,7 @@ print(Game.GetScriptableServiceContainer():GetService(CName.new("SSPaletteServic
 
 This reports the weapon and scope record names, materialized catalogue option
 counts, whether their display widgets were found, whether the tabs have
-settled, the most recent contextual V-key result, and the last popup geometry (host,
+settled, the most recent contextual V/R3 result, and the last popup geometry (host,
 notification root, native scale and calculated tile unit), plus host/post input guard counts, late events, active modal state and decorative chrome cache hits.
 
 For rapid-open/close input locks, capture the native modal lifecycle and the last 48 trace entries before leaving the affected screen:
@@ -128,7 +134,7 @@ popup open/close behaviour, live catalogue coverage, instant redraw, cold save
 recovery, and loading after removal need game-side testing. The initial palette
 does not include per-finish swatch tints or legacy extra buttons.
 
-The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v5.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker outline uses nested native vector fills revealed after initial layout and cached independently of the notification; SKIN tabs also use native beveled presets. Applied appearances use the game's equipped-item atlas pattern with focus-sensitive tint opacity. Palette diagnostics report the collection load state under `Shapes`.
+The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v6.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker outline uses nested native vector fills revealed after initial layout and cached independently of the notification; SKIN tabs also use native beveled presets. Applied appearances use the game's equipped-item atlas pattern with focus-sensitive tint opacity. Palette diagnostics report the collection load state under `Shapes`.
 
 To inspect native equipped/highlight textures without changing the inventory, run in CET while the weapon detail screen is open:
 ```lua

@@ -57,6 +57,7 @@ public class SSPaletteService extends ScriptableService {
   private let m_layoutRetries: Int32;
   private let m_rawRegistered: Bool;
   private let m_rawKey: EInputKey;
+  private let m_padOpenGuard: Float;
   private let m_closeHeldKey: EInputKey;
   private let m_heldDirections: array<EInputKey>;
   private let m_navGuard: Float;
@@ -69,6 +70,7 @@ public class SSPaletteService extends ScriptableService {
   private let m_geometryDiagnostic: String;
   private let m_hintRow: wref<inkWidget>;
   private let m_hintController: wref<ButtonHints>;
+  private let m_hintKey: EInputKey;
   private let m_hintRetry: Float;
   private let m_hintDiagnostic: String;
   private let m_consumed: Int32;
@@ -105,6 +107,7 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(callbacks) {
         callbacks.RegisterCallback(n"Input/Key", this, n"OnSSRawKey")
           .AddTarget(InputTarget.Key(EInputKey.IK_V))
+          .AddTarget(InputTarget.Key(EInputKey.IK_Pad_RightThumb))
           .AddTarget(InputTarget.Key(EInputKey.IK_Left))
           .AddTarget(InputTarget.Key(EInputKey.IK_Right))
           .AddTarget(InputTarget.Key(EInputKey.IK_Up))
@@ -115,7 +118,7 @@ public class SSPaletteService extends ScriptableService {
           .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelUp))
           .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelDown));
         this.m_rawRegistered = true;
-        this.m_inputDiagnostic = "V ready";
+        this.m_inputDiagnostic = "V / R3 ready";
       };
     };
   }
@@ -279,8 +282,30 @@ public class SSPaletteService extends ScriptableService {
     if !IsDefined(this.m_popup) { this.m_releaseGuardHits += 1; };
   }
 
+  // Keep the defaults in one place for the later settings integration.
+  private func IsOpenKey(key: EInputKey) -> Bool {
+    return Equals(key, EInputKey.IK_V) || Equals(key, EInputKey.IK_Pad_RightThumb);
+  }
+
+  private func IsPadInput() -> Bool {
+    let player = GetPlayer(GetGameInstance());
+    return IsDefined(player) && player.PlayerLastUsedPad();
+  }
+
+  private func AppearanceHintKey() -> EInputKey {
+    return this.IsPadInput() ? EInputKey.IK_Pad_RightThumb : EInputKey.IK_V;
+  }
+
+  private func BlockPadOpenConflict(evt: ref<inkPointerEvent>) -> Bool {
+    // R3 also backs the vanilla sort/sell-junk actions. Only intercept
+    // them on a pad when the palette owns the contextual equipment focus.
+    return (evt.IsAction(n"sort_list") || evt.IsAction(n"sell_junk")) && this.IsPadInput()
+      && (this.m_padOpenGuard > 0.0 || IsDefined(this.m_popup) || (this.m_layoutReady && this.FocusValid()));
+  }
+
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
     if !this.IsScreenHost(host) || !IsDefined(evt) { return false; };
+    if this.BlockPadOpenConflict(evt) { return true; };
     let direction = SSPaletteInput.Direction(evt) > 0;
     let confirm = SSPaletteInput.ConfirmCancel(evt);
     if IsDefined(this.m_popup) { return direction || confirm || SSPaletteInput.Wheel(evt) != 0; };
@@ -398,17 +423,21 @@ public class SSPaletteService extends ScriptableService {
   private cb func OnSSRawKey(evt: ref<KeyInputEvent>) {
     if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) { return; };
     let key = evt.GetKey();
+    let openKey = this.IsOpenKey(key);
+    let padOpen = Equals(key, EInputKey.IK_Pad_RightThumb);
     let direction = this.IsDirectionKey(key);
     let confirm = Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape);
     if Equals(evt.GetAction(), EInputAction.IACT_Release) {
+      if padOpen && this.m_padOpenGuard > 0.0 { this.m_padOpenGuard = 0.10; };
       if Equals(key, this.m_closeHeldKey) { this.m_closeHeldKey = EInputKey.IK_None; };
       if ArrayContains(this.m_heldDirections, key) { ArrayRemove(this.m_heldDirections, key); };
       if IsDefined(this.m_popup) && (direction || confirm) { this.m_popup.NoteInputActivity(); };
       return;
     };
     if !Equals(evt.GetAction(), EInputAction.IACT_Press) || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
+    if padOpen && (IsDefined(this.m_popup) || (this.m_layoutReady && this.FocusValid())) { this.m_padOpenGuard = 0.20; };
     if IsDefined(this.m_popup) {
-      if Equals(key, EInputKey.IK_V) {
+      if openKey {
         if this.m_popup.IsClosing() { this.m_reopenRequested = true; };
         return;
       };
@@ -420,7 +449,7 @@ public class SSPaletteService extends ScriptableService {
       // A genuinely new physical press is not a delayed native event.
       if direction { this.m_navGuard = 0.0; };
       if confirm { this.m_confirmGuard = 0.0; };
-      if Equals(key, EInputKey.IK_V) { this.m_rawKey = key; };
+      if openKey { this.m_rawKey = key; };
     };
   }
 
@@ -431,6 +460,7 @@ public class SSPaletteService extends ScriptableService {
     };
     this.m_hintRow = null;
     this.m_hintController = null;
+    this.m_hintKey = EInputKey.IK_None;
   }
 
   private func RestoreHints() -> Void {
@@ -501,43 +531,49 @@ public class SSPaletteService extends ScriptableService {
       this.UpdatePickerHints(active);
       return;
     };
-    this.RestoreHints();
+    if IsDefined(this.m_pickerHintRow) || IsDefined(this.m_hiddenHints) { this.RestoreHints(); };
     let show = this.m_layoutReady && this.FocusValid();
     if !show || !IsDefined(active) {
-      this.RemoveHint();
+      if IsDefined(this.m_hintRow) { this.RemoveHint(); };
       this.m_hintRetry = 0.0;
       this.m_hintDiagnostic = "hidden";
       return;
     };
     let hints = active.SSGetButtonHints();
     if !IsDefined(hints) {
-      this.RemoveHint();
+      if IsDefined(this.m_hintRow) { this.RemoveHint(); };
       this.m_hintDiagnostic = "native hints unavailable";
       return;
     };
     let holder = hints.SSPickerHintHolder();
+    let key = this.AppearanceHintKey();
+    let label = Equals(key, EInputKey.IK_Pad_RightThumb) ? "R3" : "V";
     if IsDefined(holder) && IsDefined(this.m_hintRow) && Equals(this.m_hintController, hints) && Equals(this.m_hintRow.GetParentWidget(), holder) {
-      this.m_hintRow.SetVisible(true);
-      if IsDefined(hints.GetRootWidget()) { hints.GetRootWidget().SetVisible(true); };
-      this.m_hintDiagnostic = "V keycap retained for focused item";
+      // Do not call native AddButtonHint/SetData again on repeated hover
+      // notifications. Change just our glyph if the active device changed.
+      if !Equals(this.m_hintKey, key) && hints.SSSetAppearanceHintKey(this.m_hintRow, key) { this.m_hintKey = key; };
+      if !hints.IsVisible() { hints.Show(); };
+      this.m_hintDiagnostic = label + " native key retained";
       return;
     };
     this.RemoveHint();
     if this.m_hintRetry > 0.0 { this.m_hintRetry -= step; return; };
-    let row = hints.SSCreateAppearanceHint();
+    let row = hints.SSCreateAppearanceHint(key);
     if IsDefined(row) {
       this.m_hintRow = row;
       this.m_hintController = hints;
-      this.m_hintDiagnostic = "V keycap row spawned";
+      this.m_hintKey = key;
+      if !hints.IsVisible() { hints.Show(); };
+      this.m_hintDiagnostic = label + " native key row spawned";
       this.m_hintRetry = 0.10;
     } else {
-      this.m_hintDiagnostic = "hint holder unavailable";
+      this.m_hintDiagnostic = "native raw-key hint unavailable";
       this.m_hintRetry = 0.15;
     };
   }
 
   private func ProcessRawKey() -> Void {
-    if this.m_openCooldown > 0.0 && Equals(this.m_rawKey, EInputKey.IK_V) { return; };
+    if this.m_openCooldown > 0.0 && this.IsOpenKey(this.m_rawKey) { return; };
     let key = this.m_rawKey;
     this.m_rawKey = EInputKey.IK_None;
     if Equals(key, EInputKey.IK_None) || !IsDefined(this.m_screenHost) { return; };
@@ -545,12 +581,13 @@ public class SSPaletteService extends ScriptableService {
       this.m_popup.QueueRawKey(key);
       return;
     };
-    if !Equals(key, EInputKey.IK_V) { return; };
-    if !this.CanOpen() { this.m_inputDiagnostic = "V received; palette busy"; return; };
+    if !this.IsOpenKey(key) { return; };
+    let label = Equals(key, EInputKey.IK_Pad_RightThumb) ? "R3" : "V";
+    if !this.CanOpen() { this.m_inputDiagnostic = label + " received; palette busy"; return; };
     if this.FocusValid() && this.m_focusOwner.SSRequestHotkey(this.m_focusMode) {
-      this.m_inputDiagnostic = this.m_focusMode == 2 ? "V: focused scope" : "V: focused weapon";
+      this.m_inputDiagnostic = label + (this.m_focusMode == 2 ? ": focused scope" : ": focused weapon");
     } else {
-      this.m_inputDiagnostic = "V received; no unique settled target";
+      this.m_inputDiagnostic = label + " received; no unique settled target";
     };
   }
 
@@ -569,6 +606,7 @@ public class SSPaletteService extends ScriptableService {
     this.SetFocus(null, 0);
     this.m_lastTabOwner = null;
     this.m_lastTabMode = 0;
+    this.m_padOpenGuard = 0.0;
     this.m_rawKey = EInputKey.IK_None;
     this.m_closeHeldKey = EInputKey.IK_None;
     ArrayClear(this.m_heldDirections);
@@ -626,6 +664,7 @@ public class SSPaletteService extends ScriptableService {
     this.SetFocus(null, 0);
     this.m_lastTabOwner = null;
     this.m_lastTabMode = 0;
+    this.m_padOpenGuard = 0.0;
     this.m_rawKey = EInputKey.IK_None;
     this.m_closeHeldKey = EInputKey.IK_None;
     ArrayClear(this.m_heldDirections);
@@ -710,6 +749,7 @@ public class SSPaletteService extends ScriptableService {
     if this.m_navGuard > 0.0 { this.m_navGuard -= step; };
     if this.m_confirmGuard > 0.0 { this.m_confirmGuard -= step; };
     if this.m_openCooldown > 0.0 { this.m_openCooldown -= step; };
+    if this.m_padOpenGuard > 0.0 { this.m_padOpenGuard -= step; };
     if !IsDefined(this.m_popup) && this.m_navGuard <= 0.0 { ArrayClear(this.m_heldDirections); };
     if this.m_removeOverlay {
       if IsDefined(this.m_popup) { this.m_popup.Cancel(); };

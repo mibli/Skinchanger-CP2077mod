@@ -702,13 +702,57 @@ public abstract class SSPaletteHint {
   }
 }
 
+// Keep a real ButtonHintListItem in the native list. The private marker is
+// used only for ownership; the input display accepts the actual raw key.
+// This avoids registering a fake action or inserting a foreign canvas into
+// a native list whose lookup methods assume ButtonHintListItem controllers.
 @addMethod(ButtonHints)
-public final func SSCreateAppearanceHint() -> wref<inkWidget> {
-  let holder = inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
+public final func SSFindAppearanceHint() -> wref<inkWidget> {
+  let holder = this.SSPickerHintHolder();
   if !IsDefined(holder) { return null; };
-  let row = SSPaletteHint.Create(holder, "V", "Change appearance", 440.0);
-  row.SetName(n"SSAppearanceHint");
-  row.SetMargin(inkMargin(12.0, 0.0, 12.0, 0.0));
+  let i = 0;
+  while i < holder.GetNumChildren() && i < 64 {
+    let widget = holder.GetWidget(i);
+    if IsDefined(widget) {
+      let item = widget.GetController() as ButtonHintListItem;
+      if IsDefined(item) && item.CheckAction(n"SSAppearanceOpen") { return widget; };
+    };
+    i += 1;
+  };
+  return null;
+}
+
+@addMethod(ButtonHints)
+public final func SSSetAppearanceHintKey(widget: wref<inkWidget>, key: EInputKey) -> Bool {
+  if !IsDefined(widget) { return false; };
+  let item = widget.GetController() as ButtonHintListItem;
+  if !IsDefined(item) || !IsDefined(item.m_buttonHint) { return false; };
+  let keyData: inkInputKeyData;
+  inkInputKeyData.SetInputKey(keyData, key);
+  item.m_buttonHint.SetInputKey(keyData);
+  return true;
+}
+
+@addMethod(ButtonHints)
+public final func SSCreateAppearanceHint(key: EInputKey) -> wref<inkWidget> {
+  let holder = this.SSPickerHintHolder();
+  if !IsDefined(holder) { return null; };
+  let row = this.SSFindAppearanceHint();
+  if !IsDefined(row) {
+    row = this.SpawnFromLocal(holder, n"ButtonHintListItem");
+    if !IsDefined(row) { return null; };
+    let item = row.GetController() as ButtonHintListItem;
+    if !IsDefined(item) {
+      holder.RemoveChild(row);
+      return null;
+    };
+    item.m_actionName = n"SSAppearanceOpen";
+    inkTextRef.SetText(item.m_label, "Change appearance");
+  };
+  if !this.SSSetAppearanceHintKey(row, key) {
+    holder.RemoveChild(row);
+    return null;
+  };
   return row;
 }
 
@@ -739,8 +783,9 @@ public final func SSCreatePickerHints() -> wref<inkWidget> {
       nativeRoot.SetAnchor(inkEAnchor.Fill);
       nativeRoot.SetInteractive(false);
       nativeRoot.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
+      // This native holder displays the last registered hint on the left.
+      native.AddButtonHint(n"cancel", "Back");
       native.AddButtonHint(n"proceed", "Apply");
-      native.AddButtonHint(n"cancel", "Close");
       native.Show();
       let nativeHolder = nativeController.SSPickerHintHolder();
       if IsDefined(nativeHolder) {
@@ -755,7 +800,7 @@ public final func SSCreatePickerHints() -> wref<inkWidget> {
   // Fallback when the local native library is unavailable.
   strip.SetName(n"SSPickerHintsFallback");
   let apply = SSPaletteHint.Create(strip, "ENTER", "Apply", 204.0);
-  let close = SSPaletteHint.Create(strip, "ESC", "Close", 204.0);
+  let close = SSPaletteHint.Create(strip, "ESC", "Back", 204.0);
   apply.SetTranslation(0.0, 0.0);
   close.SetTranslation(252.0, 0.0);
   return strip;

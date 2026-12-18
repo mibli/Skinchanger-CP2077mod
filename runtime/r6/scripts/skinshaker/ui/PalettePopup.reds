@@ -458,7 +458,6 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_chromeReused: Bool;
   private let m_chromeCacheable: Bool;
   private let m_panelAlpha: Float;
-  private let m_revealAge: Float;
   private let m_closeQuietAge: Float;
   private let m_showPending: Bool;
   private let m_hidePending: Bool;
@@ -872,7 +871,8 @@ public class SSPalettePopup extends InMenuPopup {
   private func FinishPreload() -> Void {
     if this.m_gridReady || !this.m_chromeVisible || ArraySize(this.m_buttons) != ArraySize(this.m_options) { return; };
     let cell: ref<SSPaletteCell>;
-    for cell in this.m_buttons { if !cell.IconReady() { return; }; };
+    // All cells are constructed once. Atlas readiness is independent of
+    // layout and each thumbnail already has its own fade/timeout.
     if IsDefined(this.m_scroll) {
       this.m_scroll.UpdateScrollPositionFromScrollArea();
       this.m_scrollTarget = Cast<Float>(this.m_firstRow) / Cast<Float>(this.m_maxRow);
@@ -1180,19 +1180,17 @@ public class SSPalettePopup extends InMenuPopup {
       // Cached shapes can still need a new draw pass after reparenting.
       // Fading nested red backing and dark inset separately can also expose
       // the backing. Test a fully assembled, opaque reveal for both paths.
-      if !this.m_chromeVisible && this.m_alignStep >= 3 && this.m_chromeAge >= 0.14 { this.m_chromeVisible = true; };
+      let warmup = this.m_chromeReused ? 0.04 : 0.10;
+      if !this.m_chromeVisible && this.m_alignStep >= 3 && this.m_chromeAge >= warmup { this.m_chromeVisible = true; };
       if !this.m_gridReady { this.BuildNextCells(); };
       let cell: ref<SSPaletteCell>;
       for cell in this.m_buttons { cell.TickIcon(dt); };
       this.FinishPreload();
       if this.m_gridReady {
         if this.m_panelAlpha < 1.0 {
-          this.m_revealAge += dt;
-          if this.m_revealAge >= 0.03 {
-            this.m_panelAlpha = 1.0;
-            this.m_container.SetOpacity(1.0);
-            this.TraceNative(this.m_chromeReused ? "opaque reveal (cached)" : "opaque reveal (cold)");
-          };
+          this.m_panelAlpha = 1.0;
+          this.m_container.SetOpacity(1.0);
+          this.TraceNative(this.m_chromeReused ? "opaque reveal (cached, icons independent)" : "opaque reveal (cold, icons independent)");
         };
         this.TickScroll(dt);
         if this.m_scrollDelta != 0 {
