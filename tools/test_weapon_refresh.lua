@@ -160,3 +160,26 @@ slots[0]=nil;owned.gun=false
 multi.tick(.25)
 assert(#ops==previousOps+1 and not multi.isPending("gun","dex"))
 print("Selection without rebuild supersedes old draw; unequip and stash cancel detached preview")
+
+
+-- Reset has no expected decals, but must rebuild the exact preview and
+-- gameplay assembly instead of waiting for a natural redraw.
+local reset=M.new(runtime,{item_instance_key=function(id)return id end})
+reset.enable(true)
+slots[0]="gun";owned.gun=true;menu=false;held=ent("gun",106);preview=ent("gun",107)
+reset.tick(.25)
+menu=true;variant=""
+local opsBefore, rebuiltBefore, requestsBefore=#ops,#rebuilt,#requests
+assert(reset.queue("gun","",{},"reset"))
+reset.tick(.25)
+assert(#ops==opsBefore+1 and ops[#ops]=="remove")
+reset.tick(.25)
+assert(#ops==opsBefore+2 and ops[#ops]=="add")
+menu=false
+reset.tick(.25);reset.tick(.25);reset.tick(.25)
+assert(#rebuilt==rebuiltBefore+1 and rebuilt[#rebuilt]=="gun")
+reset.tick(.25);reset.tick(.25)
+assert(#requests==requestsBefore+1 and requests[#requests].itemID=="gun")
+held=ent("gun",108,true);reset.tick(.25)
+assert(not reset.isPending("gun",""))
+print("Original appearance reset refreshes preview and exact equipped item")

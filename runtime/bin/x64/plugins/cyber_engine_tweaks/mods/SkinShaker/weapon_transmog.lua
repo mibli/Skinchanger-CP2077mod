@@ -389,7 +389,14 @@ return function(utils, weaponData, resolver, logger)
       if not Runtime.forget(weapon.itemID) then
         return { ok = false, message = "Weapon transmog storage unavailable." }
       end
-      if Runtime.refreshBridge and Runtime.refreshBridge.noteSelection then Runtime.refreshBridge.noteSelection(weapon.itemID) end
+      if Runtime.refreshBridge then
+        if Runtime.refreshBridge.noteSelection then Runtime.refreshBridge.noteSelection(weapon.itemID) end
+        -- Forgetting a preference does not restore materials on an existing
+        -- rendered entity. Rebuild the exact original item and its preview.
+        if Runtime.refreshBridge.queue and Runtime.refreshBridge.queue(weapon.itemID, "", {}, "reset") then
+          return { ok = true, message = "Original weapon finish queued for restoration." }
+        end
+      end
       return { ok = true, message = "Original weapon finish restored on re-equip." }
     end
     local base, look = variant_parts(target)

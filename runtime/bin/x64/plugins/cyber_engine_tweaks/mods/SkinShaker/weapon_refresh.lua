@@ -92,7 +92,7 @@ function M.new(runtime,utils,logger)
     sequence=sequence+1
     waiting[k]={id=id,key=k,variant=variant,expected=expected or {},slot=s,owner=entity(p),stage="waiting",age=0,sequence=sequence,
       wasHeld=before~="" or leftBefore~="",heldKnown=prior~=nil or before~="" or leftBefore~="",
-      beforeKey=before,beforeLeft=leftBefore,origin=origin,mode=origin=="restore" and "instant" or animation}
+      beforeKey=before,beforeLeft=leftBefore,origin=origin,forcePreview=origin=="reset",mode=origin=="restore" and "instant" or animation}
     log("queued slot "..s.." for one refresh")
     if not job then job=waiting[k] end
     return true
@@ -143,7 +143,9 @@ function M.new(runtime,utils,logger)
     local original=runtime.previewOriginalID and runtime.previewOriginalID(w)
     if key(w:GetItemID())~=job.key and key(original)~=job.key then return end
     job.previewDone=true
-    if not next(job.expected) or not missing(w,job.expected) then return end
+    -- Returning to the original finish has no target decal set to compare.
+    -- The exact preview still needs a fresh assembly to restore materials.
+    if not job.forcePreview and (not next(job.expected) or not missing(w,job.expected)) then return end
     job.previewID=w:GetItemID()
     job.previewOwner=entity(puppet)
     job.previewPending=true
@@ -357,3 +359,4 @@ function M.new(runtime,utils,logger)
   return self
 end
 return M
+

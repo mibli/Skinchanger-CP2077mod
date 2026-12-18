@@ -308,5 +308,11 @@ assert(memory[original].variant == donor.name)
 local reopened=dofile(path)(utils,weaponData,resolver)
 assert(reopened.current(original)==token and bound.id.name==donor.name)
 assert(nameReads==0)
-assert(reopened.select(selectedNative,"original").ok and memory[original]==nil)
+local resetQueued=false
+reopened.refreshBridge={queue=function(id,variant,expected,origin)
+  assert(id==original and variant=="" and next(expected)==nil and origin=="reset")
+  assert(memory[original]==nil,"clear preference before scheduling original rebuild")
+  resetQueued=true;return true
+end}
+assert(reopened.select(selectedNative,"original").ok and memory[original]==nil and resetQueued)
 print("Native visual donor selection, exact-ID recovery and original restoration passed")

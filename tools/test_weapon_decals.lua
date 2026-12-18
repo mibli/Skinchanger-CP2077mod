@@ -33,6 +33,16 @@ do
   src[extra.name]=extra
   local _,unmatched=G.plan(src,dst)
   assert(unmatched[extra.name] and #D.plan(src,dst,{},G,recipes)==0)
+  -- A genuinely different attachment binding no longer blocks body additions.
+  extra.skinBind="Magazine";extra.parentBind="Magazine";extra.appearanceHashKey="99"
+  assert(#D.plan(src,dst,{},G,recipes)==2)
+  -- Still reject potentially failed replacements in the same or unknown group.
+  extra.skinBind="Receiver";extra.parentBind="Receiver"
+  assert(#D.plan(src,dst,{},G,recipes)==0)
+  extra.skinBind="Magazine";extra.parentBind="Receiver"
+  assert(#D.plan(src,dst,{},G,recipes)==0)
+  extra.parentBind=nil
+  assert(#D.plan(src,dst,{},G,recipes)==0)
 end
 print("Native-only additive geometry planner test passed")
 local components={}
@@ -180,3 +190,4 @@ local warm=D.new(warmResolver,warmRuntime,{item_instance_key=function(x)return x
 warm.enable(true);inMenu=false;warm.prewarm();assert(requests==0);inMenu=true;warm.prewarm();warm.prewarm()
 assert(requests==1 and not s.armed)
 print("Holstered load prewarm queues once and never arms or equips passed")
+

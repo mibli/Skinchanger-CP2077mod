@@ -26,9 +26,16 @@ local function additive_marker(entry,source,target,unmatchedSource,recipe)
   if not ns or not recipe then return nil end
   local skin,parent=cname_value(recipe.skinBind),cname_value(recipe.parentBind)
   local app=recipe.appearanceHash and tostring(recipe.appearanceHash):gsub("[Uu][Ll][Ll]$","") or ""
-  if skin=="" or parent=="" or app=="" or app=="0" then return nil end
-  for n in pairs(unmatchedSource) do
-    if namespace(n)==ns and not n:lower():find("decal",1,true) then return nil end
+  if skin=="" or skin=="None" or parent=="" or parent=="None" or app=="" or app=="0" then return nil end
+  for n,v in pairs(unmatchedSource) do
+    if namespace(n)==ns and not n:lower():find("decal",1,true) then
+      -- A leftover mesh in the target binding group could be a failed
+      -- replacement. Unknown bindings remain ambiguous. A magazine bound
+      -- to Magazine/MagazineReload cannot veto an addition bound to Barrel.
+      local otherSkin,otherParent=cname_value(v.skinBind),cname_value(v.parentBind)
+      if otherSkin=="" or otherSkin=="None" or otherParent=="" or otherParent=="None"
+        or otherSkin==skin or otherParent==parent then return nil end
+    end
   end
   local best,score,tied=nil,#ns+3,false
   for n,v in pairs(source) do
@@ -867,4 +874,5 @@ function Decals.new(resolver,runtime,utils,geometry,logger)
   return self
 end
 return Decals
+
 
