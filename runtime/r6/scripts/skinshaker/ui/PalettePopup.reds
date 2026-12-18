@@ -41,8 +41,9 @@ public abstract class SSPaletteThumb {
   }
 }
 
-// Draw a small clipped-corner surface using ink rectangles. The only
-// stepped edges are the 1-reference-pixel bevels, so no extra atlas is needed.
+// Ink's filled vector geometry gives the renderer one continuous diagonal
+// instead of one-pixel stair steps. All vertices use local reference units;
+// filled shapes have no stroke or implicit border expanding the bounds.
 public abstract class SSPaletteShapes {
   public static func Rect(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, tint: HDRColor) -> ref<inkRectangle> {
     let rect = new inkRectangle();
@@ -56,24 +57,35 @@ public abstract class SSPaletteShapes {
     return rect;
   }
 
-  public static func Bevel(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, leftCut: Int32, rightCut: Int32, tint: HDRColor, out parts: array<ref<inkRectangle>>) -> Void {
-    let cut = leftCut > rightCut ? leftCut : rightCut;
-    let top = h - Cast<Float>(cut);
-    ArrayPush(parts, SSPaletteShapes.Rect(parent, x, y, w, top, tint));
-    let i = 0;
-    while i < cut {
-      let left = leftCut - cut + i + 1;
-      let right = rightCut - cut + i + 1;
-      if left < 0 { left = 0; };
-      if right < 0 { right = 0; };
-      ArrayPush(parts, SSPaletteShapes.Rect(parent, x + Cast<Float>(left), y + top + Cast<Float>(i), w - Cast<Float>(left + right), 1.0, tint));
-      i += 1;
-    };
+  public static func Polygon(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, points: array<Vector2>, tint: HDRColor) -> ref<inkShape> {
+    let shape = new inkShape();
+    shape.SetAnchor(inkEAnchor.TopLeft);
+    shape.SetAnchorPoint(Vector2(0.0, 0.0));
+    shape.SetFitToContent(false);
+    shape.SetSize(Vector2(w, h));
+    shape.SetTranslation(x, y);
+    shape.SetVariant(inkEShapeVariant.Fill);
+    shape.SetFillOpacity(1.0);
+    shape.SetBorderOpacity(0.0);
+    shape.SetLineThickness(0.0);
+    shape.SetKeepInBounds(false);
+    shape.SetNineSliceScale(false);
+    shape.SetVertexList(points);
+    shape.SetTintColor(tint);
+    shape.SetInteractive(false);
+    shape.Reparent(parent);
+    return shape;
   }
 
-  public static func Paint(parts: array<ref<inkRectangle>>, tint: HDRColor, visible: Bool) -> Void {
-    let rect: ref<inkRectangle>;
-    for rect in parts { rect.SetTintColor(tint); rect.SetVisible(visible); };
+  public static func Bevel(parent: wref<inkCompoundWidget>, x: Float, y: Float, w: Float, h: Float, leftCut: Float, rightCut: Float, tint: HDRColor) -> ref<inkShape> {
+    let points: array<Vector2>;
+    ArrayPush(points, Vector2(0.0, 0.0));
+    ArrayPush(points, Vector2(w, 0.0));
+    if rightCut > 0.0 { ArrayPush(points, Vector2(w, h - rightCut)); };
+    ArrayPush(points, Vector2(w - rightCut, h));
+    ArrayPush(points, Vector2(leftCut, h));
+    if leftCut > 0.0 { ArrayPush(points, Vector2(0.0, h - leftCut)); };
+    return SSPaletteShapes.Polygon(parent, x, y, w, h, points, tint);
   }
 }
 
@@ -81,10 +93,8 @@ public abstract class SSPaletteShapes {
 // the applied state uses its own thicker outline and cyan corner accents.
 public class SSPaletteCell extends CustomButton {
   private let m_icon: ref<inkImage>;
-  private let m_outline: array<ref<inkRectangle>>;
-  private let m_plainFill: array<ref<inkRectangle>>;
-  private let m_appliedFill: array<ref<inkRectangle>>;
-  private let m_marks: array<ref<inkRectangle>>;
+  private let m_outline: ref<inkShape>;
+  private let m_fill: ref<inkShape>;
   private let m_applied: Bool;
   private let m_keyFocused: Bool;
   private let m_scopeMode: Bool;
@@ -116,11 +126,12 @@ public class SSPaletteCell extends CustomButton {
     this.m_iconBox = Vector2(width - 10.0, height - 10.0);
     let dark = new HDRColor(0.058824, 0.054902, 0.086275, 1.0);
     let accent = new HDRColor(0.286275, 1.0, 1.0, 1.0);
-    SSPaletteShapes.Bevel(this.m_root, 0.0, 0.0, width, height, 0, 17, dark, this.m_outline);
+    this.m_outline = SSPaletteShapes.Bevel(this.m_root, 0.0, 0.0, width, height, 0.0, 28.0, dark);
+    // Offset inward, keeping the diagonal parallel to the outer 28px cut.
     if applied {
-      SSPaletteShapes.Bevel(this.m_root, 3.0, 3.0, width - 5.0, height - 5.0, 0, 16, dark, this.m_appliedFill);
+      this.m_fill = SSPaletteShapes.Bevel(this.m_root, 3.0, 3.0, width - 5.0, height - 5.0, 0.0, 26.828427, dark);
     } else {
-      SSPaletteShapes.Bevel(this.m_root, 2.0, 2.0, width - 3.0, height - 3.0, 0, 17, dark, this.m_plainFill);
+      this.m_fill = SSPaletteShapes.Bevel(this.m_root, 2.0, 2.0, width - 3.0, height - 3.0, 0.0, 27.414214, dark);
     };
 
     this.m_icon = new inkImage();
@@ -135,18 +146,17 @@ public class SSPaletteCell extends CustomButton {
     this.m_icon.Reparent(this.m_root);
 
     if applied {
-      ArrayPush(this.m_marks, SSPaletteShapes.Rect(this.m_root, width - 8.0, 0.0, 8.0, 4.0, accent));
-      ArrayPush(this.m_marks, SSPaletteShapes.Rect(this.m_root, width - 4.0, 0.0, 4.0, 8.0, accent));
-      // Filled diagonal mark, specified relative to bottom right:
-      // (2,15), (2,23), (22,3), (14,3).
-      let y = 3;
-      while y < 23 {
-        let lo = 17 - y;
-        if lo < 2 { lo = 2; };
-        let hi = 25 - y;
-        ArrayPush(this.m_marks, SSPaletteShapes.Rect(this.m_root, width - Cast<Float>(hi), height - Cast<Float>(y) - 1.0, Cast<Float>(hi - lo), 1.0, accent));
-        y += 1;
-      };
+      SSPaletteShapes.Rect(this.m_root, width - 8.0, 0.0, 8.0, 4.0, accent);
+      SSPaletteShapes.Rect(this.m_root, width - 4.0, 0.0, 4.0, 8.0, accent);
+      // Exact points, measured inward from the tile's bottom right.
+      // No stroke and no independently scaled/anchored bounding box.
+      let points: array<Vector2> = [
+        Vector2(width - 2.0, height - 15.0),
+        Vector2(width - 14.0, height - 3.0),
+        Vector2(width - 22.0, height - 3.0),
+        Vector2(width - 2.0, height - 23.0)
+      ];
+      SSPaletteShapes.Polygon(this.m_root, 0.0, 0.0, width, height, points, accent);
     };
     this.RefreshFrames();
   }
@@ -215,15 +225,14 @@ public class SSPaletteCell extends CustomButton {
     let bg = this.m_applied
       ? (this.m_keyFocused ? new HDRColor(0.078431, 0.121569, 0.145098, 1.0) : new HDRColor(0.058824, 0.054902, 0.086275, 1.0))
       : (this.m_keyFocused ? new HDRColor(0.113725, 0.058824, 0.094118, 1.0) : new HDRColor(0.058824, 0.054902, 0.086275, 1.0));
-    SSPaletteShapes.Paint(this.m_outline, border, true);
-    SSPaletteShapes.Paint(this.m_plainFill, bg, !this.m_applied);
-    SSPaletteShapes.Paint(this.m_appliedFill, bg, this.m_applied);
-    SSPaletteShapes.Paint(this.m_marks, new HDRColor(0.286275, 1.0, 1.0, 1.0), this.m_applied);
+    if IsDefined(this.m_outline) { this.m_outline.SetTintColor(border); };
+    if IsDefined(this.m_fill) { this.m_fill.SetTintColor(bg); };
   }
 }
 
 public class SSContextFooter extends CustomButton {
   private let m_outline: ref<inkRectangle>;
+  private let m_background: ref<inkRectangle>;
 
   public static func Build(label: String) -> ref<SSContextFooter> {
     let button = new SSContextFooter();
@@ -239,22 +248,22 @@ public class SSContextFooter extends CustomButton {
     this.m_outline.SetAnchor(inkEAnchor.Fill);
     this.m_outline.SetInteractive(false);
     this.m_outline.Reparent(root);
-    let bg = new inkRectangle();
-    bg.SetAnchor(inkEAnchor.Fill);
-    bg.SetMargin(inkMargin(1.0, 1.0, 1.0, 1.0));
-    bg.SetTintColor(ThemeColors.BlackPearl());
-    bg.SetInteractive(false);
-    bg.Reparent(root);
+    this.m_background = new inkRectangle();
+    this.m_background.SetAnchor(inkEAnchor.Fill);
+    this.m_background.SetMargin(inkMargin(1.0, 1.0, 1.0, 1.0));
+    this.m_background.SetTintColor(new HDRColor(0.113725, 0.058824, 0.094118, 1.0));
+    this.m_background.SetInteractive(false);
+    this.m_background.Reparent(root);
     let label = new inkText();
     label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     label.SetFontStyle(n"Medium");
-    label.SetFontSize(18);
+    label.SetFontSize(17);
     label.SetLetterCase(textLetterCase.UpperCase);
-    label.SetHorizontalAlignment(textHorizontalAlignment.Center);
+    label.SetHorizontalAlignment(textHorizontalAlignment.Right);
     label.SetVerticalAlignment(textVerticalAlignment.Center);
     label.SetAnchor(inkEAnchor.Fill);
-    label.SetTranslation(0.0, 1.0);
-    label.SetTintColor(ThemeColors.Bittersweet());
+    label.SetMargin(inkMargin(4.0, 0.0, 4.0, 0.0));
+    label.SetTintColor(new HDRColor(0.835294, 0.274510, 0.243137, 1.0));
     label.SetInteractive(false);
     label.Reparent(root);
     this.m_root = root;
@@ -264,7 +273,10 @@ public class SSContextFooter extends CustomButton {
   }
 
   protected func ApplyHoveredState() {
-    this.m_outline.SetTintColor(this.IsHovered() ? ThemeColors.ElectricBlue() : new HDRColor(0.145098, 0.380392, 0.403922, 1.0));
+    let focused = this.IsHovered() || this.IsPressed();
+    this.m_outline.SetTintColor(new HDRColor(0.874510, 0.274510, 0.250980, 1.0));
+    this.m_outline.SetVisible(focused);
+    this.m_background.SetVisible(focused);
   }
 }
 
@@ -395,7 +407,7 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_gridHeight = Cast<Float>(visibleRows) * (this.m_cellHeight + 4.0) - 4.0;
     this.m_panelWidth = 23.0 + Cast<Float>(this.m_columns) * (this.m_cellWidth + 4.0) - 4.0 + (this.m_maxRow > 0 ? 17.0 : 7.0);
     this.m_bodyHeight = 6.0 + this.m_gridHeight + 12.0 + 18.0 + 14.0;
-    this.m_panelHeight = this.m_bodyHeight + 36.0;
+    this.m_panelHeight = this.m_bodyHeight;
     let panel = new inkCanvas();
     panel.SetName(n"SSContextPanel");
     panel.SetSize(Vector2(this.m_panelWidth, this.m_panelHeight));
@@ -459,36 +471,20 @@ public class SSPalettePopup extends InMenuPopup {
     let button = SSContextFooter.Build(label);
     button.RegisterToCallback(n"OnBtnClick", this, callback);
     button.Reparent(this.m_container, this.GetGameController());
-    this.PlaceWidget(button.GetRootWidget(), x, this.m_bodyHeight + 5.0, width, 28.0);
+    this.PlaceWidget(button.GetRootWidget(), x, 6.0 + this.m_gridHeight + 12.0, width, 18.0);
     return button;
   }
 
   private func DrawWindow() -> Void {
     let edge = new HDRColor(0.941176, 0.298039, 0.274510, 1.0);
     let fill = new HDRColor(0.058824, 0.054902, 0.086275, 1.0);
-    let parts: array<ref<inkRectangle>>;
-    SSPaletteShapes.Bevel(this.m_container, 1.0, 1.0, this.m_panelWidth - 2.0, this.m_bodyHeight - 2.0, 6, 25, fill, parts);
-    let rect: ref<inkRectangle>;
-    for rect in parts { rect.SetOpacity(0.88); };
-    ArrayClear(parts);
-    SSPaletteShapes.Bevel(this.m_container, 1.0, 1.0, 14.0, this.m_bodyHeight - 2.0, 6, 0, edge, parts);
-    for rect in parts { rect.SetOpacity(0.23); };
+    // The full outside silhouette and inset fill are separate polygons.
+    // 1px inward border, 7px lower-left and 26px lower-right cuts.
+    SSPaletteShapes.Bevel(this.m_container, 0.0, 0.0, this.m_panelWidth, this.m_bodyHeight, 7.0, 26.0, edge);
+    SSPaletteShapes.Bevel(this.m_container, 1.0, 1.0, this.m_panelWidth - 2.0, this.m_bodyHeight - 2.0, 6.414214, 25.414214, fill);
+    let rail = SSPaletteShapes.Bevel(this.m_container, 1.0, 1.0, 14.0, this.m_bodyHeight - 2.0, 6.414214, 0.0, edge);
+    rail.SetOpacity(0.23);
     this.PanelRect(16.0, 1.0, 1.0, this.m_bodyHeight - 2.0, new HDRColor(0.494118, 0.164706, 0.156863, 1.0));
-    // Border only: keep the translucent backdrop independent of its outline.
-    this.PanelRect(0.0, 0.0, this.m_panelWidth, 1.0, edge);
-    this.PanelRect(0.0, 0.0, 1.0, this.m_bodyHeight - 7.0, edge);
-    this.PanelRect(this.m_panelWidth - 1.0, 0.0, 1.0, this.m_bodyHeight - 26.0, edge);
-    this.PanelRect(7.0, this.m_bodyHeight - 1.0, this.m_panelWidth - 33.0, 1.0, edge);
-    let i = 0;
-    while i < 7 {
-      this.PanelRect(Cast<Float>(i), this.m_bodyHeight - 7.0 + Cast<Float>(i), 1.0, 1.0, edge);
-      i += 1;
-    };
-    i = 0;
-    while i < 26 {
-      this.PanelRect(this.m_panelWidth - 1.0 - Cast<Float>(i), this.m_bodyHeight - 26.0 + Cast<Float>(i), 1.0, 1.0, edge);
-      i += 1;
-    };
   }
 
   // A native clipped viewport with one persistent content canvas. Native
@@ -607,8 +603,8 @@ public class SSPalettePopup extends InMenuPopup {
     this.m_skinLabel.SetHorizontalAlignment(textHorizontalAlignment.Left);
     this.m_skinLabel.SetVerticalAlignment(textVerticalAlignment.Center);
     this.m_skinLabel.SetOverflowPolicy(textOverflowPolicy.DotsEnd);
-    this.PlaceWidget(this.m_skinLabel, 32.0, 6.0 + this.m_gridHeight + 12.0, this.m_panelWidth - 43.0, 18.0);
-    this.FooterButton("Close", n"OnSSClose", this.m_panelWidth - 90.0, 90.0);
+    this.PlaceWidget(this.m_skinLabel, 32.0, 6.0 + this.m_gridHeight + 12.0, this.m_panelWidth - 142.0, 18.0);
+    this.FooterButton("Close", n"OnSSClose", this.m_panelWidth - 104.0, 70.0);
   }
 
   // A fast contextual reveal, not the standard half-second modal fade.

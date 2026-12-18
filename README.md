@@ -50,7 +50,7 @@ The titleless compact picker is anchored next to the selected tile, centers when
 space is limited, and does not dim the inventory. It preserves native notification
 scaling and uses the equipped tile height as its scale reference (313 x 98 weapon
 and 95 x 98 scope cells at the 1080p reference). The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The popup releases its whole widget tree on dismissal;
-only Close is outside the clipped-corner picker body. The applied or focused
+the Close control is right aligned beside the shared caption inside the opaque, vector-beveled picker body. It has a frame only on hover. The applied or focused
 finish name is shown in a shared caption below the grid. The V hint uses a literal keycap and the vanilla
 hint strip is temporarily hidden while the picker is open. It retains Codeware's
 modal notification input ownership: ordinary inventory arrow navigation is
