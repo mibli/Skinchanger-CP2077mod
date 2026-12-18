@@ -4327,8 +4327,6 @@ Items.SCPI_w_melee_dildo__second.scpInvIcon: "weapon_Preset_Dildo_Stout_None__Se
 
 Items.SCP_Preset_Achilles_Default__default.scpInvIcon: "scp_weapon_preset_achilles_default_default"
 
-Items.SCP_Preset_Achilles_Default__nash.scpInvIcon: "scp_weapon_preset_achilles_default_nash"
-
 Items.SCP_Preset_Achilles_Default__xmod2.scpInvIcon: "scp_weapon_preset_achilles_default_xmod2"
 
 Items.SCP_Preset_Achilles_Military__military1.scpInvIcon: "scp_weapon_preset_achilles_default_military1"
@@ -4346,8 +4344,6 @@ Items.SCP_Preset_Achilles_Nusa_White__nusa1.scpInvIcon: "scp_weapon_preset_achil
 Items.SCP_Preset_Achilles_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_achilles_default_pimp1"
 
 Items.SCP_Preset_Achilles_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_achilles_default_pimp2"
-
-Items.SCP_Preset_Ajax_Default__amazon.scpInvIcon: "scp_weapon_preset_ajax_default_amazon"
 
 Items.SCP_Preset_Ajax_Default__default.scpInvIcon: "scp_weapon_preset_ajax_default_default"
 
@@ -4389,8 +4385,6 @@ Items.SCP_Preset_Baseball_Bat_Default__basic_carbon.scpInvIcon: "scp_weapon_pres
 
 Items.SCP_Preset_Baseball_Bat_Default__basic_default.scpInvIcon: "scp_weapon_preset_baseball_bat_default_basic_default"
 
-Items.SCP_Preset_Baseball_Bat_Default__basic_gold2.scpInvIcon: "scp_weapon_preset_baseball_bat_default_basic_gold2"
-
 Items.SCP_Preset_Baseball_Bat_Default__basic_yellow.scpInvIcon: "scp_weapon_preset_baseball_bat_default_basic_yellow"
 
 Items.SCP_Preset_Baseball_Bat_Default__legendary.scpInvIcon: "scp_weapon_preset_baseball_bat_default_legendary"
@@ -4417,8 +4411,6 @@ Items.SCP_Preset_Baseball_Bat_Pimp__perfored_gold.scpInvIcon: "scp_weapon_preset
 
 Items.SCP_Preset_Baton_Alpha__alpha.scpInvIcon: "scp_weapon_preset_baton_alpha_alpha"
 
-Items.SCP_Preset_Baton_Alpha__alpha_murphy.scpInvIcon: "scp_weapon_preset_baton_alpha_alpha_murphy"
-
 Items.SCP_Preset_Baton_Beta__beta.scpInvIcon: "scp_weapon_preset_baton_alpha_beta"
 
 Items.SCP_Preset_Baton_Gamma__gamma.scpInvIcon: "scp_weapon_preset_baton_alpha_gamma"
@@ -4426,10 +4418,6 @@ Items.SCP_Preset_Baton_Gamma__gamma.scpInvIcon: "scp_weapon_preset_baton_alpha_g
 Items.SCP_Preset_Burya_Default__comrade.scpInvIcon: "scp_weapon_preset_burya_default_comrade"
 
 Items.SCP_Preset_Burya_Default__default.scpInvIcon: "scp_weapon_preset_burya_default_default"
-
-Items.SCP_Preset_Burya_Default__king.scpInvIcon: "scp_weapon25_preset_burya_default_king"
-
-Items.SCP_Preset_Burya_Default__soviet.scpInvIcon: "scp_weapon_preset_burya_default_soviet"
 
 Items.SCP_Preset_Burya_Military__military1.scpInvIcon: "scp_weapon_preset_burya_default_military1"
 
@@ -4446,8 +4434,6 @@ Items.SCP_Preset_Burya_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_burya_default_
 Items.SCP_Preset_Carnage_Default__default.scpInvIcon: "scp_weapon_preset_carnage_default_default"
 
 Items.SCP_Preset_Carnage_Default__edgerunner.scpInvIcon: "scp_weapon_preset_carnage_default_edgerunner"
-
-Items.SCP_Preset_Carnage_Default__mox.scpInvIcon: "scp_weapon_preset_carnage_default_mox"
 
 Items.SCP_Preset_Carnage_Military__military1.scpInvIcon: "scp_weapon_preset_carnage_default_military1"
 
@@ -4474,8 +4460,6 @@ Items.SCP_Preset_Chainsword_Neon__neon3.scpInvIcon: "scp_weapon_preset_chainswor
 Items.SCP_Preset_Chainsword_Pimp__neon2.scpInvIcon: "scp_weapon_preset_chainsword_default_neon2"
 
 Items.SCP_Preset_Chao_Default__default.scpInvIcon: "scp_weapon_preset_chao_default_default"
-
-Items.SCP_Preset_Chao_Default__vdbsmart.scpInvIcon: "scp_weapon_preset_chao_default_vdbsmart"
 
 Items.SCP_Preset_Chao_Military__military1.scpInvIcon: "scp_weapon_preset_chao_default_military1"
 
@@ -4513,8 +4497,6 @@ Items.SCP_Preset_Copperhead_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_base_copp
 
 Items.SCP_Preset_Copperhead_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_base_copperhead_pimp2"
 
-Items.SCP_Preset_Crowbar_Default__bunker.scpInvIcon: "scp_weapon_preset_crowbar_default_bunker"
-
 Items.SCP_Preset_Crowbar_Default__default.scpInvIcon: "scp_weapon_preset_crowbar_default_default"
 
 Items.SCP_Preset_Crusher_Default__amazon.scpInvIcon: "scp_weapon_preset_crusher_default_amazon"
@@ -4536,8 +4518,6 @@ Items.SCP_Preset_Crusher_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_crusher_defa
 Items.SCP_Preset_Crusher_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_crusher_default_pimp2"
 
 Items.SCP_Preset_Defender_Default__default.scpInvIcon: "scp_weapon_preset_defender_default_default"
-
-Items.SCP_Preset_Defender_Default__kurt.scpInvIcon: "scp_weapon_preset_defender_default_kurt"
 
 Items.SCP_Preset_Defender_Military__military1.scpInvIcon: "scp_weapon_preset_defender_default_military1"
 
@@ -4571,8 +4551,6 @@ Items.SCP_Preset_Dian_Trauma__trauma.scpInvIcon: "scp_weapon_preset_dian_default
 
 Items.SCP_Preset_Fanged_Axe_Default__default.scpInvIcon: "scp_weapon_preset_fanged_axe_default_default"
 
-Items.SCP_Preset_Fanged_Axe_Default__xmod2.scpInvIcon: "scp_weapon_preset_fanged_axe_default_xmod2"
-
 Items.SCP_Preset_Fanged_Axe_Military__neon2.scpInvIcon: "scp_weapon_preset_fanged_axe_default_neon2"
 
 Items.SCP_Preset_Fanged_Axe_Neon__neon1.scpInvIcon: "scp_weapon_preset_fanged_axe_default_neon1"
@@ -4598,8 +4576,6 @@ Items.SCP_Preset_Grad_Neon__neon2.scpInvIcon: "scp_weapon_preset_grad_default_ne
 Items.SCP_Preset_Grad_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_grad_default_pimp1"
 
 Items.SCP_Preset_Grad_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_grad_default_pimp2"
-
-Items.SCP_Preset_Grit_Default__amazon.scpInvIcon: "scp_weapon_preset_grit_default_amazon"
 
 Items.SCP_Preset_Grit_Default__default.scpInvIcon: "scp_weapon_preset_grit_default_default"
 
@@ -4665,10 +4641,6 @@ Items.SCP_Preset_Kanabo_Default__default.scpInvIcon: "scp_weapon_preset_kanabo_d
 
 Items.SCP_Preset_Kappa_Default__default.scpInvIcon: "scp_weapon_preset_kappa_default_default"
 
-Items.SCP_Preset_Kappa_Default__legendary2.scpInvIcon: "scp_weapon_preset_kappa_default_legendary2"
-
-Items.SCP_Preset_Kappa_Default__renegate.scpInvIcon: "scp_weapon_preset_kappa_default_renegate"
-
 Items.SCP_Preset_Kappa_Military__military1.scpInvIcon: "scp_weapon_preset_kappa_default_military1"
 
 Items.SCP_Preset_Kappa_Neon__legendary1.scpInvIcon: "scp_weapon_preset_kappa_default_legendary1"
@@ -4679,31 +4651,15 @@ Items.SCP_Preset_Kappa_Neon__neon2.scpInvIcon: "scp_weapon_preset_kappa_default_
 
 Items.SCP_Preset_Kappa_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_kappa_default_pimp1"
 
-Items.SCP_Preset_Katana_Default__01_thermal_blade.scpInvIcon: "scp_weapon_preset_katana_default_01_thermal_blade"
-
-Items.SCP_Preset_Katana_Default__02_takemura.scpInvIcon: "scp_weapon_preset_katana_default_02_takemura"
-
 Items.SCP_Preset_Katana_Default__03_default.scpInvIcon: "scp_weapon_preset_katana_default_03_default"
 
 Items.SCP_Preset_Katana_Default__03_military1.scpInvIcon: "scp_weapon_preset_katana_default_03_military1"
 
 Items.SCP_Preset_Katana_Default__03_military2.scpInvIcon: "scp_weapon_preset_katana_default_03_military2"
 
-Items.SCP_Preset_Katana_Default__03_thecocktailstick1.scpInvIcon: "scp_weapon_preset_katana_default_03_thecocktailstick1"
-
-Items.SCP_Preset_Katana_Default__03_tyger1.scpInvIcon: "scp_weapon_preset_katana_default_03_tyger1"
-
-Items.SCP_Preset_Katana_Default__03_tyger2.scpInvIcon: "scp_weapon_preset_katana_default_03_tyger2"
-
-Items.SCP_Preset_Katana_Default__04_default.scpInvIcon: "scp_weapon_preset_katana_default_04_default"
-
-Items.SCP_Preset_Katana_Default__Witcher_Katana.scpInvIcon: "scp_weapon_preset_katana_default_witcher_katana"
-
 Items.SCP_Preset_Katana_Default__Witcher_Sigil.scpInvIcon: "scp_weapon25_preset_katana_default_witcher_sigil"
 
 Items.SCP_Preset_Katana_Default__Witcher_sword_redplay.scpInvIcon: "scp_weapon_preset_katana_default_witcher_sword_redplay"
-
-Items.SCP_Preset_Katana_Default__wakako_katana.scpInvIcon: "scp_weapon_preset_katana_default_wakako_katana"
 
 Items.SCP_Preset_Katana_Military__01_default.scpInvIcon: "scp_weapon_preset_katana_default_01_default"
 
@@ -4724,8 +4680,6 @@ Items.SCP_Preset_Katana_Pimp_03__03_pimp2.scpInvIcon: "scp_weapon_preset_katana_
 Items.SCP_Preset_Katana_Pimp__01_pimp1.scpInvIcon: "scp_weapon_preset_katana_default_01_pimp1"
 
 Items.SCP_Preset_Kenshin_Default__default.scpInvIcon: "scp_weapon_preset_kenshin_default_default"
-
-Items.SCP_Preset_Kenshin_Default__frank.scpInvIcon: "scp_weapon_preset_kenshin_default_frank"
 
 Items.SCP_Preset_Kenshin_Default__maelstrom.scpInvIcon: "scp_weapon_preset_kenshin_default_maelstrom"
 
@@ -4787,10 +4741,6 @@ Items.SCP_Preset_Lexington_Default__default.scpInvIcon: "scp_weapon_preset_base_
 
 Items.SCP_Preset_Lexington_Default__dying_night.scpInvIcon: "scp_weapon_preset_base_lexington_dying_night"
 
-Items.SCP_Preset_Lexington_Default__rook.scpInvIcon: "scp_weapon_preset_base_lexington_rook"
-
-Items.SCP_Preset_Lexington_Default__wilson.scpInvIcon: "scp_weapon_preset_base_lexington_wilson"
-
 Items.SCP_Preset_Lexington_Krausser__krausser.scpInvIcon: "scp_weapon_preset_base_lexington_krausser"
 
 Items.SCP_Preset_Lexington_Military__military1.scpInvIcon: "scp_weapon_preset_base_lexington_military1"
@@ -4812,10 +4762,6 @@ Items.SCP_Preset_Lexington_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_base_lexin
 Items.SCP_Preset_Liberty_Default__default.scpInvIcon: "scp_weapon_preset_liberty_rogue_default"
 
 
-Items.SCP_Preset_Liberty_Default__padre.scpInvIcon: "scp_weapon_preset_liberty_rogue_padre"
-
-Items.SCP_Preset_Liberty_Default__rogue.scpInvIcon: "scp_weapon_preset_liberty_rogue_rogue"
-
 Items.SCP_Preset_Liberty_Default__yorinobu.scpInvIcon: "scp_weapon_preset_liberty_rogue_yorinobu"
 
 Items.SCP_Preset_Liberty_Military__military1.scpInvIcon: "scp_weapon_preset_liberty_rogue_military1"
@@ -4831,8 +4777,6 @@ Items.SCP_Preset_Liberty_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_liberty_rogu
 Items.SCP_Preset_Liberty_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_liberty_rogue_pimp2"
 
 Items.SCP_Preset_MA70_Default__default.scpInvIcon: "scp_weapon_preset_ma70_default_default"
-
-Items.SCP_Preset_MA70_Default__xmod2.scpInvIcon: "scp_weapon_preset_ma70_default_xmod2"
 
 Items.SCP_Preset_MA70_Neon__neon1.scpInvIcon: "scp_weapon_preset_ma70_default_neon1"
 
@@ -4882,10 +4826,6 @@ Items.SCP_Preset_Masamune_Trauma__trauma.scpInvIcon: "scp_weapon_preset_base_mas
 
 Items.SCP_Preset_Metel_Default__default.scpInvIcon: "scp_weapon_preset_metel_default_default"
 
-Items.SCP_Preset_Metel_Default__kurt.scpInvIcon: "scp_weapon_preset_metel_default_kurt"
-
-Items.SCP_Preset_Metel_Default__soviet.scpInvIcon: "scp_weapon_preset_metel_default_soviet"
-
 Items.SCP_Preset_Metel_Military__military1.scpInvIcon: "scp_weapon_preset_metel_default_military1"
 
 Items.SCP_Preset_Metel_Military__military2.scpInvIcon: "scp_weapon_preset_metel_default_military2"
@@ -4920,8 +4860,6 @@ Items.SCP_Preset_Nekomata_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_nekomata_de
 
 Items.SCP_Preset_Neurotoxin_Knife_Default__default.scpInvIcon: "scp_weapon_preset_combat_knife_default_default"
 
-Items.SCP_Preset_Neurotoxin_Knife_Default__neon2.scpInvIcon: "scp_weapon_preset_combat_knife_default_neon2"
-
 Items.SCP_Preset_Neurotoxin_Knife_Military__military1.scpInvIcon: "scp_weapon_preset_combat_knife_default_military1"
 
 Items.SCP_Preset_Neurotoxin_Knife_Military__military2.scpInvIcon: "scp_weapon_preset_combat_knife_default_military2"
@@ -4933,8 +4871,6 @@ Items.SCP_Preset_Neurotoxin_Knife_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_com
 Items.SCP_Preset_Neurotoxin_Knife_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_combat_knife_default_pimp2"
 
 Items.SCP_Preset_Nova_Default__default.scpInvIcon: "scp_weapon_preset_nova_default_default"
-
-Items.SCP_Preset_Nova_Default__doomdoom.scpInvIcon: "scp_weapon_preset_nova_default_doomdoom"
 
 Items.SCP_Preset_Nova_Default__russian_hitman.scpInvIcon: "scp_weapon_preset_nova_default_russian_hitman"
 
@@ -4972,8 +4908,6 @@ Items.SCP_Preset_Nue_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_nue_default_pimp
 
 Items.SCP_Preset_Omaha_Default__default.scpInvIcon: "scp_weapon_preset_omaha_default_default"
 
-Items.SCP_Preset_Omaha_Default__mox.scpInvIcon: "scp_weapon_preset_omaha_default_mox"
-
 Items.SCP_Preset_Omaha_Krausser__krausser.scpInvIcon: "scp_weapon_preset_omaha_default_krausser"
 
 Items.SCP_Preset_Omaha_Maelstrom__maelstrom.scpInvIcon: "scp_weapon_preset_omaha_default_maelstrom"
@@ -4994,11 +4928,7 @@ Items.SCP_Preset_Overture_Default__cassidy.scpInvIcon: "scp_weapon_preset_overtu
 
 Items.SCP_Preset_Overture_Default__default.scpInvIcon: "scp_weapon_preset_overture_default_default"
 
-Items.SCP_Preset_Overture_Default__kerry.scpInvIcon: "scp_weapon_preset_overture_default_kerry"
-
 Items.SCP_Preset_Overture_Default__river.scpInvIcon: "scp_weapon_preset_overture_default_river"
-
-Items.SCP_Preset_Overture_Default__rosco.scpInvIcon: "scp_weapon_preset_overture_default_rosco"
 
 Items.SCP_Preset_Overture_Military__military1.scpInvIcon: "scp_weapon_preset_overture_default_military1"
 
@@ -5032,8 +4962,6 @@ Items.SCP_Preset_Pozhar_Default__legendary.scpInvIcon: "scp_weapon_preset_pozhar
 
 Items.SCP_Preset_Pozhar_Default__legendary_painted.scpInvIcon: "scp_weapon_preset_pozhar_default_legendary_painted"
 
-Items.SCP_Preset_Pozhar_Default__soviet.scpInvIcon: "scp_weapon_preset_pozhar_default_soviet"
-
 Items.SCP_Preset_Pozhar_Military__military1.scpInvIcon: "scp_weapon_preset_pozhar_default_military1"
 
 Items.SCP_Preset_Pozhar_Military__military2.scpInvIcon: "scp_weapon_preset_pozhar_default_military2"
@@ -5066,8 +4994,6 @@ Items.SCP_Preset_Punk_Knife_Military__military1.scpInvIcon: "scp_weapon_preset_p
 
 Items.SCP_Preset_Punk_Knife_Military__military2.scpInvIcon: "scp_weapon_preset_punk_knife_default_military2"
 
-Items.SCP_Preset_Punk_Knife_Military__neon1.scpInvIcon: "scp_weapon_preset_punk_knife_default_neon1"
-
 Items.SCP_Preset_Punk_Knife_Neon__neon2.scpInvIcon: "scp_weapon_preset_punk_knife_default_neon2"
 
 Items.SCP_Preset_Punk_Knife_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_punk_knife_default_pimp1"
@@ -5075,8 +5001,6 @@ Items.SCP_Preset_Punk_Knife_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_punk_knif
 Items.SCP_Preset_Punk_Knife_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_punk_knife_default_pimp2"
 
 Items.SCP_Preset_Quasar_Default__default.scpInvIcon: "scp_weapon_preset_quasar_default_default"
-
-Items.SCP_Preset_Quasar_Default__gris_gris.scpInvIcon: "scp_weapon_preset_quasar_default_gris_gris"
 
 Items.SCP_Preset_Quasar_Military__military1.scpInvIcon: "scp_weapon_preset_quasar_default_military1"
 
@@ -5113,8 +5037,6 @@ Items.SCP_Preset_Saratoga_Neon__neon2.scpInvIcon: "scp_weapon_preset_saratoga_de
 Items.SCP_Preset_Saratoga_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_saratoga_default_pimp1"
 
 Items.SCP_Preset_Saratoga_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_saratoga_default_pimp2"
-
-Items.SCP_Preset_Satara_Default__brick.scpInvIcon: "scp_weapon_preset_satara_default_brick"
 
 Items.SCP_Preset_Satara_Default__default.scpInvIcon: "scp_weapon_preset_satara_default_default"
 
@@ -5198,8 +5120,6 @@ Items.SCP_Preset_Tactician_Default__2_default.scpInvIcon: "scp_weapon_preset_tac
 
 Items.SCP_Preset_Tactician_Default__default.scpInvIcon: "scp_weapon_preset_tactician_default_default"
 
-Items.SCP_Preset_Tactician_Default__dinovic.scpInvIcon: "scp_weapon_preset_tactician_default_dinovic"
-
 Items.SCP_Preset_Tactician_Default__headsman.scpInvIcon: "scp_weapon_preset_tactician_default_headsman"
 
 Items.SCP_Preset_Tactician_Krausser__krausser.scpInvIcon: "scp_weapon_preset_tactician_default_krausser"
@@ -5218,11 +5138,7 @@ Items.SCP_Preset_Tactician_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_tactician_
 
 Items.SCP_Preset_Tanto_Default__default.scpInvIcon: "scp_weapon_preset_tanto_default_default"
 
-Items.SCP_Preset_Tanto_Default__saburo.scpInvIcon: "scp_weapon_preset_tanto_default_saburo"
-
 Items.SCP_Preset_Testera_Default__default.scpInvIcon: "scp_weapon_preset_testera_default_default"
-
-Items.SCP_Preset_Testera_Default__fratricide.scpInvIcon: "scp_weapon_preset_testera_default_fratricide"
 
 Items.SCP_Preset_Testera_Military__military1.scpInvIcon: "scp_weapon_preset_testera_default_military1"
 
@@ -5240,8 +5156,6 @@ Items.SCP_Preset_Ticon_Default__default.scpInvIcon: "scp_weapon_preset_ticon_def
 
 Items.SCP_Preset_Ticon_Default__redplay_gwent.scpInvIcon: "scp_weapon_preset_ticon_default_redplay_gwent"
 
-Items.SCP_Preset_Ticon_Default__reed.scpInvIcon: "scp_weapon_preset_ticon_default_reed"
-
 Items.SCP_Preset_Ticon_Military__military1.scpInvIcon: "scp_weapon_preset_ticon_default_military1"
 
 Items.SCP_Preset_Ticon_Military__military2.scpInvIcon: "scp_weapon_preset_ticon_default_military2"
@@ -5258,13 +5172,9 @@ Items.SCP_Preset_Tire_Iron_Default__default.scpInvIcon: "scp_weapon_preset_tire_
 
 Items.SCP_Preset_Tomahawk_Default__default.scpInvIcon: "scp_weapon_preset_tomahawk_default_default"
 
-Items.SCP_Preset_Tomahawk_Default__voodoo_boys.scpInvIcon: "scp_weapon_preset_tomahawk_default_voodoo_boys"
-
 Items.SCP_Preset_Umbra_Default__default.scpInvIcon: "scp_weapon_preset_umbra_default_default"
 
 Items.SCP_Preset_Umbra_Default__legendary.scpInvIcon: "scp_weapon_preset_umbra_default_legendary"
-
-Items.SCP_Preset_Umbra_Default__paco.scpInvIcon: "scp_weapon_preset_umbra_default_paco"
 
 Items.SCP_Preset_Umbra_Military__military1.scpInvIcon: "scp_weapon_preset_umbra_default_military1"
 
@@ -5278,11 +5188,7 @@ Items.SCP_Preset_Umbra_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_umbra_default_
 
 Items.SCP_Preset_Umbra_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_umbra_default_pimp2"
 
-Items.SCP_Preset_Unity_Default__angelica.scpInvIcon: "scp_weapon_preset_v_unity_angelica"
-
 Items.SCP_Preset_Unity_Default__default.scpInvIcon: "scp_weapon_preset_v_unity_default"
-
-Items.SCP_Preset_Unity_Default__majesty.scpInvIcon: "scp_weapon_preset_v_unity_majesty"
 
 Items.SCP_Preset_Unity_Military__military1.scpInvIcon: "scp_weapon_preset_v_unity_military1"
 
@@ -5295,10 +5201,6 @@ Items.SCP_Preset_Unity_Neon__neon2.scpInvIcon: "scp_weapon_preset_v_unity_neon2"
 Items.SCP_Preset_Unity_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_v_unity_pimp1"
 
 Items.SCP_Preset_Unity_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_v_unity_pimp2"
-
-Items.SCP_Preset_Warden_Default__amazon.scpInvIcon: "scp_weapon_preset_warden_default_amazon"
-
-Items.SCP_Preset_Warden_Default__boris.scpInvIcon: "scp_weapon_preset_warden_default_boris"
 
 Items.SCP_Preset_Warden_Default__default.scpInvIcon: "scp_weapon_preset_warden_default_default"
 
@@ -5317,8 +5219,6 @@ Items.SCP_Preset_Warden_Pimp__pimp1.scpInvIcon: "scp_weapon_preset_warden_defaul
 Items.SCP_Preset_Warden_Pimp__pimp2.scpInvIcon: "scp_weapon_preset_warden_default_pimp2"
 
 Items.SCP_Preset_Yukimura_Default__default.scpInvIcon: "scp_weapon_preset_yukimura_default_default"
-
-Items.SCP_Preset_Yukimura_Default__kiji.scpInvIcon: "scp_weapon_preset_yukimura_default_kiji"
 
 Items.SCP_Preset_Yukimura_Default__skippy.scpInvIcon: "scp_weapon_preset_yukimura_default_skippy"
 

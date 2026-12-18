@@ -154,9 +154,13 @@ replacement are used. During pre-release cleanup, a retired SCP record is
 no longer selectable and missing saved donors fall back to the original.
 Modded donor records and legacy inventory records are not
 supported. In-game verification is still required for newly discovered
-donors; the live CET audit confirmed native Dex and SCP Dex had matching
-unique component/mesh/material signatures, so the regular SCP Dex record
-was removed. Shared assets and unverified iconic copies remain.
+donors. The pre-release cleanup retired the regular SCP Dex record and 50
+additional regular SCP records after matching live preview signatures and
+checking that the native replacements would remain selectable in the base
+catalogue. The other 33 matching pairs and 16 distinct pairs from the batch
+audit remain untouched. Unreferenced UIIcon aliases were removed; shared
+icons, iconic copies and compiled archives remain. See
+`tools/native-overlap-retired.tsv` for the retired record/donor pairs.
 
 For development, open inventory item mode with the picker closed and run
 `GetMod("SkinShaker").native_overlap_audit("start", 10)` to inspect the first

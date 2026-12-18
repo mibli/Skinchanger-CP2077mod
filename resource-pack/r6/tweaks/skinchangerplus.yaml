@@ -2967,11 +2967,6 @@ UIIcon.scp_weapon_preset_baton_alpha_alpha:
   atlasPartName: weapon_Preset_Baton_Alpha_None__Baton_Alpha
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons4.inkatlas
 
-UIIcon.scp_weapon_preset_baton_alpha_alpha_murphy:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Baton_Alpha_None__Murphy_Baton
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons4.inkatlas
-
 UIIcon.scp_weapon_preset_baton_alpha_beta:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Baton_Alpha_None__Baton_Beta
@@ -3137,11 +3132,6 @@ UIIcon.scp_weapon_preset_chao_default_pimp2:
   atlasPartName: preset_chao_default_pimp2
   atlasResourcePath: skinchangerplus\tiles179\tiles179_2.inkatlas
 
-UIIcon.scp_weapon_preset_chao_default_vdbsmart:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Chao_Default_None__VooDoo_Chao
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
-
 UIIcon.scp_weapon_preset_chefs_knife_default_default:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Chefs_Knife_Default_None__Default
@@ -3167,11 +3157,6 @@ UIIcon.scp_weapon_preset_combat_knife_default_neon1:
   atlasPartName: weapon_Preset_Combat_Knife_Default_None__Neon
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
 
-UIIcon.scp_weapon_preset_combat_knife_default_neon2:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Combat_Knife_Default_None__Neurotoxin_Knife_Iconic
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
-
 UIIcon.scp_weapon_preset_combat_knife_default_pimp1:
   $type: gamedataUIIcon_Record
   atlasPartName: preset_combat_knife_default_pimp1
@@ -3181,11 +3166,6 @@ UIIcon.scp_weapon_preset_combat_knife_default_pimp2:
   $type: gamedataUIIcon_Record
   atlasPartName: preset_combat_knife_default_pimp2
   atlasResourcePath: skinchangerplus\tiles179\tiles179_2.inkatlas
-
-UIIcon.scp_weapon_preset_crowbar_default_bunker:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Crowbar_Default_None__Bunker_Crowbar
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons1.inkatlas
 
 UIIcon.scp_weapon_preset_crowbar_default_default:
   $type: gamedataUIIcon_Record
@@ -3240,11 +3220,6 @@ UIIcon.scp_weapon_preset_crusher_default_pimp2:
 UIIcon.scp_weapon_preset_defender_default_default:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Defender_Default_None__Default
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons2.inkatlas
-
-UIIcon.scp_weapon_preset_defender_default_kurt:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Defender_Default_None__Kurt_Defender
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons2.inkatlas
 
 UIIcon.scp_weapon_preset_defender_default_military1:
@@ -3337,11 +3312,6 @@ UIIcon.scp_weapon_preset_fanged_axe_default_neon2:
   atlasPartName: weapon_Preset_Fanged_Axe_Default_None__Military
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
 
-UIIcon.scp_weapon_preset_fanged_axe_default_xmod2:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Fanged_Axe_Default_None__XMOD2
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
-
 UIIcon.scp_weapon_preset_grad_default_buck:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Grad_Default_None__Buck_Grad
@@ -3396,11 +3366,6 @@ UIIcon.scp_weapon_preset_grad_default_soviet:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Grad_Default_None__AirDrop_Weapon
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
-
-UIIcon.scp_weapon_preset_grit_default_amazon:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Grit_Default_None__Amazon
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons14.inkatlas
 
 UIIcon.scp_weapon_preset_grit_default_default:
   $type: gamedataUIIcon_Record
@@ -3902,11 +3867,6 @@ UIIcon.scp_weapon_preset_ma70_default_neon2:
   atlasPartName: preset_ma70_default_neon2
   atlasResourcePath: skinchangerplus\tiles179\tiles179_3.inkatlas
 
-UIIcon.scp_weapon_preset_ma70_default_xmod2:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_MA70_Default_None__XMOD2
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
-
 UIIcon.scp_weapon_preset_machete_borg_default_default:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Machete_Borg_Default_None__Default
@@ -4170,11 +4130,6 @@ UIIcon.scp_weapon_preset_omaha_default_military2:
   atlasPartName: preset_omaha_default_military2
   atlasResourcePath: skinchangerplus\tiles179\tiles179_3.inkatlas
 
-UIIcon.scp_weapon_preset_omaha_default_mox:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Omaha_Default_None__Suzie_Omaha
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons4.inkatlas
-
 UIIcon.scp_weapon_preset_omaha_default_neon1:
   $type: gamedataUIIcon_Record
   atlasPartName: preset_omaha_default_neon1
@@ -4385,11 +4340,6 @@ UIIcon.scp_weapon_preset_punk_knife_default_military2:
   atlasPartName: preset_punk_knife_default_military2
   atlasResourcePath: skinchangerplus\tiles179\tiles179_4.inkatlas
 
-UIIcon.scp_weapon_preset_punk_knife_default_neon1:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Punk_Knife_Default_None__Punk_Knife_Iconic
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
-
 UIIcon.scp_weapon_preset_punk_knife_default_neon2:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Punk_Knife_Default_None__Neon
@@ -4409,11 +4359,6 @@ UIIcon.scp_weapon_preset_quasar_default_default:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Quasar_Default_None__Default
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons1.inkatlas
-
-UIIcon.scp_weapon_preset_quasar_default_gris_gris:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Quasar_Default_None__Baron_Quasar
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons4.inkatlas
 
 UIIcon.scp_weapon_preset_quasar_default_military1:
   $type: gamedataUIIcon_Record
@@ -4502,11 +4447,6 @@ UIIcon.scp_weapon_preset_saratoga_default_shigure_2077:
 
 UIIcon.scp_weapon_preset_saratoga_default_shigure_default:
   $base: UIIcon.weapon_Preset_Saratoga_Default_None__Arasaka_2020
-
-UIIcon.scp_weapon_preset_satara_default_brick:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Satara_Default_None__Brick_Satara
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
 
 UIIcon.scp_weapon_preset_satara_default_default:
   $type: gamedataUIIcon_Record
@@ -4763,20 +4703,10 @@ UIIcon.scp_weapon_preset_tanto_default_default:
   atlasPartName: weapon_Preset_Tanto_Default_None__Default
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons1.inkatlas
 
-UIIcon.scp_weapon_preset_tanto_default_saburo:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Tanto_Default_None__Saburo_Katana
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
-
 UIIcon.scp_weapon_preset_testera_default_default:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Testera_Default_None__Default
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons2.inkatlas
-
-UIIcon.scp_weapon_preset_testera_default_fratricide:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Testera_Default_None__Nicolas_Testera
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons3.inkatlas
 
 UIIcon.scp_weapon_preset_testera_default_military1:
   $type: gamedataUIIcon_Record
@@ -4861,11 +4791,6 @@ UIIcon.scp_weapon_preset_tire_iron_default_default:
 UIIcon.scp_weapon_preset_tomahawk_default_default:
   $type: gamedataUIIcon_Record
   atlasPartName: weapon_Preset_Tomahawk_Default_None__Default
-  atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons2.inkatlas
-
-UIIcon.scp_weapon_preset_tomahawk_default_voodoo_boys:
-  $type: gamedataUIIcon_Record
-  atlasPartName: weapon_Preset_Tomahawk_Default_None__VooDoo_Melee
   atlasResourcePath: base\gameplay\gui\common\icons\items\item_icons2.inkatlas
 
 UIIcon.scp_weapon_preset_umbra_default_default:

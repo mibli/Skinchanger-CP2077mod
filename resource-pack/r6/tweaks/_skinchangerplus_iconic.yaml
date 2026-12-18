@@ -19,16 +19,6 @@ Items.SCP_Preset_Burya_Default__comrade.scpSkinIconPart: n"2001:preset_burya_def
 
 Items.SCP_Preset_Burya_Default__comrade.scpLookFrom: "Items.Preset_Burya_Comrade"
 
-Items.SCP_Preset_Burya_Default__king:
-  $base: Items.Preset_Burya_Default
-  visualTags: [ King_Gun ]
-  appearanceName: king
-  iconPath: scp_weapon25_preset_burya_default_king
-
-Items.SCP_Preset_Burya_Default__king.scpSkinIconPart: n"2100:preset_burya_default__king"
-
-Items.SCP_Preset_Burya_Default__king.scpLookFrom: "Items.Preset_Burya_King"
-
 Items.SCP_Preset_Copperhead_Default__genesis:
   $base: Items.Preset_Copperhead_Default
   visualTags: [ Genesis_Copperhead ]
@@ -79,16 +69,6 @@ Items.SCP_Preset_Pulsar_Default__buzzsaw.scpSkinIconPart: n"2007:preset_pulsar_d
 
 Items.SCP_Preset_Pulsar_Default__buzzsaw.scpLookFrom: "Items.Preset_Pulsar_Buzzsaw"
 
-Items.SCP_Preset_Tactician_Default__dinovic:
-  $base: Items.Preset_Tactician_Default
-  visualTags: [ Dino_Shotgun ]
-  appearanceName: dinovic
-  iconPath: scp_weapon_preset_tactician_default_dinovic
-
-Items.SCP_Preset_Tactician_Default__dinovic.scpSkinIconPart: n"2008:preset_tactician_default__dinovic"
-
-Items.SCP_Preset_Tactician_Default__dinovic.scpLookFrom: "Items.Preset_Tactician_Dino"
-
 Items.SCP_Preset_Tactician_Default__headsman:
   $base: Items.Preset_Tactician_Default
   visualTags: [ Headsman_Tactician ]
@@ -109,16 +89,6 @@ Items.SCP_Preset_Zhuo_Default__star_cannon.scpSkinIconPart: n"2009:preset_zhuo_d
 
 Items.SCP_Preset_Zhuo_Default__star_cannon.scpLookFrom: "Items.Preset_Zhuo_Eight_Star"
 
-Items.SCP_Preset_Achilles_Default__nash:
-  $base: Items.Preset_Achilles_Default
-  visualTags: [ Nash_Achilles ]
-  appearanceName: nash
-  iconPath: scp_weapon_preset_achilles_default_nash
-
-Items.SCP_Preset_Achilles_Default__nash.scpSkinIconPart: n"2000:preset_achilles_default__nash"
-
-Items.SCP_Preset_Achilles_Default__nash.scpLookFrom: "Items.Preset_Achilles_Nash"
-
 Items.SCP_Preset_Ashura_Default__ep1:
   $base: Items.Preset_Ashura_Default
   visualTags: [ Ashura_Twitch ]
@@ -129,16 +99,6 @@ Items.SCP_Preset_Ashura_Default__ep1.scpSkinIconPart: n"2000:preset_ashura_defau
 
 Items.SCP_Preset_Ashura_Default__ep1.scpLookFrom: "Items.Preset_Ashura_Twitch"
 
-Items.SCP_Preset_Baseball_Bat_Default__basic_gold2:
-  $base: Items.Preset_Baseball_Bat_Default
-  visualTags: [ Denny_Bat ]
-  appearanceName: basic_gold2
-  iconPath: scp_weapon_preset_baseball_bat_default_basic_gold2
-
-Items.SCP_Preset_Baseball_Bat_Default__basic_gold2.scpSkinIconPart: n"2001:preset_baseball_bat_default__basic_gold2"
-
-Items.SCP_Preset_Baseball_Bat_Default__basic_gold2.scpLookFrom: "Items.Preset_Baseball_Bat_Denny"
-
 Items.SCP_Preset_Carnage_Default__edgerunner:
   $base: Items.Preset_Carnage_Default
   visualTags: [ Edgerunners_Carnage ]
@@ -148,16 +108,6 @@ Items.SCP_Preset_Carnage_Default__edgerunner:
 Items.SCP_Preset_Carnage_Default__edgerunner.scpSkinIconPart: n"2001:preset_carnage_default__edgerunner"
 
 Items.SCP_Preset_Carnage_Default__edgerunner.scpLookFrom: "Items.Preset_Carnage_Edgerunners"
-
-Items.SCP_Preset_Carnage_Default__mox:
-  $base: Items.Preset_Carnage_Default
-  visualTags: [ Mox_Carnage ]
-  appearanceName: mox
-  iconPath: scp_weapon_preset_carnage_default_mox
-
-Items.SCP_Preset_Carnage_Default__mox.scpSkinIconPart: n"2001:preset_carnage_default__mox"
-
-Items.SCP_Preset_Carnage_Default__mox.scpLookFrom: "Items.Preset_Carnage_Mox"
 
 Items.SCP_Preset_Grad_Default__buck:
   $base: Items.Preset_Grad_Default
@@ -179,86 +129,6 @@ Items.SCP_Preset_Grad_Default__panam.scpSkinIconPart: n"2002:preset_grad_default
 
 Items.SCP_Preset_Grad_Default__panam.scpLookFrom: "Items.Preset_Grad_Panam"
 
-Items.SCP_Preset_Katana_Default__03_thecocktailstick1:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Cocktail_Stick ]
-  appearanceName: 03_thecocktailstick1
-  iconPath: scp_weapon_preset_katana_default_03_thecocktailstick1
-
-Items.SCP_Preset_Katana_Default__03_thecocktailstick1.scpSkinIconPart: n"2003:preset_katana_default__03_thecocktailstick1"
-
-Items.SCP_Preset_Katana_Default__03_thecocktailstick1.scpLookFrom: "Items.Preset_Katana_Cocktail"
-
-Items.SCP_Preset_Katana_Default__01_thermal_blade:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Thermal_Katana ]
-  appearanceName: 01_thermal_blade
-  iconPath: scp_weapon_preset_katana_default_01_thermal_blade
-
-Items.SCP_Preset_Katana_Default__01_thermal_blade.scpSkinIconPart: n"2003:preset_katana_default__01_thermal_blade"
-
-Items.SCP_Preset_Katana_Default__01_thermal_blade.scpLookFrom: "Items.Preset_Katana_E3"
-
-Items.SCP_Preset_Katana_Default__Witcher_Katana:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Witcher_Katana ]
-  appearanceName: Witcher_Katana
-  iconPath: scp_weapon_preset_katana_default_witcher_katana
-
-Items.SCP_Preset_Katana_Default__Witcher_Katana.scpSkinIconPart: n"2004:preset_katana_default__witcher_katana"
-
-Items.SCP_Preset_Katana_Default__Witcher_Katana.scpLookFrom: "Items.Preset_Katana_GoG"
-
-Items.SCP_Preset_Katana_Default__03_tyger2:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Hiromi_Katana ]
-  appearanceName: 03_tyger2
-  iconPath: scp_weapon_preset_katana_default_03_tyger2
-
-Items.SCP_Preset_Katana_Default__03_tyger2.scpSkinIconPart: n"2003:preset_katana_default__03_tyger2"
-
-Items.SCP_Preset_Katana_Default__03_tyger2.scpLookFrom: "Items.Preset_Katana_Hiromi"
-
-Items.SCP_Preset_Katana_Default__04_default:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Saburo_Katana ]
-  appearanceName: 04_default
-  iconPath: scp_weapon_preset_katana_default_04_default
-
-Items.SCP_Preset_Katana_Default__04_default.scpSkinIconPart: n"2004:preset_katana_default__04_default"
-
-Items.SCP_Preset_Katana_Default__04_default.scpLookFrom: "Items.Preset_Katana_Saburo"
-
-Items.SCP_Preset_Katana_Default__03_tyger1:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Surgeon_Katana ]
-  appearanceName: 03_tyger1
-  iconPath: scp_weapon_preset_katana_default_03_tyger1
-
-Items.SCP_Preset_Katana_Default__03_tyger1.scpSkinIconPart: n"2003:preset_katana_default__03_tyger1"
-
-Items.SCP_Preset_Katana_Default__03_tyger1.scpLookFrom: "Items.Preset_Katana_Surgeon"
-
-Items.SCP_Preset_Katana_Default__02_takemura:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Takemura_Katana ]
-  appearanceName: 02_takemura
-  iconPath: scp_weapon_preset_katana_default_02_takemura
-
-Items.SCP_Preset_Katana_Default__02_takemura.scpSkinIconPart: n"2003:preset_katana_default__02_takemura"
-
-Items.SCP_Preset_Katana_Default__02_takemura.scpLookFrom: "Items.Preset_Katana_Takemura"
-
-Items.SCP_Preset_Katana_Default__wakako_katana:
-  $base: Items.Preset_Katana_Default
-  visualTags: [ Wakako_Katana ]
-  appearanceName: wakako_katana
-  iconPath: scp_weapon_preset_katana_default_wakako_katana
-
-Items.SCP_Preset_Katana_Default__wakako_katana.scpSkinIconPart: n"2004:preset_katana_default__wakako_katana"
-
-Items.SCP_Preset_Katana_Default__wakako_katana.scpLookFrom: "Items.Preset_Katana_Wakako"
-
 Items.SCP_Preset_Katana_Default__Witcher_Sigil:
   $base: Items.Preset_Katana_Default
   visualTags: [ Witcher_Sigil ]
@@ -268,16 +138,6 @@ Items.SCP_Preset_Katana_Default__Witcher_Sigil:
 Items.SCP_Preset_Katana_Default__Witcher_Sigil.scpSkinIconPart: n"2100:preset_katana_default__witcher_sigil"
 
 Items.SCP_Preset_Katana_Default__Witcher_Sigil.scpLookFrom: "Items.Preset_Sword_Sihil"
-
-Items.SCP_Preset_Kenshin_Default__frank:
-  $base: Items.Preset_Kenshin_Default
-  visualTags: [ Frank_Kenshin ]
-  appearanceName: frank
-  iconPath: scp_weapon_preset_kenshin_default_frank
-
-Items.SCP_Preset_Kenshin_Default__frank.scpSkinIconPart: n"2004:preset_kenshin_default__frank"
-
-Items.SCP_Preset_Kenshin_Default__frank.scpLookFrom: "Items.Preset_Kenshin_Frank"
 
 Items.SCP_Preset_Kenshin_Default__maelstrom:
   $base: Items.Preset_Kenshin_Default
@@ -299,16 +159,6 @@ Items.SCP_Preset_Knife_Default__scorpion.scpSkinIconPart: n"2004:preset_knife_de
 
 Items.SCP_Preset_Knife_Default__scorpion.scpLookFrom: "Items.Preset_Knife_Stinger"
 
-Items.SCP_Preset_Lexington_Default__wilson:
-  $base: Items.Preset_Lexington_Default
-  visualTags: [ Competition_Lexington ]
-  appearanceName: wilson
-  iconPath: scp_weapon_preset_base_lexington_wilson
-
-Items.SCP_Preset_Lexington_Default__wilson.scpSkinIconPart: n"2000:preset_base_lexington__wilson"
-
-Items.SCP_Preset_Lexington_Default__wilson.scpLookFrom: "Items.Preset_Lexington_Shooting_Competition"
-
 Items.SCP_Preset_Lexington_Default__dying_night:
   $base: Items.Preset_Lexington_Default
   visualTags: [ Wilson_Lexington ]
@@ -318,26 +168,6 @@ Items.SCP_Preset_Lexington_Default__dying_night:
 Items.SCP_Preset_Lexington_Default__dying_night.scpSkinIconPart: n"2000:preset_base_lexington__dying_night"
 
 Items.SCP_Preset_Lexington_Default__dying_night.scpLookFrom: "Items.Preset_Lexington_Wilson"
-
-Items.SCP_Preset_Liberty_Default__padre:
-  $base: Items.Preset_Liberty_Default
-  visualTags: [ Padre_Pistol ]
-  appearanceName: padre
-  iconPath: scp_weapon_preset_liberty_rogue_padre
-
-Items.SCP_Preset_Liberty_Default__padre.scpSkinIconPart: n"2005:preset_liberty_rogue__padre"
-
-Items.SCP_Preset_Liberty_Default__padre.scpLookFrom: "Items.Preset_Liberty_Padre"
-
-Items.SCP_Preset_Liberty_Default__rogue:
-  $base: Items.Preset_Liberty_Default
-  visualTags: [ Rogue_Liberty ]
-  appearanceName: rogue
-  iconPath: scp_weapon_preset_liberty_rogue_rogue
-
-Items.SCP_Preset_Liberty_Default__rogue.scpSkinIconPart: n"2005:preset_liberty_rogue__rogue"
-
-Items.SCP_Preset_Liberty_Default__rogue.scpLookFrom: "Items.Preset_Liberty_Rogue"
 
 Items.SCP_Preset_Liberty_Default__yorinobu:
   $base: Items.Preset_Liberty_Default
@@ -359,26 +189,6 @@ Items.SCP_Preset_Masamune_Default__afterlife.scpSkinIconPart: n"2000:preset_base
 
 Items.SCP_Preset_Masamune_Default__afterlife.scpLookFrom: "Items.Preset_Masamune_Rogue"
 
-Items.SCP_Preset_Neurotoxin_Knife_Default__neon2:
-  $base: Items.Preset_Neurotoxin_Knife_Default
-  visualTags: [ Neurotoxin_Knife_Iconic ]
-  appearanceName: neon2
-  iconPath: scp_weapon_preset_combat_knife_default_neon2
-
-Items.SCP_Preset_Neurotoxin_Knife_Default__neon2.scpSkinIconPart: n"2002:preset_combat_knife_default__neon2"
-
-Items.SCP_Preset_Neurotoxin_Knife_Default__neon2.scpLookFrom: "Items.Preset_Neurotoxin_Knife_Iconic"
-
-Items.SCP_Preset_Nova_Default__doomdoom:
-  $base: Items.Preset_Nova_Default
-  visualTags: [ Doom_Doom_Nova ]
-  appearanceName: doomdoom
-  iconPath: scp_weapon_preset_nova_default_doomdoom
-
-Items.SCP_Preset_Nova_Default__doomdoom.scpSkinIconPart: n"2006:preset_nova_default__doomdoom"
-
-Items.SCP_Preset_Nova_Default__doomdoom.scpLookFrom: "Items.Preset_Nova_Doom_Doom"
-
 Items.SCP_Preset_Nue_Default__fingers:
   $base: Items.Preset_Nue_Default
   visualTags: [ Fingers_Nue ]
@@ -388,16 +198,6 @@ Items.SCP_Preset_Nue_Default__fingers:
 Items.SCP_Preset_Nue_Default__fingers.scpSkinIconPart: n"2006:preset_nue_default__fingers"
 
 Items.SCP_Preset_Nue_Default__fingers.scpLookFrom: "Items.Preset_Nue_Maiko"
-
-Items.SCP_Preset_Omaha_Default__mox:
-  $base: Items.Preset_Omaha_Default
-  visualTags: [ Suzie_Omaha ]
-  appearanceName: mox
-  iconPath: scp_weapon_preset_omaha_default_mox
-
-Items.SCP_Preset_Omaha_Default__mox.scpSkinIconPart: n"2006:preset_omaha_default__mox"
-
-Items.SCP_Preset_Omaha_Default__mox.scpLookFrom: "Items.Preset_Omaha_Suzie"
 
 Items.SCP_Preset_Overture_Default__cassidy:
   $base: Items.Preset_Overture_Default
@@ -409,16 +209,6 @@ Items.SCP_Preset_Overture_Default__cassidy.scpSkinIconPart: n"2006:preset_overtu
 
 Items.SCP_Preset_Overture_Default__cassidy.scpLookFrom: "Items.Preset_Overture_Cassidy"
 
-Items.SCP_Preset_Overture_Default__kerry:
-  $base: Items.Preset_Overture_Default
-  visualTags: [ Kerry_Overture ]
-  appearanceName: kerry
-  iconPath: scp_weapon_preset_overture_default_kerry
-
-Items.SCP_Preset_Overture_Default__kerry.scpSkinIconPart: n"2006:preset_overture_default__kerry"
-
-Items.SCP_Preset_Overture_Default__kerry.scpLookFrom: "Items.Preset_Overture_Kerry"
-
 Items.SCP_Preset_Overture_Default__river:
   $base: Items.Preset_Overture_Default
   visualTags: [ River_Overture ]
@@ -428,16 +218,6 @@ Items.SCP_Preset_Overture_Default__river:
 Items.SCP_Preset_Overture_Default__river.scpSkinIconPart: n"2006:preset_overture_default__river"
 
 Items.SCP_Preset_Overture_Default__river.scpLookFrom: "Items.Preset_Overture_River"
-
-Items.SCP_Preset_Punk_Knife_Military__neon1:
-  $base: Items.Preset_Punk_Knife_Military
-  visualTags: [ Punk_Knife_Iconic ]
-  appearanceName: neon1
-  iconPath: scp_weapon_preset_punk_knife_default_neon1
-
-Items.SCP_Preset_Punk_Knife_Military__neon1.scpSkinIconPart: n"2007:preset_punk_knife_default__neon1"
-
-Items.SCP_Preset_Punk_Knife_Military__neon1.scpLookFrom: "Items.Preset_Punk_Knife_Iconic"
 
 Items.SCP_Preset_Saratoga_Default__maelstrom:
   $base: Items.Preset_Saratoga_Default
@@ -478,26 +258,6 @@ Items.SCP_Preset_Sidewinder_Default__divided_ws:
 Items.SCP_Preset_Sidewinder_Default__divided_ws.scpSkinIconPart: n"2008:preset_sidewinder_default__divided_ws"
 
 Items.SCP_Preset_Sidewinder_Default__divided_ws.scpLookFrom: "Items.Preset_Sidewinder_Divided"
-
-Items.SCP_Preset_Tanto_Default__saburo:
-  $base: Items.Preset_Tanto_Default
-  visualTags: [ Saburo_Katana ]
-  appearanceName: saburo
-  iconPath: scp_weapon_preset_tanto_default_saburo
-
-Items.SCP_Preset_Tanto_Default__saburo.scpSkinIconPart: n"2008:preset_tanto_default__saburo"
-
-Items.SCP_Preset_Tanto_Default__saburo.scpLookFrom: "Items.Preset_Tanto_Saburo"
-
-Items.SCP_Preset_Yukimura_Default__kiji:
-  $base: Items.Preset_Yukimura_Default
-  visualTags: [ Kiji_Yukimura ]
-  appearanceName: kiji
-  iconPath: scp_weapon_preset_yukimura_default_kiji
-
-Items.SCP_Preset_Yukimura_Default__kiji.scpSkinIconPart: n"2009:preset_yukimura_default__kiji"
-
-Items.SCP_Preset_Yukimura_Default__kiji.scpLookFrom: "Items.Preset_Yukimura_Kiji"
 
 Items.SCP_Preset_Yukimura_Default__skippy:
   $base: Items.Preset_Yukimura_Default

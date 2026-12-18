@@ -1,26 +1,6 @@
 # Skin Shaker shared appearance resources. No legacy bonus recipes or vanilla item overrides.
 $dlc: EP1
 
-Items.SCP_Preset_Ajax_Default__amazon:
-  $base: Items.Preset_Ajax_Default
-  visualTags: [ Amazon ]
-  appearanceName: amazon
-  iconPath: scp_weapon_preset_ajax_default_amazon
-
-Items.SCP_Preset_Ajax_Default__amazon.scpSkinIconPart: n"2000:preset_ajax_default__amazon"
-
-Items.SCP_Preset_Ajax_Default__amazon.scpLookFrom: "Items.Preset_Ajax_Amazon"
-
-Items.SCP_Preset_Burya_Default__soviet:
-  $base: Items.Preset_Burya_Default
-  visualTags: [ AirDrop_Weapon ]
-  appearanceName: soviet
-  iconPath: scp_weapon_preset_burya_default_soviet
-
-Items.SCP_Preset_Burya_Default__soviet.scpSkinIconPart: n"2001:preset_burya_default__soviet"
-
-Items.SCP_Preset_Burya_Default__soviet.scpLookFrom: "Items.Preset_Burya_AirDrop"
-
 Items.SCP_Preset_Nekomata_Default__amazon:
   $base: Items.Preset_Nekomata_Default
   visualTags: [ Amazon ]
@@ -61,16 +41,6 @@ Items.SCP_Preset_Baseball_Bat_Default__lina_malina.scpSkinIconPart: n"2001:prese
 
 Items.SCP_Preset_Baseball_Bat_Default__lina_malina.scpLookFrom: "Items.Preset_Baseball_Bat_Malina"
 
-Items.SCP_Preset_Baton_Alpha__alpha_murphy:
-  $base: Items.Preset_Baton_Alpha
-  visualTags: [ Murphy_Baton ]
-  appearanceName: alpha_murphy
-  iconPath: scp_weapon_preset_baton_alpha_alpha_murphy
-
-Items.SCP_Preset_Baton_Alpha__alpha_murphy.scpSkinIconPart: n"2001:preset_baton_alpha__alpha_murphy"
-
-Items.SCP_Preset_Baton_Alpha__alpha_murphy.scpLookFrom: "Items.Preset_Baton_Murphy"
-
 Items.SCP_Preset_Chainsword_Default__neon4:
   $base: Items.Preset_Chainsword_Default
   visualTags: [ Legendary ]
@@ -81,26 +51,6 @@ Items.SCP_Preset_Chainsword_Default__neon4.scpSkinIconPart: n"2001:preset_chains
 
 Items.SCP_Preset_Chainsword_Default__neon4.scpLookFrom: "Items.Preset_Chainsword_Legendary"
 
-Items.SCP_Preset_Chao_Default__vdbsmart:
-  $base: Items.Preset_Chao_Default
-  visualTags: [ VooDoo_Chao ]
-  appearanceName: vdbsmart
-  iconPath: scp_weapon_preset_chao_default_vdbsmart
-
-Items.SCP_Preset_Chao_Default__vdbsmart.scpSkinIconPart: n"2001:preset_chao_default__vdbsmart"
-
-Items.SCP_Preset_Chao_Default__vdbsmart.scpLookFrom: "Items.Preset_Chao_VooDoo"
-
-Items.SCP_Preset_Crowbar_Default__bunker:
-  $base: Items.Preset_Crowbar_Default
-  visualTags: [ Bunker_Crowbar ]
-  appearanceName: bunker
-  iconPath: scp_weapon_preset_crowbar_default_bunker
-
-Items.SCP_Preset_Crowbar_Default__bunker.scpSkinIconPart: n"2002:preset_crowbar_default__bunker"
-
-Items.SCP_Preset_Crowbar_Default__bunker.scpLookFrom: "Items.Preset_Crowbar_Bunker"
-
 Items.SCP_Preset_Crusher_Default__amazon:
   $base: Items.Preset_Crusher_Default
   visualTags: [ Amazon ]
@@ -110,26 +60,6 @@ Items.SCP_Preset_Crusher_Default__amazon:
 Items.SCP_Preset_Crusher_Default__amazon.scpSkinIconPart: n"2002:preset_crusher_default__amazon"
 
 Items.SCP_Preset_Crusher_Default__amazon.scpLookFrom: "Items.Preset_Crusher_Amazon"
-
-Items.SCP_Preset_Defender_Default__kurt:
-  $base: Items.Preset_Defender_Default
-  visualTags: [ Kurt_Defender ]
-  appearanceName: kurt
-  iconPath: scp_weapon_preset_defender_default_kurt
-
-Items.SCP_Preset_Defender_Default__kurt.scpSkinIconPart: n"2002:preset_defender_default__kurt"
-
-Items.SCP_Preset_Defender_Default__kurt.scpLookFrom: "Items.Preset_Defender_Kurt"
-
-Items.SCP_Preset_Fanged_Axe_Default__xmod2:
-  $base: Items.Preset_Fanged_Axe_Default
-  visualTags: [ XMOD2 ]
-  appearanceName: xmod2
-  iconPath: scp_weapon_preset_fanged_axe_default_xmod2
-
-Items.SCP_Preset_Fanged_Axe_Default__xmod2.scpSkinIconPart: n"2002:preset_fanged_axe_default__xmod2"
-
-Items.SCP_Preset_Fanged_Axe_Default__xmod2.scpLookFrom: "Items.Preset_Fanged_Axe_Collectible"
 
 Items.SCP_Preset_Grad_Default__soviet:
   $base: Items.Preset_Grad_Default
@@ -151,16 +81,6 @@ Items.SCP_Preset_Grad_Default__scav.scpSkinIconPart: n"2002:preset_grad_default_
 
 Items.SCP_Preset_Grad_Default__scav.scpLookFrom: "Items.Preset_Grad_Scav"
 
-Items.SCP_Preset_Grit_Default__amazon:
-  $base: Items.Preset_Grit_Default
-  visualTags: [ Amazon ]
-  appearanceName: amazon
-  iconPath: scp_weapon_preset_grit_default_amazon
-
-Items.SCP_Preset_Grit_Default__amazon.scpSkinIconPart: n"2003:preset_grit_default__amazon"
-
-Items.SCP_Preset_Grit_Default__amazon.scpLookFrom: "Items.Preset_Grit_Amazon"
-
 Items.SCP_Preset_Guillotine_Default__legendary:
   $base: Items.Preset_Guillotine_Default
   visualTags: [ Legendary ]
@@ -170,26 +90,6 @@ Items.SCP_Preset_Guillotine_Default__legendary:
 Items.SCP_Preset_Guillotine_Default__legendary.scpSkinIconPart: n"2003:preset_guillotine_default__legendary"
 
 Items.SCP_Preset_Guillotine_Default__legendary.scpLookFrom: "Items.Preset_Guillotine_Collectible"
-
-Items.SCP_Preset_Kappa_Default__renegate:
-  $base: Items.Preset_Kappa_Default
-  visualTags: [ George_Kappa ]
-  appearanceName: renegate
-  iconPath: scp_weapon_preset_kappa_default_renegate
-
-Items.SCP_Preset_Kappa_Default__renegate.scpSkinIconPart: n"2003:preset_kappa_default__renegate"
-
-Items.SCP_Preset_Kappa_Default__renegate.scpLookFrom: "Items.Preset_Kappa_George"
-
-Items.SCP_Preset_Kappa_Default__legendary2:
-  $base: Items.Preset_Kappa_Default
-  visualTags: [ Legendary ]
-  appearanceName: legendary2
-  iconPath: scp_weapon_preset_kappa_default_legendary2
-
-Items.SCP_Preset_Kappa_Default__legendary2.scpSkinIconPart: n"2003:preset_kappa_default__legendary2"
-
-Items.SCP_Preset_Kappa_Default__legendary2.scpLookFrom: "Items.Preset_Kappa_Legendary"
 
 Items.SCP_Preset_Katana_Default__Witcher_sword_redplay:
   $base: Items.Preset_Katana_Default
@@ -241,26 +141,6 @@ Items.SCP_Preset_Kyubi_Default__nusa.scpSkinIconPart: n"2005:preset_kyubi_defaul
 
 Items.SCP_Preset_Kyubi_Default__nusa.scpLookFrom: "Items.Preset_Kyubi_Myers"
 
-Items.SCP_Preset_Lexington_Default__rook:
-  $base: Items.Preset_Lexington_Default
-  visualTags: [ Rook_Lexington ]
-  appearanceName: rook
-  iconPath: scp_weapon_preset_base_lexington_rook
-
-Items.SCP_Preset_Lexington_Default__rook.scpSkinIconPart: n"2000:preset_base_lexington__rook"
-
-Items.SCP_Preset_Lexington_Default__rook.scpLookFrom: "Items.Preset_Lexington_Rook"
-
-Items.SCP_Preset_MA70_Default__xmod2:
-  $base: Items.Preset_MA70_Default
-  visualTags: [ XMOD2 ]
-  appearanceName: xmod2
-  iconPath: scp_weapon_preset_ma70_default_xmod2
-
-Items.SCP_Preset_MA70_Default__xmod2.scpSkinIconPart: n"2005:preset_ma70_default__xmod2"
-
-Items.SCP_Preset_MA70_Default__xmod2.scpLookFrom: "Items.Preset_MA70_Collectible"
-
 Items.SCP_Preset_Machete_Borg_Default__neon2:
   $base: Items.Preset_Machete_Borg_Default
   visualTags: [ AirDrop_Weapon ]
@@ -270,26 +150,6 @@ Items.SCP_Preset_Machete_Borg_Default__neon2:
 Items.SCP_Preset_Machete_Borg_Default__neon2.scpSkinIconPart: n"2005:preset_machete_borg_default__neon2"
 
 Items.SCP_Preset_Machete_Borg_Default__neon2.scpLookFrom: "Items.Preset_Machete_Borg_AirDrop"
-
-Items.SCP_Preset_Metel_Default__soviet:
-  $base: Items.Preset_Metel_Default
-  visualTags: [ AirDrop_Weapon ]
-  appearanceName: soviet
-  iconPath: scp_weapon_preset_metel_default_soviet
-
-Items.SCP_Preset_Metel_Default__soviet.scpSkinIconPart: n"2005:preset_metel_default__soviet"
-
-Items.SCP_Preset_Metel_Default__soviet.scpLookFrom: "Items.Preset_Metel_AirDrop"
-
-Items.SCP_Preset_Metel_Default__kurt:
-  $base: Items.Preset_Metel_Default
-  visualTags: [ Kurtz_Metel ]
-  appearanceName: kurt
-  iconPath: scp_weapon_preset_metel_default_kurt
-
-Items.SCP_Preset_Metel_Default__kurt.scpSkinIconPart: n"2005:preset_metel_default__kurt"
-
-Items.SCP_Preset_Metel_Default__kurt.scpLookFrom: "Items.Preset_Metel_Kurt"
 
 Items.SCP_Preset_Nova_Default__russian_hitman:
   $base: Items.Preset_Nova_Default
@@ -311,26 +171,6 @@ Items.SCP_Preset_Nue_Default__neon1.scpSkinIconPart: n"2006:preset_nue_default__
 
 Items.SCP_Preset_Nue_Default__neon1.scpLookFrom: "Items.Preset_Nue_Bree"
 
-Items.SCP_Preset_Overture_Default__rosco:
-  $base: Items.Preset_Overture_Default
-  visualTags: [ Dodger_Overture ]
-  appearanceName: rosco
-  iconPath: scp_weapon_preset_overture_default_rosco
-
-Items.SCP_Preset_Overture_Default__rosco.scpSkinIconPart: n"2006:preset_overture_default__rosco"
-
-Items.SCP_Preset_Overture_Default__rosco.scpLookFrom: "Items.Preset_Overture_Dodger"
-
-Items.SCP_Preset_Pozhar_Default__soviet:
-  $base: Items.Preset_Pozhar_Default
-  visualTags: [ AirDrop_Weapon ]
-  appearanceName: soviet
-  iconPath: scp_weapon_preset_pozhar_default_soviet
-
-Items.SCP_Preset_Pozhar_Default__soviet.scpSkinIconPart: n"2007:preset_pozhar_default__soviet"
-
-Items.SCP_Preset_Pozhar_Default__soviet.scpLookFrom: "Items.Preset_Pozhar_AirDrop"
-
 Items.SCP_Preset_Pozhar_Default__legendary:
   $base: Items.Preset_Pozhar_Default
   visualTags: [ Legendary ]
@@ -351,26 +191,6 @@ Items.SCP_Preset_Pozhar_Default__legendary_painted.scpSkinIconPart: n"2007:prese
 
 Items.SCP_Preset_Pozhar_Default__legendary_painted.scpLookFrom: "Items.Preset_Pozhar_Legendary"
 
-Items.SCP_Preset_Quasar_Default__gris_gris:
-  $base: Items.Preset_Quasar_Default
-  visualTags: [ Baron_Quasar ]
-  appearanceName: gris_gris
-  iconPath: scp_weapon_preset_quasar_default_gris_gris
-
-Items.SCP_Preset_Quasar_Default__gris_gris.scpSkinIconPart: n"2007:preset_quasar_default__gris_gris"
-
-Items.SCP_Preset_Quasar_Default__gris_gris.scpLookFrom: "Items.Preset_Quasar_Baron"
-
-Items.SCP_Preset_Satara_Default__brick:
-  $base: Items.Preset_Satara_Default
-  visualTags: [ Brick_Satara ]
-  appearanceName: brick
-  iconPath: scp_weapon_preset_satara_default_brick
-
-Items.SCP_Preset_Satara_Default__brick.scpSkinIconPart: n"2007:preset_satara_default__brick"
-
-Items.SCP_Preset_Satara_Default__brick.scpLookFrom: "Items.Preset_Satara_Brick"
-
 Items.SCP_Preset_Senkoh_Default__legendary:
   $base: Items.Preset_Senkoh_Default
   visualTags: [ Legendary ]
@@ -380,16 +200,6 @@ Items.SCP_Preset_Senkoh_Default__legendary:
 Items.SCP_Preset_Senkoh_Default__legendary.scpSkinIconPart: n"2007:preset_senkoh_default__legendary"
 
 Items.SCP_Preset_Senkoh_Default__legendary.scpLookFrom: "Items.Preset_Senkoh_Prototype"
-
-Items.SCP_Preset_Testera_Default__fratricide:
-  $base: Items.Preset_Testera_Default
-  visualTags: [ Nicolas_Testera ]
-  appearanceName: fratricide
-  iconPath: scp_weapon_preset_testera_default_fratricide
-
-Items.SCP_Preset_Testera_Default__fratricide.scpSkinIconPart: n"2008:preset_testera_default__fratricide"
-
-Items.SCP_Preset_Testera_Default__fratricide.scpLookFrom: "Items.Preset_Testera_Nicolas"
 
 Items.SCP_Preset_Ticon_Default__redplay_gwent:
   $base: Items.Preset_Ticon_Default
@@ -401,26 +211,6 @@ Items.SCP_Preset_Ticon_Default__redplay_gwent.scpSkinIconPart: n"2008:preset_tic
 
 Items.SCP_Preset_Ticon_Default__redplay_gwent.scpLookFrom: "Items.Preset_Ticon_Gwent"
 
-Items.SCP_Preset_Ticon_Default__reed:
-  $base: Items.Preset_Ticon_Default
-  visualTags: [ Reed_Ticon ]
-  appearanceName: reed
-  iconPath: scp_weapon_preset_ticon_default_reed
-
-Items.SCP_Preset_Ticon_Default__reed.scpSkinIconPart: n"2008:preset_ticon_default__reed"
-
-Items.SCP_Preset_Ticon_Default__reed.scpLookFrom: "Items.Preset_Ticon_Reed"
-
-Items.SCP_Preset_Umbra_Default__paco:
-  $base: Items.Preset_Umbra_Default
-  visualTags: [ Paco_Umbra ]
-  appearanceName: paco
-  iconPath: scp_weapon_preset_umbra_default_paco
-
-Items.SCP_Preset_Umbra_Default__paco.scpSkinIconPart: n"2009:preset_umbra_default__paco"
-
-Items.SCP_Preset_Umbra_Default__paco.scpLookFrom: "Items.Preset_Umbra_Bebe"
-
 Items.SCP_Preset_Umbra_Default__legendary:
   $base: Items.Preset_Umbra_Default
   visualTags: [ Legendary ]
@@ -430,56 +220,6 @@ Items.SCP_Preset_Umbra_Default__legendary:
 Items.SCP_Preset_Umbra_Default__legendary.scpSkinIconPart: n"2008:preset_umbra_default__legendary"
 
 Items.SCP_Preset_Umbra_Default__legendary.scpLookFrom: "Items.Preset_Umbra_Collectible"
-
-Items.SCP_Preset_Unity_Default__majesty:
-  $base: Items.Preset_Unity_Default
-  visualTags: [ Agent_Unity ]
-  appearanceName: majesty
-  iconPath: scp_weapon_preset_v_unity_majesty
-
-Items.SCP_Preset_Unity_Default__majesty.scpSkinIconPart: n"2009:preset_v_unity__majesty"
-
-Items.SCP_Preset_Unity_Default__majesty.scpLookFrom: "Items.Preset_Unity_Agent"
-
-Items.SCP_Preset_Unity_Default__angelica:
-  $base: Items.Preset_Unity_Default
-  visualTags: [ Angelica_Unity ]
-  appearanceName: angelica
-  iconPath: scp_weapon_preset_v_unity_angelica
-
-Items.SCP_Preset_Unity_Default__angelica.scpSkinIconPart: n"2009:preset_v_unity__angelica"
-
-Items.SCP_Preset_Unity_Default__angelica.scpLookFrom: "Items.Preset_Unity_Angelica"
-
-Items.SCP_Preset_Tomahawk_Default__voodoo_boys:
-  $base: Items.Preset_Tomahawk_Default
-  visualTags: [ VooDoo_Melee ]
-  appearanceName: voodoo_boys
-  iconPath: scp_weapon_preset_tomahawk_default_voodoo_boys
-
-Items.SCP_Preset_Tomahawk_Default__voodoo_boys.scpSkinIconPart: n"2008:preset_tomahawk_default__voodoo_boys"
-
-Items.SCP_Preset_Tomahawk_Default__voodoo_boys.scpLookFrom: "Items.Preset_VB_Axe"
-
-Items.SCP_Preset_Warden_Default__amazon:
-  $base: Items.Preset_Warden_Default
-  visualTags: [ Amazon ]
-  appearanceName: amazon
-  iconPath: scp_weapon_preset_warden_default_amazon
-
-Items.SCP_Preset_Warden_Default__amazon.scpSkinIconPart: n"2009:preset_warden_default__amazon"
-
-Items.SCP_Preset_Warden_Default__amazon.scpLookFrom: "Items.Preset_Warden_Amazon"
-
-Items.SCP_Preset_Warden_Default__boris:
-  $base: Items.Preset_Warden_Default
-  visualTags: [ Boris_Warden ]
-  appearanceName: boris
-  iconPath: scp_weapon_preset_warden_default_boris
-
-Items.SCP_Preset_Warden_Default__boris.scpSkinIconPart: n"2009:preset_warden_default__boris"
-
-Items.SCP_Preset_Warden_Default__boris.scpLookFrom: "Items.Preset_Warden_Boris"
 
 Items.SCPI_Common_Ajax_Moron__amazon:
   $base: Items.Common_Ajax_Moron
