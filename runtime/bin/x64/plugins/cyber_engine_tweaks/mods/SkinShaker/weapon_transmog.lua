@@ -39,8 +39,8 @@ local function catalogue_option(baseId, target, itemID)
   local getters = {
     function() if record then return SSInventoryVariants.GetVariantsById(record) end end,
     function() if record then return SSInventoryVariants.GetIconicVariantsById(record) end end,
-    function() return SSInventoryVariants.GetVariants(baseId) end,
-    function() return SSInventoryVariants.GetIconicVariants(baseId) end,
+    function() if not target:match("^native:") then return SSInventoryVariants.GetVariants(baseId) end end,
+    function() if not target:match("^native:") then return SSInventoryVariants.GetIconicVariants(baseId) end end,
   }
   for _, getter in ipairs(getters) do
     local ok, variants = pcall(getter)
@@ -342,7 +342,6 @@ return function(utils, weaponData, resolver, logger)
   function Runtime.current(weaponID)
     local system = state()
     if not system or system:LookName(weaponID) == "" then return "" end
-    local name = system:VariantName(weaponID)
     local raw = system:Variant(weaponID)
     -- Hash and length are the actual identity; ToStringDEBUG is only a label.
     -- Preserve the same cache/queue key even if a later lookup registers a name.
@@ -350,9 +349,8 @@ return function(utils, weaponData, resolver, logger)
     local key = variantKeys[rawKey]
     if not key then
       local native = native_key(raw)
-      if native then
-        name = native
-      elseif not variant_parts(name) then
+      local name = native or system:VariantName(weaponID)
+      if not native and not variant_parts(name) then
         -- Recover a human-readable name from the existing catalogue by exact
         -- TDBID identity, not merely by matching a skin tag.
         local base = utils.base_id_from_item_id(weaponID)
@@ -413,10 +411,9 @@ return function(utils, weaponData, resolver, logger)
       if native_key(record) ~= target then
         return {ok=false,message="Invalid native appearance donor."}
       end
-      look = SSInventoryVariants.Appearance(record)
-      if type(look) ~= "string" or look == "" then
-        return {ok=false,message="Native donor has no appearance."}
-      end
+      -- Native records may have no explicit appearanceName. The resolver
+      -- takes the raw donor ID; the saved CName is only a preference marker.
+      look = type(option.label) == "string" and option.label ~= "" and option.label or "Native appearance"
       resolver.bind_id(target, record)
     else
       record = TweakDBID.new(target)
@@ -440,7 +437,7 @@ return function(utils, weaponData, resolver, logger)
       deferred = compatible == 0
     end
     local system = state()
-    if not system or not system:Remember(weapon.itemID, CName.new(look), record) then
+    if not system or not system:Remember(weapon.itemID, CName.new(isNative and "native" or look), record) then
       return { ok = false, message = "Could not store weapon finish." }
     end
     local key = Runtime.current(weapon.itemID)

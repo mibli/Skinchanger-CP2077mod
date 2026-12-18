@@ -280,22 +280,33 @@ assert(previewBody.meshAppearance.value=="pimp1")
 print("Holstered preview copy identity, ambiguous rejection and deferred material change passed")
 
 
--- Real native donor IDs do not require a synthetic SCP record/name. A saved
--- preference keeps the raw donor ID across the next Lua session.
-local donor = TweakDBID.new("Items.Preset_Nue_NativeFinish")
+-- Native donor with an empty appearanceName and unavailable recovered
+-- names must select, persist, rebind, and restore purely by typed ID.
+local base = TweakDBID.new("Items.Preset_Yukimura_Default")
+local donor = TweakDBID.new("Items.Preset_Yukimura_Trauma")
 local token = "native:" .. string.format("%.0f", donor.hash + donor.length * 4294967296)
-SSNativeWeapons = {IsKnown=function(id) return id.name == donor.name end}
-SSInventoryVariants.Appearance = function(id) assert(id.name == donor.name); return "native_finish" end
-table.insert(catalogue[default], {id=token, record=donor, label="native finish"})
+local original = { id=base }
+local selectedNative = {baseId="<unresolved>", itemID=original}
+SSNativeWeapons = {IsKnown=function(id) return id.hash == base.hash or id.hash == donor.hash end}
+SSInventoryVariants.Appearance = function() error("Native selection must not read appearanceName") end
+SSInventoryVariants.GetVariantsById = function(id)
+  assert(id.hash == base.hash)
+  return {{id=token, record=donor, label="Trauma"}}
+end
+SSInventoryVariants.GetIconicVariantsById = function() return {} end
+SSInventoryVariants.GetVariants = function() error("Native selection must not resolve base name") end
+local nameReads = 0
+state.VariantName = function() nameReads=nameReads+1; error("Native restore must not resolve name") end
+ts.GetItemInSlot = function() return nil end
 local nativeRuntime = dofile(path)(utils,weaponData,resolver)
 weapon = nil
-assert(nativeRuntime.select(selected,token).ok)
-assert(memory.gun.variant == donor.name and memory.gun.look == "native_finish")
+assert(nativeRuntime.select(selectedNative,token).ok)
+assert(memory[original].variant == donor.name and memory[original].look == "native")
 assert(bound.key == token and bound.id.name == donor.name)
-assert(not nativeRuntime.select(selected,"native:999").ok)
-assert(memory.gun.variant == donor.name)
-debugUnknown=true
+assert(not nativeRuntime.select(selectedNative,"native:999").ok)
+assert(memory[original].variant == donor.name)
 local reopened=dofile(path)(utils,weaponData,resolver)
-assert(reopened.current("gun")==token and bound.id.name==donor.name)
-assert(reopened.select(selected,"original").ok and memory.gun==nil)
+assert(reopened.current(original)==token and bound.id.name==donor.name)
+assert(nameReads==0)
+assert(reopened.select(selectedNative,"original").ok and memory[original]==nil)
 print("Native visual donor selection, exact-ID recovery and original restoration passed")

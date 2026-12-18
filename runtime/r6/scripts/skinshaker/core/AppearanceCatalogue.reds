@@ -205,46 +205,99 @@ public abstract class SSInventoryVariants {
     return Equals(result, "None") ? "" : result;
   }
 
-  private static func Technical(name: String) -> Bool {
-    let parts = StrSplit(StrLower(name), "_");
-    return ArrayContains(parts, "unbreakable") || ArrayContains(parts, "retrofix")
-      || ArrayContains(parts, "left") || ArrayContains(parts, "hand")
-      || ArrayContains(parts, "scene");
+  // Native donors are selected from actual TweakDB dependencies, not names.
+  // CNames compare by hash; only label construction needs their text.
+  private static func SameTags(a: array<CName>, b: array<CName>) -> Bool {
+    for tag in a { if !ArrayContains(b, tag) { return false; }; };
+    for tag in b { if !ArrayContains(a, tag) { return false; }; };
+    return true;
   }
 
-  private static func SplitFamily(name: String) -> Bool {
-    let lower = StrLower(name);
-    return StrContains(lower, "preset_saratoga_") || StrContains(lower, "preset_masamune_")
-      || StrContains(lower, "preset_nue_") || StrContains(lower, "preset_knife_");
+  private static func NativeAppearance(id: TweakDBID) -> CName {
+    return TweakDBInterface.GetCName(id + t".appearanceName", n"");
   }
 
-  private static func NativeOptions(baseId: TweakDBID, base: String, resource: String, seen: array<String>) -> array<ref<SSVariantOption>> {
-    let result: array<ref<SSVariantOption>>;
-    let catalogue = SSNativeCatalogue.Get();
-    if !IsDefined(catalogue) || !SSNativeWeapons.IsKnown(baseId) { return result; };
-    let candidates = catalogue.Candidates(resource);
-    let knownBase = StrBeginsWith(base, "Items.Preset_");
-    let baseLook = SSInventoryVariants.Appearance(baseId);
-    if !knownBase {
-      // If the original's name is unavailable, do not guess which side of a
-      // split resource it belongs to.
-      for candidate in candidates {
-        if StrLen(SSInventoryVariants.Line(SSRecordNames.Of(candidate))) > 0 { return result; };
+  private static func Covered(id: TweakDBID, seen: array<TweakDBID>) -> Bool {
+    let tags = TweakDBInterface.GetCNameArray(id + t".visualTags");
+    let explicit = SSInventoryVariants.NativeAppearance(id);
+    for other in seen {
+      if id == other { return true; };
+      // Explicit native appearances are retained unless the same explicit
+      // appearance and visual tags are already represented. An implicit
+      // donor is a member of its tag group, not a specific SCP sub-variant.
+      if SSInventoryVariants.SameTags(tags, TweakDBInterface.GetCNameArray(other + t".visualTags")) {
+        if Equals(explicit, n"") || Equals(explicit, SSInventoryVariants.NativeAppearance(other)) { return true; };
       };
     };
+    return false;
+  }
+
+  private static func NativeLabel(id: TweakDBID) -> String {
+    let label = SSInventoryVariants.Appearance(id);
+    if StrLen(label) > 0 { return StrReplace(label, "_", " "); };
+    let tags = TweakDBInterface.GetCNameArray(id + t".visualTags");
+    for tag in tags {
+      let name = NameToString(tag);
+      if StrLen(name) > 0 && !Equals(name, "None") {
+        if StrLen(label) > 0 { label = label + " / "; };
+        label = label + StrReplace(name, "_", " ");
+      };
+    };
+    return StrLen(label) > 0 ? label : "Native appearance";
+  }
+
+  private static func EligibleDonor(id: TweakDBID) -> Bool {
+    let tags = TweakDBInterface.GetCNameArray(id + t".tags");
+    if ArrayContains(tags, n"Quest") || ArrayContains(tags, n"HideInUI")
+      || ArrayContains(tags, n"IgnoreInventory") || ArrayContains(tags, n"HideInBackpackUI")
+      || ArrayContains(tags, n"Left_Hand") || ArrayContains(tags, n"CPO") { return false; };
+    let visual = TweakDBInterface.GetCNameArray(id + t".visualTags");
+    if ArraySize(visual) == 0 && Equals(SSInventoryVariants.NativeAppearance(id), n"") { return false; };
+    let rec = TweakDBInterface.GetItemRecord(id);
+    let player = GetPlayer(GetGameInstance());
+    if !IsDefined(rec) || !IsDefined(player) { return false; };
+    let path = TweakDBInterface.GetString(id + t".iconPath", "");
+    if StrLen(path) == 0 {
+      path = UIInventoryItemsManager.ResolveItemIconName(id, rec, player);
+    };
+    if StrLen(path) == 0 { return false; };
+    let icon = TweakDBInterface.GetUIIconRecord(TDBID.Create(path));
+    if !IsDefined(icon) && !StrBeginsWith(path, "UIIcon.") {
+      icon = TweakDBInterface.GetUIIconRecord(TDBID.Create("UIIcon." + path));
+    };
+    return IsDefined(icon) && ResRef.IsValid(icon.AtlasResourcePath()) && !Equals(icon.AtlasPartName(), n"");
+  }
+
+  // Those resources are used by distinct model lines. Their individual
+  // shipped SCP options already use the reviewed line mapping. Do not infer
+  // cross-line compatibility from a shared resource for new native donors.
+  private static func AmbiguousResource(resource: String) -> Bool {
+    return Equals(resource, SSInventoryVariants.Resource(t"Items.Preset_Nue_Default"))
+      || Equals(resource, SSInventoryVariants.Resource(t"Items.Preset_Masamune_Default"))
+      || Equals(resource, SSInventoryVariants.Resource(t"Items.Preset_Saratoga_Default"))
+      || Equals(resource, SSInventoryVariants.Resource(t"Items.Preset_Knife_Default"));
+  }
+
+  private static func SameNativeModel(a: TweakDBID, b: TweakDBID) -> Bool {
+    let source = TweakDBInterface.GetItemRecord(a);
+    let donor = TweakDBInterface.GetItemRecord(b);
+    if !IsDefined(source) || !IsDefined(donor) || !IsDefined(source.ItemType()) || !IsDefined(donor.ItemType()) { return false; };
+    return Equals(TweakDBInterface.GetCName(a + t".appearanceResourceName", n""), TweakDBInterface.GetCName(b + t".appearanceResourceName", n""))
+      && Equals(TweakDBInterface.GetCName(a + t".entityName", n""), TweakDBInterface.GetCName(b + t".entityName", n""))
+      && source.ItemType().GetID() == donor.ItemType().GetID();
+  }
+
+  private static func NativeOptions(baseId: TweakDBID, resource: String, seen: array<TweakDBID>) -> array<ref<SSVariantOption>> {
+    let result: array<ref<SSVariantOption>>;
+    let catalogue = SSNativeCatalogue.Get();
+    if !IsDefined(catalogue) || !SSNativeWeapons.IsKnown(baseId) || SSInventoryVariants.AmbiguousResource(resource) { return result; };
+    ArrayPush(seen, baseId);
+    let candidates = catalogue.Candidates(resource);
     for id in candidates {
-      let name = SSRecordNames.Of(id);
-      let knownName = StrBeginsWith(name, "Items.Preset_");
-      let look = SSInventoryVariants.Appearance(id);
-      // Exact model resource, not broad weapon category. For families which
-      // share resources with a named standalone line, require a known name.
-      let safeLine = (knownName && !SSInventoryVariants.Technical(name) && Equals(SSInventoryVariants.Line(name), SSInventoryVariants.Line(base)))
-        || (!StrBeginsWith(name, "Items.") && !SSInventoryVariants.SplitFamily(base) && Equals(SSInventoryVariants.Line(base), ""));
-      if safeLine && StrLen(look) > 0 && !Equals(look, baseLook) && !ArrayContains(seen, look) && id != baseId {
-        // A stock record can be a visual donor even if it is iconic.
-        // No item replacement or gameplay properties are taken from it.
-        ArrayPush(result, SSVariantOption.Native(id, StrReplace(look, "_", " ")));
-        ArrayPush(seen, look);
+      if SSInventoryVariants.SameNativeModel(baseId, id) && !SSInventoryVariants.Covered(id, seen)
+        && SSInventoryVariants.EligibleDonor(id) {
+        ArrayPush(result, SSVariantOption.Native(id, SSInventoryVariants.NativeLabel(id)));
+        ArrayPush(seen, id);
       };
     };
     return result;
@@ -271,7 +324,7 @@ public abstract class SSInventoryVariants {
   private static func Options(baseId: TweakDBID, base: String, iconic: Bool) -> array<ref<SSVariantOption>> {
     let result: array<ref<SSVariantOption>>;
     let seen: array<String>;
-    let seenAppearances: array<String>;
+    let seenRecords: array<TweakDBID>;
     let resource: String = SSInventoryVariants.Resource(baseId);
     let variant: String;
     let parent: String;
@@ -295,13 +348,11 @@ public abstract class SSInventoryVariants {
         if matches && StrLen(tag) > 0 && !ArrayContains(seen, tag) && IsDefined(TweakDBInterface.GetRecord(TDBID.Create(variant))) {
           ArrayPush(result, SSVariantOption.Create(variant, StrReplace(tag, "_", " ")));
           ArrayPush(seen, tag);
-          let appearance = SSInventoryVariants.Appearance(TDBID.Create(variant));
-          if StrLen(appearance) > 0 && !ArrayContains(seenAppearances, appearance) { ArrayPush(seenAppearances, appearance); };
-          if !ArrayContains(seenAppearances, tag) { ArrayPush(seenAppearances, tag); };
+          ArrayPush(seenRecords, TDBID.Create(variant));
         };
       };
     };
-    let native = SSInventoryVariants.NativeOptions(baseId, base, resource, seenAppearances);
+    let native = SSInventoryVariants.NativeOptions(baseId, resource, seenRecords);
     for option in native {
       if ArraySize(result) < 128 { ArrayPush(result, option); };
     };

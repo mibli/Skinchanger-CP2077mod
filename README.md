@@ -132,17 +132,27 @@ existing tile after a console change; the palette explicitly refreshes its
 selected detail column. No atlas preloading or full inventory rebuild is added.
 
 The palette preserves shipped appearance records and augments them with
-real vanilla weapon donor records for missing appearances. A one-time stock
-record scan uses the native 2.5/Phantom Liberty weapon ID index, groups by
-actual appearance resource, and deduplicates by appearance name. It never
-matches on a broad weapon category or clones a native record just to use
-its appearance. A native donor is identified by its raw TweakDBID
-(`native:<number>` in the CET catalogue), rendered via the same preview
-pipeline, and uses the game's own icon when available. Donors may be iconic,
-but only cosmetic output is captured. Separate Arasaka/Boar Carver lines
-remain distinct; ambiguous nameless records in those families are excluded.
-Previously shipped records and saved preferences remain valid. Modded
-donor records and legacy inventory records are not supported.
+real vanilla weapon donors. A one-time stock record scan uses the native
+2.5/Phantom Liberty weapon ID index. Donors must match the original's
+appearance resource, entity name and item type. Native implicit appearances
+(None in TweakDB) are grouped by their CName visual-tag sets; native explicit
+appearances also compare their appearance name. Existing SCP finishes within
+a visual-tag group remain independently selectable. The original's tag group
+is not added again. Quest, hidden, left-hand, multiplayer/internal and
+iconless donor records are excluded. In ambiguous shared resources (Nue,
+Masamune, Saratoga, Knife), the existing reviewed SCP line mapping is retained
+and additional native donors are deferred.
+
+A native donor is identified by its raw TweakDBID (`native:<number>` in
+the CET catalogue); its display label is not an appearance assignment.
+The original ItemID, donor ID and nonempty preference marker are stored in
+the existing runtime system, and the same preview pipeline resolves actual
+meshes, materials and decals. No donor gameplay stats or inventory item
+replacement are used. Previously shipped records and saved preferences
+remain valid. Modded donor records and legacy inventory records are not
+supported. In-game verification is still required for newly discovered
+donors; the live CET audit confirmed native Dex and SCP Dex had matching
+unique component/mesh/material signatures.
 
 ## Optional Custom Scopes
 
