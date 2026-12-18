@@ -53,6 +53,46 @@ do
   extra.parentBind=nil
   assert(#D.plan(src,dst,{},G,recipes)==0)
 end
+-- Reproduce the observed Lexington donor: the body/rails use Barrel/Barrel, the additional mesh is root/root, and the donor omits
+-- the original's four magazine meshes. All body components share an
+-- appearance resource. The complete base name wins over sibling rails.
+do
+  local app="17862120110855338095"
+  local ns="w_handgun__militech_lexington__"
+  local function bound(name,hash,binding,appearance)
+    local v=entry(ns..name,hash)
+    v.skinBind=binding;v.parentBind=binding;v.appearanceHashKey=appearance or app
+    return v
+  end
+  local body=bound("base1_01","7941622141241000421","Barrel")
+  local rail=bound("base1_01_rail_01","9596538623541049758","Barrel")
+  local rail2=bound("base1_01_rail_8707","7429332055773807391","Barrel")
+  local body2=bound("base1_8143","3093658307680290524","Barrel")
+  local extra=bound("base1_01_krausser_armory_d01_012308","17807794892388106414","root")
+  local mag=bound("mag_std_01","15047917954097801192","Magazine")
+  local mag2=bound("mag_std_2883","3168871782569695798","Magazine")
+  local reload=bound("mag_stdr_01","1239311739469331296","MagazineReload")
+  local reload2=bound("mag_stdr_8231","3168871782569695798","MagazineReload")
+  local src=map({body,rail,rail2,body2,mag,mag2,reload,reload2})
+  local donorBody=bound("base1_01",body.hashKey,"Barrel")
+  local dst=map({donorBody,rail,rail2,body2,extra})
+  local recipe={skinBind="root",parentBind="root",appearanceHash=app.."ULL"}
+  local recipes={[extra.name]=recipe}
+  local function selected() return D.plan(src,dst,{},G,recipes) end
+  local plan=selected()
+  assert(#plan==1 and plan[1].nativeMarker==body.name)
+  -- A marker still needs the exact same group/mesh/bindings in both models.
+  donorBody.appearanceHashKey="1";assert(#selected()==0);donorBody.appearanceHashKey=app
+  donorBody.skinBind="Other";assert(#selected()==0);donorBody.skinBind="Barrel"
+  donorBody.hashKey="1";assert(#selected()==0);donorBody.hashKey=body.hashKey
+  -- The donor recipe must describe the actual root-bound component.
+  extra.parentBind="Other";assert(#selected()==0);extra.parentBind="root"
+  -- A missing ordinary mesh in the same body group is still ambiguous.
+  local other=bound("base1_other","9","Barrel");src[other.name]=other
+  assert(#selected()==0);src[other.name]=nil
+  -- Sibling rails are not adequate substitutes for the exact body marker.
+  src[body.name]=nil;dst[body.name]=nil;assert(#selected()==0)
+end
 print("Native-only additive geometry planner test passed")
 local components={}
 local w={GetItemID=function()return "gun"end, IsAttached=function()return true end, GetEntityID=function()return {hash=123}end, GetComponents=function()return components end}

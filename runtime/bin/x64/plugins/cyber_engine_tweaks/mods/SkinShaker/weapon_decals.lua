@@ -19,7 +19,10 @@ local function cname_value(n)
   return tostring(n):match("%[%[%s*(.-)%s*%-%-%]%]") or ""
 end
 -- A non-decal addition needs a retained original mesh in the same model
--- group with identical skin/parent bindings and appearance resource.
+-- group. Prefer identical skin/parent bindings. A captured root-bound
+-- addition can instead use its exact retained parent-name stem as the
+-- group marker: extraction identifies the group by name, and reconstructs
+-- the component with its own captured bindings, not the marker's.
 -- Do not infer extra geometry from a failed replacement or an ambiguous stem.
 local function additive_marker(entry,source,target,unmatchedSource,recipe)
   local ns=namespace(entry.name)
@@ -49,8 +52,35 @@ local function additive_marker(entry,source,target,unmatchedSource,recipe)
     end
   end
   if tied then return nil, "ambiguous retained marker" end
-  if not best then return nil, "no retained marker with matching binding/resource and stem" end
-  return best
+  if best then return best end
+
+  -- A root/root decal may be part of a body whose retained meshes are
+  -- Barrel-bound (e.g. Jurij). The donor's actual descriptor and stored
+  -- recipe must agree. Require an exact, complete parent-name prefix, not
+  -- a loose common stem (sibling rails share that stem as well).
+  if skin=="root" and parent=="root" and entry.skinBind==skin and
+     entry.parentBind==parent and entry.appearanceHashKey==app then
+    for n,v in pairs(source) do
+      local t=target[n]
+      local vs,vp=cname_value(v.skinBind),cname_value(v.parentBind)
+      if namespace(n)==ns and not n:lower():find("decal",1,true) and
+         #n>#ns+3 and entry.name:sub(1,#n+1)==n.."_" and
+         t and t.hashKey==v.hashKey and v.appearanceHashKey==app and t.appearanceHashKey==app and
+         vs~="" and vs~="None" and vp~="" and vp~="None" and
+         t.skinBind==vs and t.parentBind==vp then
+        local blocked=false
+        for otherName,other in pairs(unmatchedSource) do
+          if namespace(otherName)==ns and not otherName:lower():find("decal",1,true) then
+            local os,op=cname_value(other.skinBind),cname_value(other.parentBind)
+            if os==vs or op==vp then blocked=true; break end
+          end
+        end
+        if not blocked and #n>score then best,score=n,#n end
+      end
+    end
+    if best then return best end
+  end
+  return nil, "no retained marker with matching binding/resource and stem"
 end
 
 -- Diagnostic only: report the actual source used for planning, not the
