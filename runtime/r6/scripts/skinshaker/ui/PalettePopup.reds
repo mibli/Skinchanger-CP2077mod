@@ -61,7 +61,7 @@ public abstract class SSPaletteShapes {
   }
 
   public static func Path() -> ResRef {
-    return ResRef.FromString("skinshaker_palette_shapes_v5.inkshapecollection");
+    return ResRef.FromString("skinshaker_palette_shapes_v6.inkshapecollection");
   }
 
   private static func BevelName(w: Float, h: Float, leftCut: Float, rightCut: Float) -> CName {
@@ -88,6 +88,26 @@ public abstract class SSPaletteShapes {
     ArrayPush(points, Vector2(leftCut, h));
     if leftCut > 0.0 { ArrayPush(points, Vector2(0.0, h - leftCut)); };
     SSPaletteShapes.AddPreset(presets, SSPaletteShapes.BevelName(w, h, leftCut, rightCut), points);
+  }
+
+  // Two physical pixels of corner radius in the 2x native hint layout.
+  private static func AddRoundedKey(out presets: array<inkShapePreset>, name: CName, w: Float, h: Float) -> Void {
+    let points: array<Vector2> = [
+      Vector2(4.0, 0.0), Vector2(w - 4.0, 0.0), Vector2(w - 1.17, 1.17), Vector2(w, 4.0),
+      Vector2(w, h - 4.0), Vector2(w - 1.17, h - 1.17), Vector2(w - 4.0, h), Vector2(4.0, h),
+      Vector2(1.17, h - 1.17), Vector2(0.0, h - 4.0), Vector2(0.0, 4.0), Vector2(1.17, 1.17)
+    ];
+    SSPaletteShapes.AddPreset(presets, name, points);
+  }
+
+  public static func Keycap(parent: wref<inkCompoundWidget>, y: Float, w: Float, h: Float, name: CName, edge: HDRColor, fill: HDRColor) -> Void {
+    let service = SSPaletteService.Get();
+    if IsDefined(service) && service.ShapeResourceReady() {
+      SSPaletteShapes.Preset(parent, 0.0, y, w, h, name, edge);
+    } else {
+      SSPaletteShapes.Rect(parent, 0.0, y, w, h, edge);
+    };
+    SSPaletteShapes.Rect(parent, 4.0, y + 4.0, w - 8.0, h - 8.0, fill);
   }
 
   public static func Prepare() -> ref<ResourceToken> {
@@ -129,6 +149,9 @@ public abstract class SSPaletteShapes {
         tabHeight += 1;
       };
       SSPaletteShapes.AddPreset(presets, n"SSDecal", [Vector2(20.0, 0.0), Vector2(20.0, 8.0), Vector2(8.0, 20.0), Vector2(0.0, 20.0)]);
+      SSPaletteShapes.AddRoundedKey(presets, n"SSKeyV", 58.0, 58.0);
+      SSPaletteShapes.AddRoundedKey(presets, n"SSKeyEsc", 60.0, 46.0);
+      SSPaletteShapes.AddRoundedKey(presets, n"SSKeyEnter", 84.0, 46.0);
       resource.presets = presets;
       if !depot.WriteFileResource(path, resource) { return null; };
     };
@@ -435,6 +458,7 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_chromeReused: Bool;
   private let m_chromeCacheable: Bool;
   private let m_panelAlpha: Float;
+  private let m_revealAge: Float;
   private let m_closeQuietAge: Float;
   private let m_showPending: Bool;
   private let m_hidePending: Bool;
@@ -874,8 +898,8 @@ public class SSPalettePopup extends InMenuPopup {
     this.FooterButton("Close", n"OnSSClose", this.m_panelWidth - 104.0, 70.0);
   }
 
-  // The actual fade is driven on the content panel, not the native
-  // notification root. Its input shield stays alive until after fading.
+  // The layered chrome stays opaque when visible. Only the independent
+  // thumbnails fade; the native input shield retains its lifecycle.
   protected cb func OnShow() {
     this.TraceNative("OnShow");
     this.GetRootWidget().SetOpacity(1.0);
@@ -1143,9 +1167,9 @@ public class SSPalettePopup extends InMenuPopup {
       this.m_scrollDelta = 0;
       this.m_closeAge += dt;
       this.m_closeQuietAge += dt;
-      if IsDefined(this.m_container) {
-        this.m_panelAlpha = this.Limit(this.m_panelAlpha - dt / 0.06, 0.0, 1.0);
-        this.m_container.SetOpacity(this.m_panelAlpha);
+      if IsDefined(this.m_container) && this.m_panelAlpha != 0.0 {
+        this.m_panelAlpha = 0.0;
+        this.m_container.SetOpacity(0.0);
       };
       this.TrySendClose();
       return;
@@ -1153,17 +1177,23 @@ public class SSPalettePopup extends InMenuPopup {
     if !this.m_invalidated && IsDefined(this.m_scrollBody) {
       this.AlignScreen(dt);
       this.m_chromeAge += dt;
-      let warmup = this.m_chromeReused ? 0.04 : 0.14;
-      if !this.m_chromeVisible && this.m_alignStep >= 3 && this.m_chromeAge >= warmup { this.m_chromeVisible = true; };
-      if this.m_chromeVisible {
-        this.m_panelAlpha = this.Limit(this.m_panelAlpha + dt / 0.08, 0.0, 1.0);
-        this.m_container.SetOpacity(this.m_panelAlpha);
-      };
+      // Cached shapes can still need a new draw pass after reparenting.
+      // Fading nested red backing and dark inset separately can also expose
+      // the backing. Test a fully assembled, opaque reveal for both paths.
+      if !this.m_chromeVisible && this.m_alignStep >= 3 && this.m_chromeAge >= 0.14 { this.m_chromeVisible = true; };
       if !this.m_gridReady { this.BuildNextCells(); };
       let cell: ref<SSPaletteCell>;
       for cell in this.m_buttons { cell.TickIcon(dt); };
       this.FinishPreload();
       if this.m_gridReady {
+        if this.m_panelAlpha < 1.0 {
+          this.m_revealAge += dt;
+          if this.m_revealAge >= 0.03 {
+            this.m_panelAlpha = 1.0;
+            this.m_container.SetOpacity(1.0);
+            this.TraceNative(this.m_chromeReused ? "opaque reveal (cached)" : "opaque reveal (cold)");
+          };
+        };
         this.TickScroll(dt);
         if this.m_scrollDelta != 0 {
           this.ScrollTo(this.m_firstRow + this.m_scrollDelta, false);
@@ -1263,7 +1293,7 @@ public class SSPalettePopup extends InMenuPopup {
     let held = this.m_closeButtonHeld || (IsDefined(service) && service.HasClosingKeyHeld());
     // Wait until the panel is transparent and the modal input stream has
     // settled. Never let a missing release keep the native modal forever.
-    if !this.m_invalidated && (this.m_panelAlpha > 0.0 || ((held || this.m_closeQuietAge < 0.10) && this.m_closeAge < 0.75)) { return; };
+    if !this.m_invalidated && (this.m_closeAge < 0.06 || this.m_panelAlpha > 0.0 || ((held || this.m_closeQuietAge < 0.10) && this.m_closeAge < 0.75)) { return; };
     this.m_closeSent = true;
     this.TraceNative("queue native Close");
     super.Close();
@@ -1272,7 +1302,7 @@ public class SSPalettePopup extends InMenuPopup {
   public func Close() {
     if this.m_closing { return; };
     this.m_closing = true;
-    this.TraceNative("begin close fade");
+    this.TraceNative("begin close (opaque chrome)");
     this.m_closeAge = 0.0;
     this.m_closeQuietAge = 0.0;
     this.m_input = 0;

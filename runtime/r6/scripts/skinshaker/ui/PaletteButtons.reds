@@ -661,32 +661,26 @@ protected cb func OnItemModUpdatedEquiped(value: Variant) -> Bool {
 
 // Shared literal keycaps: bypass the native action resolver for raw keys.
 public abstract class SSPaletteHint {
-  public static func Create(parent: wref<inkCompoundWidget>, keyText: String, labelText: String, keyWidth: Float, width: Float) -> ref<inkCanvas> {
+  public static func Create(parent: wref<inkCompoundWidget>, keyText: String, labelText: String, width: Float) -> ref<inkCanvas> {
     let row = new inkCanvas();
     row.SetName(n"SSKeycapHint");
-    row.SetSize(Vector2(width, 52.0));
+    row.SetSize(Vector2(width, 58.0));
     row.SetVAlign(inkEVerticalAlign.Center);
     row.SetInteractive(false);
     row.Reparent(parent);
-    let frame = new inkRectangle();
-    frame.SetSize(Vector2(keyWidth, 40.0));
-    frame.SetTranslation(0.0, 6.0);
-    frame.SetTintColor(ThemeColors.ElectricBlue());
-    frame.SetInteractive(false);
-    frame.Reparent(row);
-    let inside = new inkRectangle();
-    inside.SetSize(Vector2(keyWidth - 4.0, 36.0));
-    inside.SetTranslation(2.0, 8.0);
-    inside.SetTintColor(ThemeColors.BlackPearl());
-    inside.SetInteractive(false);
-    inside.Reparent(row);
+    let single = StrLen(keyText) == 1;
+    let keyWidth = single ? 58.0 : Cast<Float>(StrLen(keyText)) * 12.0 + 24.0;
+    let keyHeight = single ? 58.0 : 46.0;
+    let keyY = (58.0 - keyHeight) * 0.5;
+    let shapeName = single ? n"SSKeyV" : (StrLen(keyText) == 3 ? n"SSKeyEsc" : n"SSKeyEnter");
+    SSPaletteShapes.Keycap(row, keyY, keyWidth, keyHeight, shapeName, ThemeColors.ElectricBlue(), ThemeColors.BlackPearl());
     let key = new inkText();
     key.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     key.SetFontStyle(n"Medium");
-    key.SetFontSize(34);
+    key.SetFontSize(single ? 40 : 24);
     key.SetText(keyText);
-    key.SetSize(Vector2(keyWidth, 40.0));
-    key.SetTranslation(0.0, 6.0);
+    key.SetSize(Vector2(keyWidth, keyHeight));
+    key.SetTranslation(0.0, keyY + 2.0);
     key.SetHorizontalAlignment(textHorizontalAlignment.Center);
     key.SetVerticalAlignment(textVerticalAlignment.Center);
     key.SetTintColor(ThemeColors.ElectricBlue());
@@ -695,10 +689,11 @@ public abstract class SSPaletteHint {
     let label = new inkText();
     label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
     label.SetFontStyle(n"Medium");
-    label.SetFontSize(40);
+    label.SetFontSize(48);
     label.SetText(labelText);
-    label.SetSize(Vector2(width - keyWidth - 10.0, 52.0));
-    label.SetTranslation(keyWidth + 10.0, 0.0);
+    label.SetSize(Vector2(width - keyWidth - 8.0, 58.0));
+    label.SetTranslation(keyWidth + 8.0, 0.0);
+    label.SetHorizontalAlignment(textHorizontalAlignment.Left);
     label.SetVerticalAlignment(textVerticalAlignment.Center);
     label.SetTintColor(ThemeColors.Bittersweet());
     label.SetInteractive(false);
@@ -711,7 +706,7 @@ public abstract class SSPaletteHint {
 public final func SSCreateAppearanceHint() -> wref<inkWidget> {
   let holder = inkCompoundRef.Get(this.m_horizontalHolder) as inkCompoundWidget;
   if !IsDefined(holder) { return null; };
-  let row = SSPaletteHint.Create(holder, "V", "Change appearance", 40.0, 350.0);
+  let row = SSPaletteHint.Create(holder, "V", "Change appearance", 440.0);
   row.SetName(n"SSAppearanceHint");
   row.SetMargin(inkMargin(12.0, 0.0, 12.0, 0.0));
   return row;
@@ -728,15 +723,41 @@ public final func SSCreatePickerHints() -> wref<inkWidget> {
   if !IsDefined(holder) { return null; };
   let strip = new inkCanvas();
   strip.SetName(n"SSPickerHints");
-  strip.SetSize(Vector2(420.0, 52.0));
+  strip.SetSize(Vector2(456.0, 58.0));
   strip.SetVAlign(inkEVerticalAlign.Center);
-  strip.SetMargin(inkMargin(12.0, 0.0, 12.0, 0.0));
+  strip.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
   strip.SetInteractive(false);
   strip.Reparent(holder);
-  let apply = SSPaletteHint.Create(strip, "ENTER", "Apply", 110.0, 215.0);
-  let close = SSPaletteHint.Create(strip, "ESC", "Close", 72.0, 195.0);
+  // Spawn the same native hint library as the inventory. Unlike a raw key,
+  // these actions are registered with the game's device-aware input display.
+  // Keep the new controller separate from the inventory's ordinary rows.
+  let nativeRoot = this.SpawnFromLocal(strip, n"Root");
+  if IsDefined(nativeRoot) {
+    let native = ButtonHintsEx.Wrap(nativeRoot);
+    let nativeController = nativeRoot.GetController() as ButtonHints;
+    if IsDefined(native) && IsDefined(nativeController) {
+      nativeRoot.SetAnchor(inkEAnchor.Fill);
+      nativeRoot.SetInteractive(false);
+      nativeRoot.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
+      native.AddButtonHint(n"proceed", "Apply");
+      native.AddButtonHint(n"cancel", "Close");
+      native.Show();
+      let nativeHolder = nativeController.SSPickerHintHolder();
+      if IsDefined(nativeHolder) {
+        nativeHolder.SetChildMargin(inkMargin(48.0, 0.0, 0.0, 0.0));
+        nativeHolder.SetMargin(inkMargin(0.0, 0.0, 0.0, 0.0));
+      };
+      strip.SetName(n"SSPickerHintsNative");
+      return strip;
+    };
+    strip.RemoveChild(nativeRoot);
+  };
+  // Fallback when the local native library is unavailable.
+  strip.SetName(n"SSPickerHintsFallback");
+  let apply = SSPaletteHint.Create(strip, "ENTER", "Apply", 204.0);
+  let close = SSPaletteHint.Create(strip, "ESC", "Close", 204.0);
   apply.SetTranslation(0.0, 0.0);
-  close.SetTranslation(225.0, 0.0);
+  close.SetTranslation(252.0, 0.0);
   return strip;
 }
 

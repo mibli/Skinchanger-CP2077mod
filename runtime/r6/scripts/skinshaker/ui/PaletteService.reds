@@ -493,7 +493,7 @@ public class SSPaletteService extends ScriptableService {
       i += 1;
     };
     this.m_pickerHintRow.SetVisible(true);
-    this.m_hintDiagnostic = "picker keycaps in native holder; shown=" + ToString(SSPaletteUI.Visible(this.m_pickerHintRow));
+    this.m_hintDiagnostic = "picker hints " + NameToString(this.m_pickerHintRow.GetName()) + "; shown=" + ToString(SSPaletteUI.Visible(this.m_pickerHintRow));
   }
 
   private func UpdateHint(active: wref<InventoryItemModeLogicController>, step: Float) -> Void {
