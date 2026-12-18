@@ -277,8 +277,6 @@ public class SSPalettePopup extends InMenuPopup {
   private let m_lastHovered: Int32;
   private let m_lastLabel: Int32;
   private let m_lastLabelFocused: Bool;
-  private let m_scrollDragging: Bool;
-  private let m_scrollDragOffset: Int32;
   private let m_scrollRequested: Bool;
   private let m_requestedRow: Int32;
   private let m_scrollDelta: Int32;
@@ -471,8 +469,8 @@ public class SSPalettePopup extends InMenuPopup {
     let x = this.m_panelWidth - 9.0;
     this.PanelRect(x, 6.0, 4.0, this.m_scrollHeight, new HDRColor(0.223529, 0.066667, 0.078431, 1.0));
     this.m_scrollThumb = SSPaletteShapes.Rect(this.m_container, x, 6.0, 4.0, this.m_scrollHeight, new HDRColor(1.0, 0.376471, 0.345098, 1.0));
-    // Invisible hit zones make the 4px track easier to grab and avoid
-    // coordinate conversion while the menu's UI scale is active.
+    // Invisible hit zones make the 4px track easier to click. They have no
+    // hover/press listeners: one row request can be queued on release only.
     let i = 0;
     let segment = this.m_scrollHeight / Cast<Float>(this.m_maxRow + 1);
     while i <= this.m_maxRow {
@@ -480,8 +478,6 @@ public class SSPalettePopup extends InMenuPopup {
       zone.SetInteractive(true);
       zone.Reparent(this.m_container);
       this.PlaceWidget(zone, x - 4.0, 6.0 + Cast<Float>(i) * segment, 12.0, segment);
-      zone.RegisterToCallback(n"OnPress", this, n"OnSSScrollPress");
-      zone.RegisterToCallback(n"OnEnter", this, n"OnSSScrollEnter");
       ArrayPush(this.m_scrollZones, zone);
       i += 1;
     };
@@ -495,40 +491,18 @@ public class SSPalettePopup extends InMenuPopup {
     this.PlaceWidget(this.m_scrollThumb, this.m_panelWidth - 9.0, y, 4.0, height);
   }
 
-  private func QueueScrollZone(evt: ref<inkPointerEvent>) -> Void {
+  // Only react after Ink finishes native press/release dispatch. Hover
+  // and held-pointer callbacks must not drive row/atlas changes.
+  private func QueueScrollZone(evt: ref<inkPointerEvent>) -> Bool {
     let i = 0;
     while i < ArraySize(this.m_scrollZones) {
       if Equals(evt.GetTarget(), this.m_scrollZones[i]) {
-        this.m_requestedRow = i - this.m_scrollDragOffset;
+        this.m_requestedRow = i;
         this.m_scrollRequested = true;
-        return;
+        return true;
       };
       i += 1;
     };
-  }
-
-  protected cb func OnSSScrollPress(evt: ref<inkPointerEvent>) -> Bool {
-    if this.m_closing || !evt.IsAction(n"click") { return false; };
-    this.m_scrollDragging = true;
-    this.m_scrollDragOffset = 0;
-    let i = 0;
-    let segment = this.m_scrollHeight / Cast<Float>(this.m_maxRow + 1);
-    let thumbTop = this.m_scrollThumb.GetTranslation().Y - 6.0;
-    let thumbBottom = thumbTop + this.m_scrollThumb.GetSize().Y;
-    while i < ArraySize(this.m_scrollZones) {
-      if Equals(evt.GetTarget(), this.m_scrollZones[i]) && Cast<Float>(i + 1) * segment > thumbTop && Cast<Float>(i) * segment < thumbBottom {
-        this.m_scrollDragOffset = i - this.m_firstRow;
-        break;
-      };
-      i += 1;
-    };
-    this.QueueScrollZone(evt);
-    evt.Handle();
-    return true;
-  }
-
-  protected cb func OnSSScrollEnter(evt: ref<inkPointerEvent>) -> Bool {
-    if this.m_scrollDragging && !this.m_closing { this.QueueScrollZone(evt); };
     return false;
   }
 
@@ -719,15 +693,7 @@ public class SSPalettePopup extends InMenuPopup {
   }
 
   protected cb func OnSSPrePress(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, 1); }
-  protected cb func OnSSPreRelease(evt: ref<inkPointerEvent>) -> Bool {
-    if this.m_scrollDragging && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
-      this.m_scrollDragging = false;
-      evt.Consume();
-      evt.Handle();
-      return true;
-    };
-    return this.Capture(evt, 2);
-  }
+  protected cb func OnSSPreRelease(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, 2); }
   protected cb func OnSSPreRepeat(evt: ref<inkPointerEvent>) -> Bool { return this.Capture(evt, 3); }
 
   protected cb func OnSSWheel(evt: ref<inkPointerEvent>) -> Bool {
@@ -741,8 +707,8 @@ public class SSPalettePopup extends InMenuPopup {
   }
 
   protected cb func OnGlobalReleaseInput(evt: ref<inkPointerEvent>) -> Bool {
-    if this.m_scrollDragging && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) {
-      this.m_scrollDragging = false;
+    if !this.m_closing && !this.m_invalidated && this.IsTopPopup() && !evt.IsHandled()
+      && (evt.IsAction(n"click") || evt.IsAction(n"mouse_left")) && this.QueueScrollZone(evt) {
       evt.Consume();
       evt.Handle();
       return true;
