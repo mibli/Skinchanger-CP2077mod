@@ -14,10 +14,10 @@ public class SSHiddenHintState extends IScriptable {
   public let layout: Bool;
 }
 
-public class SSPaletteCacheEntry extends IScriptable {
-  public let owner: wref<InventoryWeaponItemChooser>;
-  public let scope: Bool;
-  public let view: ref<SSPalettePopup>;
+public class SSPaletteChromeEntry extends IScriptable {
+  public let canvas: ref<inkCanvas>;
+  public let width: Float;
+  public let height: Float;
 }
 
 public class SSPaletteService extends ScriptableService {
@@ -26,13 +26,18 @@ public class SSPaletteService extends ScriptableService {
   private let m_shapeToken: ref<ResourceToken>;
   private let m_pending: ref<SSPaletteCommand>;
   private let m_popup: wref<SSPalettePopup>;
-  private let m_cache: array<ref<SSPaletteCacheEntry>>;
-  private let m_reopen: wref<SSPalettePopup>;
+  private let m_popupOwner: wref<InventoryWeaponItemChooser>;
+  private let m_popupCommand: ref<SSPaletteCommand>;
+  private let m_reopenRequested: Bool;
+  private let m_reopenOwner: wref<InventoryWeaponItemChooser>;
+  private let m_reopenCommand: ref<SSPaletteCommand>;
   private let m_reopenAge: Float;
-  private let m_closeReleaseGuard: Float;
-  private let m_cacheBuilt: Int32;
-  private let m_cacheHits: Int32;
-  private let m_warmRetry: Float;
+  private let m_chromeCache: array<ref<SSPaletteChromeEntry>>;
+  private let m_chromeHits: Int32;
+  private let m_releaseGuardHits: Int32;
+  private let m_postGuardHits: Int32;
+  private let m_confirmGuard: Float;
+  private let m_openCooldown: Float;
   private let m_screenHost: wref<gameuiInventoryGameController>;
   private let m_layoutReady: Bool;
   private let m_layoutAge: Float;
@@ -40,6 +45,8 @@ public class SSPaletteService extends ScriptableService {
   private let m_layoutRetries: Int32;
   private let m_rawRegistered: Bool;
   private let m_rawKey: EInputKey;
+  private let m_closeHeldKey: EInputKey;
+  private let m_heldDirections: array<EInputKey>;
   private let m_navGuard: Float;
   private let m_hiddenHints: wref<inkWidget>;
   private let m_hintsWereVisible: Bool;
@@ -110,77 +117,66 @@ public class SSPaletteService extends ScriptableService {
   }
 
   public func IsReady() -> Bool { return this.m_ready; }
-  public func CanOpen() -> Bool { return this.m_ready && !IsDefined(this.m_popup) && !IsDefined(this.m_pending) && !IsDefined(this.m_openCommand); }
-  public func FindCached(owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>) -> ref<SSPalettePopup> {
+  public func CanOpen() -> Bool { return this.m_ready && this.m_openCooldown <= 0.0 && !IsDefined(this.m_popup) && !IsDefined(this.m_pending) && !IsDefined(this.m_openCommand); }
+  public func SetPopup(popup: wref<SSPalettePopup>, owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>) -> Void {
+    this.m_popup = popup;
+    this.m_popupOwner = owner;
+    this.m_popupCommand = command;
+    this.m_reopenRequested = false;
+    this.m_reopenOwner = null;
+    this.m_reopenCommand = null;
+    this.m_navGuard = 0.0;
+    this.m_confirmGuard = 0.0;
+    this.m_closeHeldKey = EInputKey.IK_None;
+    ArrayClear(this.m_heldDirections);
+  }
+
+  public func AcquireChrome(width: Float, height: Float) -> ref<inkCanvas> {
     let i = 0;
-    while i < ArraySize(this.m_cache) {
-      let entry = this.m_cache[i];
-      let view: wref<SSPalettePopup> = entry.view;
-      if Equals(entry.owner, owner) && Equals(entry.scope, command.isScope) {
-        if entry.view.Matches(command) { return entry.view; };
-        if Equals(view, this.m_popup) { return null; };
-        entry.view.Dispose();
-        ArrayErase(this.m_cache, i);
-        return null;
+    while i < ArraySize(this.m_chromeCache) {
+      let entry = this.m_chromeCache[i];
+      if AbsF(entry.width - width) < 0.1 && AbsF(entry.height - height) < 0.1 {
+        let canvas = entry.canvas;
+        ArrayErase(this.m_chromeCache, i);
+        this.m_chromeHits += 1;
+        return canvas;
       };
       i += 1;
     };
     return null;
   }
 
-  public func Cache(owner: wref<InventoryWeaponItemChooser>, command: ref<SSPaletteCommand>, view: ref<SSPalettePopup>) -> Bool {
-    if ArraySize(this.m_cache) >= 4 || !IsDefined(view) || !IsDefined(this.m_screenHost) { return false; };
-    let entry = new SSPaletteCacheEntry();
-    entry.owner = owner;
-    entry.scope = command.isScope;
-    entry.view = view;
-    ArrayPush(this.m_cache, entry);
-    this.m_cacheBuilt += 1;
-    return true;
-  }
-
-  public func SetPopup(popup: ref<SSPalettePopup>) -> Void {
-    if !this.CanOpen() || !IsDefined(popup) { return; };
-    this.m_popup = popup;
-    this.m_cacheHits += 1;
-    popup.ShowCached();
-  }
-
-  private func ClearCache() -> Void {
-    this.m_popup = null;
-    this.m_reopen = null;
-    this.m_navGuard = 0.0;
-    this.m_closeReleaseGuard = 0.0;
-    let entry: ref<SSPaletteCacheEntry>;
-    for entry in this.m_cache { entry.view.Dispose(); };
-    ArrayClear(this.m_cache);
+  public func ReturnChrome(canvas: ref<inkCanvas>, width: Float, height: Float) -> Void {
+    if !IsDefined(this.m_screenHost) || !IsDefined(canvas) || IsDefined(canvas.GetParentWidget()) { return; };
+    if ArraySize(this.m_chromeCache) >= 6 { ArrayErase(this.m_chromeCache, 0); };
+    let entry = new SSPaletteChromeEntry();
+    entry.canvas = canvas;
+    entry.width = width;
+    entry.height = height;
+    ArrayPush(this.m_chromeCache, entry);
   }
 
   public func RecordConsumed() -> Void { this.m_consumed += 1; }
+  public func RecordPostGuard() -> Void {
+    this.m_postGuardHits += 1;
+    if !IsDefined(this.m_popup) { this.m_releaseGuardHits += 1; };
+  }
 
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
     if !this.IsScreenHost(host) || !IsDefined(evt) { return false; };
-    let directional = SSPaletteInput.Direction(evt) > 0;
-    let closing = SSPaletteInput.ConfirmCancel(evt);
-    if IsDefined(this.m_popup) { return directional || closing || SSPaletteInput.Wheel(evt) != 0; };
-    return (this.m_navGuard > 0.0 && directional) || (this.m_closeReleaseGuard > 0.0 && closing);
+    let direction = SSPaletteInput.Direction(evt) > 0;
+    let confirm = SSPaletteInput.ConfirmCancel(evt);
+    if IsDefined(this.m_popup) { return direction || confirm || SSPaletteInput.Wheel(evt) != 0; };
+    return (this.m_navGuard > 0.0 && direction) || (this.m_confirmGuard > 0.0 && confirm);
   }
 
   public func GuardHostInput(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>, phase: Int32) -> Bool {
-    if !IsDefined(evt) || !this.IsScreenHost(host) { return false; };
-    if IsDefined(this.m_popup) {
-      let captured = this.m_popup.Capture(evt, phase);
-      if captured { this.m_hostConsumed += 1; };
-      return captured;
-    };
-    // Fresh input always wins. Only releases/repeats of the recently closed
-    // interaction can be intercepted and only for a bounded time.
-    if phase == 1 {
-      if SSPaletteInput.Direction(evt) > 0 { this.m_navGuard = 0.0; };
-      if SSPaletteInput.ConfirmCancel(evt) { this.m_closeReleaseGuard = 0.0; };
-      return false;
-    };
     if !this.BlockInventoryNavigation(host, evt) { return false; };
+    if IsDefined(this.m_popup) {
+      this.m_popup.Capture(evt, phase);
+    } else {
+      this.m_releaseGuardHits += 1;
+    };
     evt.Consume();
     evt.Handle();
     this.m_hostConsumed += 1;
@@ -189,10 +185,22 @@ public class SSPaletteService extends ScriptableService {
 
   public func ClearPopup(popup: wref<SSPalettePopup>) -> Void {
     if !Equals(this.m_popup, popup) { return; };
-    if popup.WantsReopen() { this.m_reopen = popup; this.m_reopenAge = 0.0; };
+    if this.m_reopenRequested && IsDefined(this.m_screenHost) {
+      this.m_reopenOwner = this.m_popupOwner;
+      this.m_reopenCommand = this.m_popupCommand;
+      this.m_reopenAge = 0.0;
+    };
+    this.m_reopenRequested = false;
     this.m_popup = null;
-    this.m_navGuard = 0.20;
-    this.m_closeReleaseGuard = 0.20;
+    this.m_popupOwner = null;
+    this.m_popupCommand = null;
+    this.m_rawKey = EInputKey.IK_None;
+    this.m_closeHeldKey = EInputKey.IK_None;
+    ArrayClear(this.m_heldDirections);
+    // Never leave any permanent input flag after releasing the native modal.
+    this.m_navGuard = 0.35;
+    this.m_confirmGuard = 0.35;
+    this.m_openCooldown = 0.08;
     this.RestoreHints();
   }
 
@@ -201,14 +209,11 @@ public class SSPaletteService extends ScriptableService {
   }
 
   public func Diagnostics() -> String {
-    let warm = 0;
-    let entry: ref<SSPaletteCacheEntry>;
-    for entry in this.m_cache { if entry.view.IsWarmed() { warm += 1; }; };
     let primary = this.m_primaryDiagnostic;
     let secondary = this.m_secondaryDiagnostic;
     if IsDefined(this.m_right) { primary += this.m_right.SSTabStatus(); };
     if IsDefined(this.m_left) { secondary += this.m_left.SSTabStatus(); };
-    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + " | host guard: " + ToString(this.m_hostConsumed) + " | cache: " + ToString(ArraySize(this.m_cache)) + " warmed: " + ToString(warm) + " built: " + ToString(this.m_cacheBuilt) + " opens: " + ToString(this.m_cacheHits) + " active: " + ToString(IsDefined(this.m_popup)) + "\nGeometry: " + this.m_geometryDiagnostic + "\nShapes: " + this.ShapeStatus();
+    return "Primary: " + primary + "\nSecondary: " + secondary + "\nInput: " + this.m_inputDiagnostic + " | hint: " + this.m_hintDiagnostic + " | consumed: " + ToString(this.m_consumed) + " | host guard: " + ToString(this.m_hostConsumed) + " | post guard: " + ToString(this.m_postGuardHits) + " | late events: " + ToString(this.m_releaseGuardHits) + " | modal: " + ToString(IsDefined(this.m_popup)) + " | chrome cache: " + ToString(ArraySize(this.m_chromeCache)) + " hits: " + ToString(this.m_chromeHits) + "\nGeometry: " + this.m_geometryDiagnostic + "\nShapes: " + this.ShapeStatus();
   }
 
   public func TextureDiagnostics() -> String {
@@ -223,11 +228,39 @@ public class SSPaletteService extends ScriptableService {
   }
 
   public func SetGeometryDiagnostic(message: String) -> Void { this.m_geometryDiagnostic = message; }
+  public func HasClosingKeyHeld() -> Bool { return !Equals(this.m_closeHeldKey, EInputKey.IK_None) || ArraySize(this.m_heldDirections) > 0; }
+
+  private func IsDirectionKey(key: EInputKey) -> Bool {
+    return Equals(key, EInputKey.IK_Left) || Equals(key, EInputKey.IK_Right) || Equals(key, EInputKey.IK_Up) || Equals(key, EInputKey.IK_Down);
+  }
+
   private cb func OnSSRawKey(evt: ref<KeyInputEvent>) {
     if !this.m_ready || !IsDefined(this.m_screenHost) || !IsDefined(evt) { return; };
-    if !Equals(evt.GetAction(), EInputAction.IACT_Press) || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
     let key = evt.GetKey();
-    if IsDefined(this.m_popup) || Equals(key, EInputKey.IK_V) { this.m_rawKey = key; };
+    let direction = this.IsDirectionKey(key);
+    let confirm = Equals(key, EInputKey.IK_Enter) || Equals(key, EInputKey.IK_C) || Equals(key, EInputKey.IK_Escape);
+    if Equals(evt.GetAction(), EInputAction.IACT_Release) {
+      if Equals(key, this.m_closeHeldKey) { this.m_closeHeldKey = EInputKey.IK_None; };
+      if ArrayContains(this.m_heldDirections, key) { ArrayRemove(this.m_heldDirections, key); };
+      if IsDefined(this.m_popup) && (direction || confirm) { this.m_popup.NoteInputActivity(); };
+      return;
+    };
+    if !Equals(evt.GetAction(), EInputAction.IACT_Press) || evt.IsShiftDown() || evt.IsControlDown() || evt.IsAltDown() { return; };
+    if IsDefined(this.m_popup) {
+      if Equals(key, EInputKey.IK_V) {
+        if this.m_popup.IsClosing() { this.m_reopenRequested = true; };
+        return;
+      };
+      if direction && !ArrayContains(this.m_heldDirections, key) { ArrayPush(this.m_heldDirections, key); };
+      if confirm { this.m_closeHeldKey = key; };
+      if direction || confirm { this.m_popup.NoteInputActivity(); };
+      this.m_rawKey = key;
+    } else {
+      // A genuinely new physical press is not a delayed native event.
+      if direction { this.m_navGuard = 0.0; };
+      if confirm { this.m_confirmGuard = 0.0; };
+      if Equals(key, EInputKey.IK_V) { this.m_rawKey = key; };
+    };
   }
 
   private func RemoveHint() -> Void {
@@ -344,11 +377,12 @@ public class SSPaletteService extends ScriptableService {
   }
 
   private func ProcessRawKey() -> Void {
+    if this.m_openCooldown > 0.0 && Equals(this.m_rawKey, EInputKey.IK_V) { return; };
     let key = this.m_rawKey;
     this.m_rawKey = EInputKey.IK_None;
     if Equals(key, EInputKey.IK_None) || !IsDefined(this.m_screenHost) { return; };
     if IsDefined(this.m_popup) {
-      if Equals(key, EInputKey.IK_V) { this.m_popup.RequestReopen(); } else { this.m_popup.QueueRawKey(key); };
+      this.m_popup.QueueRawKey(key);
       return;
     };
     if !Equals(key, EInputKey.IK_V) { return; };
@@ -378,15 +412,18 @@ public class SSPaletteService extends ScriptableService {
     this.m_screenHost = host;
     host.SSRegisterPaletteGuard();
     this.m_hostConsumed = 0;
-    this.m_cacheBuilt = 0;
-    this.m_cacheHits = 0;
-    this.m_warmRetry = 0.0;
     this.m_hintFailed = null;
     this.m_consumed = 0;
     this.m_hoveredTile = null;
     this.m_rawKey = EInputKey.IK_None;
-    this.m_closeReleaseGuard = 0.0;
+    this.m_closeHeldKey = EInputKey.IK_None;
+    ArrayClear(this.m_heldDirections);
     this.m_navGuard = 0.0;
+    this.m_confirmGuard = 0.0;
+    this.m_openCooldown = 0.0;
+    this.m_chromeHits = 0;
+    this.m_releaseGuardHits = 0;
+    this.m_postGuardHits = 0;
     this.m_layoutReady = false;
     this.m_layoutAge = 0.0;
     this.m_layoutNext = 0.10;
@@ -430,20 +467,26 @@ public class SSPaletteService extends ScriptableService {
     this.m_layoutRetries = 0;
     this.m_hoveredTile = null;
     this.m_rawKey = EInputKey.IK_None;
-    this.m_closeReleaseGuard = 0.0;
+    this.m_closeHeldKey = EInputKey.IK_None;
+    ArrayClear(this.m_heldDirections);
     this.m_navGuard = 0.0;
+    this.m_confirmGuard = 0.0;
+    this.m_openCooldown = 0.0;
+    this.m_reopenRequested = false;
+    this.m_reopenOwner = null;
+    this.m_reopenCommand = null;
+    ArrayClear(this.m_chromeCache);
     this.m_update = null;
     this.m_openOwner = null;
     this.m_openCommand = null;
     this.m_removeOverlay = true;
-    // The overlay and its cached views are released on the next update.
-    this.m_reopen = null;
+    // Do not change widget visibility on the native event stack.
+    if IsDefined(this.m_popup) { this.m_popup.Invalidate(); };
     this.m_primaryDiagnostic = "Detail screen closed";
     this.m_secondaryDiagnostic = "Detail screen closed";
   }
 
   private func RemoveOverlay() -> Void {
-    this.ClearCache();
     if IsDefined(this.m_overlay) {
       this.m_overlay.SetVisible(false);
       let parent = this.m_overlay.GetParentWidget() as inkCompoundWidget;
@@ -497,8 +540,11 @@ public class SSPaletteService extends ScriptableService {
     if step <= 0.0 { step = 0.016; };
     if step > 0.05 { step = 0.05; };
     if this.m_navGuard > 0.0 { this.m_navGuard -= step; };
-    if this.m_closeReleaseGuard > 0.0 { this.m_closeReleaseGuard -= step; };
+    if this.m_confirmGuard > 0.0 { this.m_confirmGuard -= step; };
+    if this.m_openCooldown > 0.0 { this.m_openCooldown -= step; };
+    if !IsDefined(this.m_popup) && this.m_navGuard <= 0.0 { ArrayClear(this.m_heldDirections); };
     if this.m_removeOverlay {
+      if IsDefined(this.m_popup) { this.m_popup.Cancel(); };
       this.RemoveHint();
       this.RestoreHints();
       this.RemoveOverlay();
@@ -522,34 +568,21 @@ public class SSPaletteService extends ScriptableService {
       if IsDefined(update) && Equals(active, update) { update.SSRunPaletteUpdate(); };
       if IsDefined(this.m_right) { this.m_right.SSTrackPalettes(step, this.m_layoutReady); };
       if IsDefined(this.m_left) { this.m_left.SSTrackPalettes(step, this.m_layoutReady); };
-      if IsDefined(this.m_reopen) && !IsDefined(this.m_popup) {
-        let reopen = this.m_reopen;
+      if IsDefined(this.m_reopenCommand) && this.CanOpen() {
         this.m_reopenAge += step;
-        let entry: ref<SSPaletteCacheEntry>;
-        for entry in this.m_cache {
-          let view: wref<SSPalettePopup> = entry.view;
-          if Equals(view, reopen) && IsDefined(entry.owner) && SSPaletteItems.Equipped(reopen.Command().weapon) {
-            entry.owner.SSOpenPalette(reopen.Command());
-            break;
-          };
+        if IsDefined(this.m_reopenOwner) && (Equals(this.m_reopenOwner, this.m_right) || Equals(this.m_reopenOwner, this.m_left)) {
+          this.m_reopenOwner.SSOpenPalette(this.m_reopenCommand);
         };
-        if IsDefined(this.m_popup) || this.m_reopenAge >= 0.65 { this.m_reopen = null; };
-      };
-      this.m_warmRetry -= step;
-      if this.m_layoutReady && !IsDefined(this.m_popup) && this.m_warmRetry <= 0.0 {
-        this.m_warmRetry = 0.10;
-        if IsDefined(this.m_right) { this.m_right.SSWarmPalettes(); };
-        if IsDefined(this.m_left) { this.m_left.SSWarmPalettes(); };
-      };
-      // Prioritize an early-opened view; warm only one other view per tick.
-      if IsDefined(this.m_popup) { this.m_popup.TickWarm(step); };
-      let entry: ref<SSPaletteCacheEntry>;
-      for entry in this.m_cache {
-        let view: wref<SSPalettePopup> = entry.view;
-        if !Equals(view, this.m_popup) && !entry.view.IsWarmed() { entry.view.TickWarm(step); break; };
+        if this.m_reopenAge >= 0.65 || IsDefined(this.m_popup) {
+          this.m_reopenOwner = null;
+          this.m_reopenCommand = null;
+        };
       };
       this.ProcessRawKey();
-      if IsDefined(this.m_popup) { this.m_popup.TickInput(step); };
+    };
+    // Finish a queued native detach even if the inventory has just exited.
+    if IsDefined(this.m_popup) { this.m_popup.TickInput(step); };
+    if IsDefined(this.m_screenHost) {
       this.UpdateHint(active, step);
     };
     let owner = this.m_openOwner;

@@ -437,60 +437,38 @@ public final func SSRequestHotkey(mode: Int32) -> Bool {
 }
 
 @addMethod(InventoryWeaponItemChooser)
-public final func SSWarmPalettes() -> Void {
-  let command = new SSPaletteCommand();
-  command.weapon = this.ssWeaponID;
-  command.scope = this.ssScopeID;
-  command.isScope = false;
-  this.SSPreparePalette(command, false);
-  let scope = new SSPaletteCommand();
-  scope.weapon = this.ssWeaponID;
-  scope.scope = this.ssScopeID;
-  scope.isScope = true;
-  this.SSPreparePalette(scope, false);
-}
-
-@addMethod(InventoryWeaponItemChooser)
 public final func SSOpenPalette(command: ref<SSPaletteCommand>) -> Void {
-  this.SSPreparePalette(command, true);
-}
-
-@addMethod(InventoryWeaponItemChooser)
-private final func SSPreparePalette(command: ref<SSPaletteCommand>, show: Bool) -> Void {
   let service = SSPaletteService.Get();
-  if !IsDefined(service) || !service.IsReady() || !service.IsScreenHost(this.ssPaletteHost) || !IsDefined(command) || !SSPaletteUI.Visible(this.GetRootWidget()) { return; };
-  if show && !service.CanOpen() { return; };
-  if !show && !service.ShapeResourceReady() { return; };
-  let tab = command.isScope ? this.ssScopePalette : this.ssWeaponPalette;
-  if !IsDefined(tab) || !tab.IsSettled() { return; };
-  let popup = service.FindCached(this, command);
-  if IsDefined(popup) && !show { return; };
+  if !IsDefined(service) || !service.CanOpen() || !service.IsScreenHost(this.ssPaletteHost) || !IsDefined(command) || !SSPaletteUI.Visible(this.GetRootWidget()) { return; };
   let data = this.GetModifiedItemData();
   if data.ID != command.weapon || !SSPaletteItems.Equipped(data.ID) { return; };
-  if command.isScope && SSPaletteItems.Scope(data) != command.scope { return; };
+  let options: array<ref<SSVariantOption>>;
+  if command.isScope {
+    if SSPaletteItems.Scope(data) != command.scope { return; };
+    options = SSPaletteItems.ScopeOptions(command.scope);
+  } else {
+    options = SSPaletteItems.WeaponOptions(command.weapon);
+  };
+  let count = ArraySize(options);
+  if !SSPaletteItems.ValidCount(count, command.isScope) { return; };
   let tile = command.isScope ? this.ssScopeTile : this.ssWeaponTile;
   let root = this.ssPaletteHost.GetRootCompoundWidget();
   let position: Vector2;
   let size: Vector2;
   if !SSPaletteUI.Locate(root, tile, position, size) { return; };
+  let tab = command.isScope ? this.ssScopePalette : this.ssWeaponPalette;
+  if !IsDefined(tab) || !tab.IsSettled() { return; };
+  // Capture real draw-space coordinates while the inventory is still visible.
   let tileRect = GetScreenPosition(tile);
   let tabRect = GetScreenPosition(tab.GetRootWidget());
   let screenAnchor = Vector2(tabRect.Left, tileRect.Top);
   let screenTileHeight = tileRect.Bottom - tileRect.Top;
   let screenValid = tileRect.Right > tileRect.Left && screenTileHeight > 0.0 && tabRect.Right > tabRect.Left
     && tabRect.Bottom > tabRect.Top && tabRect.Left > 0.0 && tileRect.Top > 0.0;
-  if !IsDefined(popup) {
-    let options: array<ref<SSVariantOption>>;
-    if command.isScope { options = SSPaletteItems.ScopeOptions(command.scope); } else { options = SSPaletteItems.WeaponOptions(command.weapon); };
-    if !SSPaletteItems.ValidCount(ArraySize(options), command.isScope) { return; };
-    popup = new SSPalettePopup();
-    popup.Setup(this.ssPaletteHost, root, command, options, position, size, root.GetSize(), tab.LeftEdge(), screenAnchor, screenTileHeight, screenValid);
-    if !service.Cache(this, command, popup) { popup.Dispose(); return; };
-  };
-  if show {
-    service.SetPopup(popup);
-    if popup.IsWarmed() { popup.MoveTo(position, size, tab.LeftEdge(), screenAnchor, screenTileHeight, screenValid); };
-  };
+  let popup = new SSPalettePopup();
+  popup.Setup(command, options, position, size, root.GetSize(), tab.LeftEdge(), screenAnchor, screenTileHeight, screenValid);
+  service.SetPopup(popup, this, command);
+  popup.Open(this.ssPaletteHost);
 }
 
 @addMethod(InventoryWeaponItemChooser)
@@ -536,6 +514,7 @@ public final func SSGetButtonHints() -> wref<ButtonHints> {
 protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
   let service = SSPaletteService.Get();
   if IsDefined(service) && service.BlockInventoryNavigation(this.m_inventoryController, evt) {
+    service.RecordPostGuard();
     evt.Consume();
     evt.Handle();
     return true;
@@ -547,6 +526,7 @@ protected cb func OnPostOnRelease(evt: ref<inkPointerEvent>) -> Bool {
 protected cb func OnPostOnAxis(evt: ref<inkPointerEvent>) -> Bool {
   let service = SSPaletteService.Get();
   if IsDefined(service) && service.BlockInventoryNavigation(this.m_inventoryController, evt) {
+    service.RecordPostGuard();
     evt.Consume();
     evt.Handle();
     return true;
@@ -739,8 +719,6 @@ public final func SSRegisterPaletteGuard() -> Void {
   this.RegisterToGlobalInputCallback(n"OnPreOnRelease", this, n"SSPaletteGuardRelease");
   this.RegisterToGlobalInputCallback(n"OnPreOnHold", this, n"SSPaletteGuardOther");
   this.RegisterToGlobalInputCallback(n"OnPreOnRepeat", this, n"SSPaletteGuardOther");
-  this.RegisterToGlobalInputCallback(n"OnPreOnAxis", this, n"SSPaletteGuardAxis");
-  this.RegisterToGlobalInputCallback(n"OnPreOnRelative", this, n"SSPaletteGuardAxis");
   this.ssPaletteGuardRegistered = true;
 }
 
@@ -761,10 +739,4 @@ protected cb func SSPaletteGuardOther(evt: ref<inkPointerEvent>) -> Bool {
 protected cb func SSPaletteGuardRelease(evt: ref<inkPointerEvent>) -> Bool {
   let service = SSPaletteService.Get();
   return IsDefined(service) && service.GuardHostInput(this, evt, 2);
-}
-
-@addMethod(gameuiInventoryGameController)
-protected cb func SSPaletteGuardAxis(evt: ref<inkPointerEvent>) -> Bool {
-  let service = SSPaletteService.Get();
-  return IsDefined(service) && service.GuardHostInput(this, evt, 4);
 }
