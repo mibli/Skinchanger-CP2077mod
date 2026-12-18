@@ -739,17 +739,17 @@ public abstract class SSPaletteItems {
 
 // Read-only Codeware manager inspection. Do not remove any native widget,
 // clear the manager queue, or poke other mods' popup tokens.
-@addMethod(CustomPopupManager)
+@addMethod(Codeware.UI.CustomPopupManager)
 public final func SSPaletteNativeReady() -> Bool {
   return this.IsInitialized() && IsDefined(this.m_notificationsContainer) && ArraySize(this.m_notificationQueues) == 0 && this.m_notificationsContainer.GetNumChildren() == 0;
 }
 
-@addMethod(CustomPopupManager)
+@addMethod(Codeware.UI.CustomPopupManager)
 public final func SSPaletteOwnQueuePresent() -> Bool {
   return ArrayContains(this.m_notificationQueues, n"menu_popup");
 }
 
-@addMethod(CustomPopupManager)
+@addMethod(Codeware.UI.CustomPopupManager)
 public final func SSPaletteNativeState() -> String {
   let report = "queues=" + ToString(ArraySize(this.m_notificationQueues));
   let queue: CName;
