@@ -61,7 +61,9 @@ public class SSPaletteService extends ScriptableService {
           .AddTarget(InputTarget.Key(EInputKey.IK_Down))
           .AddTarget(InputTarget.Key(EInputKey.IK_Enter))
           .AddTarget(InputTarget.Key(EInputKey.IK_C))
-          .AddTarget(InputTarget.Key(EInputKey.IK_Escape));
+          .AddTarget(InputTarget.Key(EInputKey.IK_Escape))
+          .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelUp))
+          .AddTarget(InputTarget.Key(EInputKey.IK_MouseWheelDown));
         this.m_rawRegistered = true;
         this.m_inputDiagnostic = "V ready";
       };
@@ -75,7 +77,7 @@ public class SSPaletteService extends ScriptableService {
   public func RecordConsumed() -> Void { this.m_consumed += 1; }
 
   public func BlockInventoryNavigation(host: wref<gameuiInventoryGameController>, evt: ref<inkPointerEvent>) -> Bool {
-    return this.IsScreenHost(host) && (IsDefined(this.m_popup) || this.m_navGuard > 0.0 || ArraySize(this.m_heldDirections) > 0) && IsDefined(evt) && SSPaletteInput.Direction(evt) > 0;
+    return this.IsScreenHost(host) && (IsDefined(this.m_popup) || this.m_navGuard > 0.0 || ArraySize(this.m_heldDirections) > 0) && IsDefined(evt) && (SSPaletteInput.Direction(evt) > 0 || SSPaletteInput.Wheel(evt) != 0);
   }
   public func ClearPopup(popup: wref<SSPalettePopup>) -> Void {
     if Equals(this.m_popup, popup) { this.m_popup = null; this.m_navGuard = ArraySize(this.m_heldDirections) > 0 ? 0.60 : 0.16; };
