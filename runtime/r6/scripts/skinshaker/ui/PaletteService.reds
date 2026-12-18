@@ -216,6 +216,7 @@ public class SSPaletteService extends ScriptableService {
   public func HasModSettings() -> Bool { return this.m_settingsRegistered; }
   public func DebugLoggingEnabled() -> Bool { return IsDefined(this.m_settings) && this.m_settings.debugLogging; }
   public func ReassemblyAnimationMode() -> String { return IsDefined(this.m_settings) ? this.m_settings.AnimationMode() : "instant"; }
+  public func HideCoveredNativeLooks() -> Bool { return !IsDefined(this.m_settings) || this.m_settings.hideCoveredNativeLooks; }
   public func ShowSkinButtons() -> Bool { return !IsDefined(this.m_settings) || this.m_settings.showSkinButtons; }
 
   private func KeyboardKey() -> EInputKey {

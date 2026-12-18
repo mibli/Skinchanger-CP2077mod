@@ -122,13 +122,26 @@ def main():
     parser.add_argument("--version", help="Override Git version (dYYYY.MM.DD.N)")
     parser.add_argument("--mod-id", type=int, default=NEXUS_MOD_ID)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--stage", action="store_true", help="Stage the verified install files in res-packs/sss/build instead of writing a release ZIP")
     args = parser.parse_args()
-    version = args.version or git_version(ROOT)
+    version = args.version or ("d2000.01.01.1" if args.stage else git_version(ROOT))
     if not re.fullmatch(r"d[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+", version) or args.mod_id < 0:
         parser.error("Invalid version or mod ID")
     datetime.strptime(version[1:11], "%Y.%m.%d")
-    output = args.output or ROOT / "dist" / f"SkinShaker-CustomScopes-{version}.zip"
-    count = convert(args.source, output, version, args.mod_id)
+    if args.stage:
+        import tempfile
+        output = args.output or ROOT / "res-packs/sss/build"
+        with tempfile.TemporaryDirectory() as temp:
+            checked = Path(temp) / "checked.zip"
+            count = convert(args.source, checked, version, args.mod_id)
+            with ZipFile(checked) as pack:
+                for name in (ARCHIVE, PATCH, RECORDS, MANIFEST):
+                    target = output / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(pack.read(name))
+    else:
+        output = args.output or ROOT / "dist" / f"SkinShaker-sss-{version}.zip"
+        count = convert(args.source, output, version, args.mod_id)
     print(f"{output}: {count} custom cosmetic records; existing binary archive reused")
 
 

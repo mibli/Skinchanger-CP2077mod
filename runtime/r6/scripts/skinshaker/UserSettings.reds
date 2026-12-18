@@ -22,6 +22,11 @@ public class SSUserSettings extends IScriptable {
   public let showSkinButtons: Bool = true;
 
   @runtimeProperty("ModSettings.mod", "Skin Shaker")
+  @runtimeProperty("ModSettings.displayName", "Hide native looks covered by packs")
+  @runtimeProperty("ModSettings.description", "Hide native donors already represented by installed resource-pack finishes. Disable to see both sources, including differences in their assemblies.")
+  public let hideCoveredNativeLooks: Bool = true;
+
+  @runtimeProperty("ModSettings.mod", "Skin Shaker")
   @runtimeProperty("ModSettings.displayName", "Reassembly animation")
   @runtimeProperty("ModSettings.description", "Choose the draw animation after an intentional weapon appearance change.")
   @runtimeProperty("ModSettings.displayValues.FirstEquip", "First equip")

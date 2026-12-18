@@ -1,0 +1,637 @@
+#!/usr/bin/env python3
+"""Build the optional Skin Shaker Scopes (SSS) install tree locally."""
+import argparse
+import copy
+import hashlib
+import json
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+PACK = Path(__file__).resolve().parent
+ROOT = PACK.parents[1]
+MODELS = [f"{kind}_{i:02}" for kind, n in (("long", 6), ("short", 7), ("sniper", 3)) for i in range(1, n+1)]
+NAMESPACE = Path("scp_custom_scopes")
+PREFIX = "scp_custom_"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def depot(path):
+    return str(path).replace("/", "\\")
+
+
+def relative(path):
+    p = Path(path.replace("\\", "/"))
+    require(not p.is_absolute() and ".." not in p.parts and ":" not in str(p), f"Invalid depot path: {path}")
+    return p
+
+
+def cname(name):
+    return {"$type": "CName", "$storage": "string", "$value": name}
+
+
+def value(obj):
+    return obj["$value"]
+
+
+def ref(path):
+    return {"DepotPath": {"$type": "ResourcePath", "$storage": "string", "$value": depot(path)}, "Flags": "Default"}
+
+
+def resource(obj):
+    path = obj["DepotPath"]
+    require(path["$storage"] == "string", f"Unresolved depot hash: {path}")
+    return relative(value(path))
+
+
+def root(doc):
+    return doc["Data"]["RootChunk"]
+
+
+def fnv(path):
+    h = 14695981039346656037
+    for byte in depot(path).encode("utf-8"):
+        h = ((h ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def run(cli, *args):
+    cmd = [cli, *map(str, args)]
+    print("+", *cmd, flush=True)
+    subprocess.run(cmd, check=True)
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+class Assets:
+    """Extract only requested files; cache keyed by installed archive metadata."""
+    def __init__(self, game, cli, cache, exports=None, refresh=False):
+        self.game, self.cli, self.exports = game, cli, exports
+        self.archives = sorted(p for sub in ("content", "ep1") for p in (game / "archive/pc" / sub).glob("*.archive"))
+        if exports is None:
+            require(self.archives, f"No game archives found in {game / 'archive/pc'}")
+        fingerprint = [(str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in self.archives]
+        key = hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest()[:16]
+        self.cache = cache / key
+        if refresh and self.cache.exists():
+            shutil.rmtree(self.cache)
+        self.index = None
+
+    def build_index(self):
+        # RDAR index: 56-byte file entries. Read only the index, not compressed assets.
+        self.index = {}
+        for arc in self.archives:
+            with arc.open("rb") as f:
+                h = f.read(40)
+                require(h[:4] == b"RDAR", f"Not a game archive: {arc}")
+                offset, size = struct.unpack_from("<QI", h, 8)
+                f.seek(offset)
+                table = f.read(28)
+                require(len(table) == 28, f"Truncated RDAR index: {arc}")
+                count = struct.unpack_from("<I", table, 16)[0]
+                require(28 + count*56 <= size, f"Unsupported archive index: {arc}")
+                entries = f.read(count*56)
+                require(len(entries) == count*56, f"Truncated RDAR entries: {arc}")
+                for rid, _, _, _, _, _, _, digest in struct.iter_unpack("<QqIIIII20s", entries):
+                    self.index.setdefault(rid, []).append((arc, digest))
+
+    def has(self, path):
+        if self.exports:
+            try:
+                self.export_path(path)
+                return True
+            except FileNotFoundError:
+                return False
+        if self.index is None:
+            self.build_index()
+        return fnv(path) in self.index
+
+    def export_path(self, path):
+        found = self.exports / Path(str(path) + ".json")
+        if found.is_file():
+            return found
+        hits = list(self.exports.rglob(path.name + ".json"))
+        if not hits:
+            raise FileNotFoundError(path)
+        require(len(hits) == 1, f"Ambiguous export: {path}")
+        return hits[0]
+
+    def get(self, path):
+        if self.exports:
+            return read_json(self.export_path(path))
+        dest = self.cache / Path(str(path) + ".json")
+        if dest.is_file():
+            return read_json(dest)
+        if self.index is None:
+            self.build_index()
+        hits = self.index.get(fnv(path), [])
+        require(hits, f"Game resource not found: {path}")
+        require(len({digest for _, digest in hits}) == 1, f"Different archive versions of {path}; use --exports to select the correct one")
+        arc = hits[0][0]
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="scp-extract-") as work:
+            folder = Path(work)
+            run(self.cli, "unbundle", arc, "--hash", fnv(path), "-o", folder)
+            files = [p for p in folder.rglob("*") if p.is_file() and p.read_bytes()[:4] == b"CR2W"]
+            require(len(files) == 1, f"Expected one CR2W for {path}, got {len(files)}")
+            raw = folder / "named" / path.name
+            raw.parent.mkdir()
+            shutil.copyfile(files[0], raw)
+            out = folder / "json"
+            out.mkdir()
+            run(self.cli, "convert", "serialize", raw, "-o", out)
+            exported = out / (path.name + ".json")
+            require(exported.is_file(), f"Missing JSON export {path}")
+            doc = read_json(exported)
+            dest.write_text(json.dumps(doc), encoding="utf-8")
+        return doc
+
+
+MATERIAL_FIELDS = ("color", "roughness", "metalness")
+
+
+def validate_material(spec):
+    require(isinstance(spec, dict) and set(spec) == set(MATERIAL_FIELDS), "Material requires color, roughness, metalness")
+    require(isinstance(spec["color"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", spec["color"]), "Color must be #RRGGBB")
+    for prop in ("roughness", "metalness"):
+        require(type(spec[prop]) in (int, float) and 0 <= spec[prop] <= 1, f"{prop} must be 0..1")
+    return spec
+
+
+def load_config(path, model_override=None):
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ValueError("Install PyYAML for the optional scope generator (python3 -m pip install PyYAML or your distro package)") from exc
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    require(isinstance(data, dict) and set(data) <= {"models", "materials", "presets", "scope_layers", "overrides"},
+            "Expected models, materials, presets, scope_layers, overrides")
+    models = model_override if model_override is not None else data.get("models", ["short_01"])
+    models = MODELS if models == "all" else models
+    require(isinstance(models, list) and models and len(set(models)) == len(models) and all(m in MODELS for m in models), "Unknown or duplicate scope model")
+    presets = data.get("presets", {})
+    require(isinstance(presets, dict) and presets, "At least one preset is required")
+    materials = data.get("materials", {})
+    require(isinstance(materials, dict), "materials must be a mapping")
+    for name, material in materials.items():
+        require(isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,30}", name), f"Invalid material name: {name}")
+        validate_material(material)
+    scope_layers = data.get("scope_layers", {})
+    require(isinstance(scope_layers, dict) and set(scope_layers) <= set(MODELS), "Invalid scope_layers")
+    overrides = data.get("overrides", {})
+    require(isinstance(overrides, dict) and set(overrides) <= set(MODELS), "Invalid model overrides")
+    for model, entries in overrides.items():
+        require(isinstance(entries, dict) and set(entries) <= set(presets), f"Unknown preset override for {model}")
+        require(all(isinstance(v, dict) for v in entries.values()), f"Invalid override for {model}")
+    resolved = {}
+    for model in models:
+        resolved[model] = {}
+        for name, cfg in presets.items():
+            require(isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,30}", name), f"Invalid stable preset ID: {name}")
+            require(isinstance(cfg, dict), f"Invalid preset {name}")
+            extra = overrides.get(model, {}).get(name, {})
+            require("label" not in extra, "Labels must be shared across models")
+            spec = {"label": name.replace("_", " ").title(), "layers": scope_layers.get(model, "auto"), **cfg, **extra}
+            # Backward compatible: legacy inline material values still work, and
+            # inline overrides can refine a referenced material's parameters.
+            material_name = spec.pop("material", None)
+            if material_name is not None:
+                require(isinstance(material_name, str) and material_name in materials, f"Unknown material: {material_name}")
+                spec = {**materials[material_name], **spec}
+            assignments = {}
+            for part in (cfg.get("layer_materials", {}), extra.get("layer_materials", {})):
+                require(isinstance(part, dict), "layer_materials must map layer indexes to material names")
+                assignments.update(part)
+            spec.pop("layer_materials", None)
+            require(set(spec) == {"label", "layers", *MATERIAL_FIELDS}, f"Invalid settings in {model}/{name}")
+            require(isinstance(spec["label"], str) and re.fullmatch(r"[A-Za-z0-9 _-]{1,60}", spec["label"]), "Invalid label")
+            validate_material({prop: spec[prop] for prop in MATERIAL_FIELDS})
+            for index, material in assignments.items():
+                require(type(index) is int and index >= 0 and isinstance(material, str) and material in materials,
+                        f"Invalid layer material assignment: {index}={material}")
+            layers = spec["layers"]
+            require(layers == "auto" or (isinstance(layers, list) and (layers or assignments) and all(type(i) is int and i >= 0 for i in layers) and len(set(layers)) == len(layers)), "layers must be auto or unique nonnegative indexes")
+            spec["layer_materials"] = {index: dict(materials[material]) for index, material in assignments.items()}
+            resolved[model][PREFIX + name] = spec
+    return resolved
+
+
+def write_doc(source, path, original, chunk, data=None):
+    doc = {"Header": copy.deepcopy(original["Header"]), "Data": copy.deepcopy(original["Data"] if data is None else data)}
+    doc["Header"]["ArchiveFileName"] = depot(path)
+    doc["Data"]["RootChunk"] = chunk
+    require(not doc["Data"].get("EmbeddedFiles"), f"Embedded resources not supported: {path}")
+    out = source / Path(str(path) + ".json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    return out
+
+
+def find_look(chunk, name):
+    hits = [a for a in chunk["appearances"] if value(a["Data"]["name"]) == name]
+    require(len(hits) == 1, f"Expected one appearance named {name}")
+    return copy.deepcopy(hits[0])
+
+
+TINT_FIELDS = ("colorScale", "roughLevelsOut", "metalLevelsOut")
+
+
+def existing_selection(template, layer):
+    chunk = root(template)
+    require(chunk["$type"] == "Multilayer_LayerTemplate", "Unexpected template type")
+    result = []
+    for field in TINT_FIELDS:
+        rows = chunk["overrides"].get(field)
+        require(isinstance(rows, list) and rows, f"Missing template presets: {field}")
+        name = value(layer[field])
+        if name in ("None", ""):
+            name = value(chunk["defaultOverrides"][field])
+        require(sum(value(row["n"]) == name for row in rows) == 1,
+                f"Template does not uniquely define {field}={name}")
+        result.append(name)
+    return tuple(result)
+
+
+def tint_template(doc, spec, selection):
+    chunk = copy.deepcopy(root(doc))
+    require(chunk["$type"] == "Multilayer_LayerTemplate", "Unexpected template type")
+    # Keep the original preset names: each modified template lives at its own
+    # private path. This avoids custom name lookup/ordering issues.
+    color = [int(spec["color"][i:i+2], 16)/255 for i in (1, 3, 5)]
+    values_by_field = (color, [0.0, spec["roughness"]], [0.0, spec["metalness"]])
+    for field, name, values in zip(TINT_FIELDS, selection, values_by_field):
+        rows = chunk["overrides"][field]
+        matches = [row for row in rows if value(row["n"]) == name]
+        require(len(matches) == 1, f"Cannot locate existing template preset: {field}={name}")
+        row = matches[0]
+        require(isinstance(row["v"], dict) and len(row["v"].get("Elements", [])) == len(values),
+                f"Unsupported WolvenKit fixed-size array: {field}={name}")
+        row["v"]["Elements"] = values
+    return chunk
+
+
+def layer_info(layer, index):
+    # Path convention, not a geometric mask analysis. Unknown or inactive
+    # surfaces are never picked automatically.
+    path = resource(layer["material"]) if layer.get("material", {}).get("DepotPath", {}).get("$storage") == "string" else None
+    parts = path.parts if path else ()
+    family = parts[3] if len(parts) > 3 and parts[:3] == ("base", "surfaces", "materials") else "unknown"
+    opacity = layer.get("opacity", 1)
+    color = value(layer.get("colorScale", cname("None")))
+    combined = value(layer.get("overrides", cname("None")))
+    suggested = family in ("plastic", "metal") and opacity >= .95 and combined in ("None", "") and path.name != "unused.mltemplate"
+    return {"layer": index, "template": depot(path) if path else "<unresolved>", "family": family,
+            "opacity": opacity, "colorScale": color,
+            "roughLevelsOut": value(layer.get("roughLevelsOut", cname("None"))),
+            "metalLevelsOut": value(layer.get("metalLevelsOut", cname("None"))),
+            "combined": combined, "suggested": suggested}
+
+
+def suggest_layers(layers):
+    return [i["layer"] for i in (layer_info(layer, n) for n, layer in enumerate(layers)) if i["suggested"]]
+
+
+def recolor_setup(assets, source, original_path, stem, spec, tag):
+    doc = assets.get(original_path)
+    chunk = copy.deepcopy(root(doc))
+    require("layers" in chunk, f"Missing layers: {original_path}")
+    layers = chunk["layers"]
+    selected = suggest_layers(layers) if spec["layers"] == "auto" else spec["layers"]
+    layer_materials = spec.get("layer_materials", {})
+    selected = sorted(set(selected) | set(layer_materials))
+    require(selected, f"No safe automatic plastic/metal layers in {original_path}; inspect and choose layers explicitly")
+    require(max(selected) < len(layers), f"Layer index outside {original_path} ({len(layers)} layers)")
+    print(f"  {original_path.name}: layers {selected}", flush=True)
+    outputs = []
+    templates = {}
+    originals = {}
+    for i in selected:
+        layer = layers[i]
+        path = resource(layer["material"])
+        require(path.name != "unused.mltemplate", f"Layer {i} of {original_path} is unused")
+        require(value(layer.get("overrides", cname("None"))) in ("None", ""),
+                f"Layer {i} uses a combined override; select explicit layers instead")
+        if path not in originals:
+            originals[path] = assets.get(path)
+        template = originals[path]
+        selection = existing_selection(template, layer)
+        # Reuse clones only for layers that use the same material AND selections.
+        # Untouched layers continue to reference their vanilla template.
+        finish = layer_materials.get(i, spec)
+        key = (path, selection, *(finish[prop] for prop in MATERIAL_FIELDS))
+        if key not in templates:
+            new_path = stem / f"template_{len(templates)}.mltemplate"
+            outputs.append(write_doc(source, new_path, template, tint_template(template, finish, selection)))
+            templates[key] = new_path
+        layer["material"] = ref(templates[key])
+        for field, name in zip(TINT_FIELDS, selection):
+            layer[field] = cname(name)
+    new_setup = stem / "finish.mlsetup"
+    outputs.append(write_doc(source, new_setup, doc, chunk))
+    return new_setup, outputs
+
+
+def locate_scope(assets, model):
+    app_candidates = [Path(base) / f"weapons/firearms/attachments/scope/w_att__scope_{model}/w_att__scope_{model}.app" for base in ("base", "ep1")]
+    hits = [p for p in app_candidates if assets.has(p)]
+    if assets.exports and len(hits) == 2:
+        # Flat exports lose the depot prefix; the DLC long_06 lives under ep1.
+        hits = [hits[1] if model == "long_06" else hits[0]]
+    require(len(hits) == 1, f"Cannot uniquely locate app for {model}: {hits}")
+    app_path = hits[0]
+    app = assets.get(app_path)
+    ar = root(app)
+    a = find_look(ar, "default")
+    components = a["Data"]["components"]
+    # Main housing only (not indicator, decal, shadow or reticle meshes).
+    valid_mesh = re.compile(rf"w_att__scope_{model}(?:_01)?\.mesh$")
+    meshes = [resource(c["mesh"]) for c in components if "meshAppearance" in c and "mesh" in c and c["mesh"]["DepotPath"].get("$storage") == "string" and valid_mesh.fullmatch(resource(c["mesh"]).name)]
+    require(len(meshes) == 1, f"Unsupported housing component layout for {model}: {meshes}")
+    mesh_path = meshes[0]
+    component = next(c for c in components if c.get("mesh", {}).get("DepotPath", {}).get("$value") == depot(mesh_path))
+    base_appearance = value(component["meshAppearance"])
+    mesh = assets.get(mesh_path)
+    m = find_look(root(mesh), base_appearance)
+    return app_path, app, a, mesh_path, mesh, m
+
+
+def material_document(assets, mesh, entry):
+    mr = root(mesh)
+    if entry["isLocalInstance"]:
+        mat = copy.deepcopy(mr["localMaterialBuffer"]["rawData"]["Data"]["Files"][entry["index"]])
+        return mesh, mat
+    mat_doc = assets.get(resource(mr["externalMaterials"][entry["index"]]))
+    return mat_doc, copy.deepcopy(mat_doc["Data"])
+
+
+def inspect_model(assets, model):
+    app_path, app, a, mesh_path, mesh, m = locate_scope(assets, model)
+    entries = {value(entry["name"]): entry for entry in root(mesh)["materialEntries"]}
+    setups = {}
+    other = []
+    for name in dict.fromkeys(map(value, m["Data"]["chunkMaterials"])):
+        _, mat = material_document(assets, mesh, entries[name])
+        chunk = mat["RootChunk"]
+        require(chunk["$type"] == "CMaterialInstance", f"Unsupported material for {model}: {name}")
+        values = {k: v[k] for v in chunk["values"] for k in ("MultilayerSetup", "MultilayerMask") if k in v}
+        if "MultilayerSetup" not in values:
+            other.append(name)
+            continue
+        path = resource(values["MultilayerSetup"])
+        mask = None
+        if "MultilayerMask" in values:
+            mask_ref = values["MultilayerMask"]["DepotPath"]
+            mask = value(mask_ref) if mask_ref.get("$storage") == "string" else f"hash:{value(mask_ref)}"
+        if path not in setups:
+            layers = root(assets.get(path))["layers"]
+            info = [layer_info(layer, i) for i, layer in enumerate(layers)]
+            setups[path] = {"setup": depot(path), "materials": [], "layers": info,
+                            "suggested": [x["layer"] for x in info if x["suggested"]]}
+        setups[path]["materials"].append({"name": name, "mask": mask})
+    require(setups, f"No layered housing materials found for {model}")
+    return {"model": model, "app": depot(app_path), "mesh": depot(mesh_path),
+            "setups": list(setups.values()), "other_materials": other}
+
+
+def print_inspection(report):
+    print(f"\n=== {report['model']} ===", flush=True)
+    print(f"Mesh: {report['mesh']}")
+    for setup in report["setups"]:
+        print(f"Setup: {setup['setup']}")
+        for mat in setup["materials"]:
+            print(f"  {mat['name']}  mask: {mat['mask']}")
+        print(f"  {'ID':>2}  {'AUTO':4}  {'OPACITY':>7}  {'TEMPLATE':38}  COLOR / ROUGH / METAL")
+        for l in setup["layers"]:
+            name = l["template"].rsplit("\\", 1)[-1]
+            print(f"  {l['layer']:2}  {'yes' if l['suggested'] else '-':4}  {l['opacity']:7.2f}  {name:38}  {l['colorScale']} / {l['roughLevelsOut']} / {l['metalLevelsOut']}")
+        print(f"  Suggested layers: {setup['suggested']}")
+    if report["other_materials"]:
+        print(f"Non-layered materials (untouched): {', '.join(report['other_materials'])}")
+
+
+def build_look(assets, source, model, tag, spec):
+    app_path, app, a, mesh_path, mesh, m = locate_scope(assets, model)
+    ar, mr = root(app), root(mesh)
+    components = a["Data"]["components"]
+    new = a["Data"]
+    new["name"] = cname(tag)
+    base_appearance = None
+    for group in (components, new["compiledData"]["Data"]["Chunks"]):
+        matches = [c for c in group if c.get("mesh", {}).get("DepotPath", {}).get("$value") == depot(mesh_path)]
+        require(len(matches) == 1, f"Unexpected housing component count: {model}")
+        old = value(matches[0]["meshAppearance"])
+        require(base_appearance in (None, old), f"Different compiled appearance: {model}")
+        base_appearance = old
+        matches[0]["meshAppearance"] = cname(tag)
+    app_chunk = copy.deepcopy(ar)
+    app_chunk["appearances"] = [a]
+    if "DismWoundConfig" in app_chunk:
+        app_chunk["DismWoundConfig"]["Configs"] = []
+    stem = NAMESPACE / model / tag
+    patch_app = stem / "scope.app"
+    outputs = [write_doc(source, patch_app, app, app_chunk)]
+    m["Data"]["name"] = cname(tag)
+    entries = {value(entry["name"]): entry for entry in mr["materialEntries"]}
+    names, new_entries, external, converted = [], [], [], {}
+    setups = {}
+    for old in map(value, m["Data"]["chunkMaterials"]):
+        if old in converted:
+            names.append(converted[old])
+            continue
+        entry = entries[old]
+        idx = len(new_entries)
+        new_name = cname(f"{tag}_{model}_mat_{idx}")
+        converted[old] = new_name
+        names.append(new_name)
+        mat_doc, mat = material_document(assets, mesh, entry)
+        mat_root = mat["RootChunk"]
+        require(mat_root["$type"] == "CMaterialInstance", f"Unsupported material for {model}: {old}")
+        for v in mat_root["values"]:
+            if "MultilayerSetup" in v:
+                old_setup = resource(v["MultilayerSetup"])
+                if old_setup not in setups:
+                    new_setup, files = recolor_setup(assets, source, old_setup, stem / f"setup_{len(setups)}", spec, tag)
+                    setups[old_setup] = new_setup
+                    outputs.extend(files)
+                v["MultilayerSetup"] = ref(setups[old_setup])
+        mat_path = stem / f"mat_{idx}.mi"
+        outputs.append(write_doc(source, mat_path, mat_doc, mat_root, mat))
+        external.append(ref(mat_path))
+        new_entries.append({"$type": "CMeshMaterialEntry", "index": idx, "isLocalInstance": 0, "name": new_name})
+    require(setups, f"No layered housing materials found for {model}")
+    m["Data"]["chunkMaterials"] = names
+    mesh_chunk = {"$type": "CMesh", "appearances": [m], "materialEntries": new_entries,
+                  "externalMaterials": external, **{k: mr[k] for k in ("resourceVersion", "cookingPlatform", "objectType")}}
+    patch_mesh = stem / "scope.mesh"
+    outputs.append(write_doc(source, patch_mesh, mesh, mesh_chunk))
+    return outputs, [(patch_app, app_path), (patch_mesh, mesh_path)]
+
+
+# Retain the proven record IDs and icon aliases used by existing custom packs.
+# Aliases supplied by SCP are optional; the runtime falls back to the original
+# fitted scope icon when an alias is unavailable.
+ICONS = {
+    "long_01": "grandstand_default", "long_02": "percipient_deafult",
+    "long_03": "clearvue_default", "long_04": "saika_default",
+    "short_01": "gimleteye_default", "short_02": "hyakume_default",
+    "short_03": "add_vantage_default", "sniper_02": "prospecta_default",
+}
+TIER5 = {"long_04", "long_05", "short_06", "short_07", "sniper_01", "sniper_03"}
+
+
+def tweak_records(specs):
+    result = []
+    for model, presets in specs.items():
+        require(model in MODELS, f"Unknown model: {model}")
+        icon = ICONS.get(model, f"scp_scope_{model}_default")
+        for suffix in ("", "_legendary") if model in TIER5 else ("",):
+            base = f"w_att_scope_{model}{suffix}"
+            for tag in presets:
+                result.append(f"Items.SCP_{base}__{tag}:\n  $base: Items.{base}\n"
+                              f"  visualTags: [ {tag} ]\n  iconPath: {icon}\n")
+    return "\n".join(result)
+
+
+def manifest_records(specs):
+    names = re.findall(r"^Items\.SCP_[^:\n]+(?=:)", tweak_records(specs), re.M)
+    return "SkinShaker.customScopeLookNames:\n" + "".join(
+        f'  - !append-once n"{name}"\n' for name in names)
+
+
+def stage_install(install, output):
+    # Copy only generated files, never delete arbitrary user directories.
+    require(install.resolve() != output.resolve(), "Choose a separate staging destination")
+    for path in sorted(install.rglob("*")):
+        if path.is_file():
+            target = output / path.relative_to(install)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+
+
+def compile_sources(cli, sources, source, staging):
+    # WolvenKit accepts an array of input files. Group by output directory so
+    # every CR2W preserves its depot path without one .NET startup per file.
+    groups = {}
+    for f in sources:
+        dst = staging / f.relative_to(source).with_suffix("")
+        groups.setdefault(dst.parent, []).append((f, dst))
+    def valid(path):
+        if not path.is_file():
+            return False
+        with path.open("rb") as fp:
+            return fp.read(4) == b"CR2W"
+    for folder, pairs in groups.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            run(cli, "convert", "deserialize", *(f for f, _ in pairs), "-o", folder)
+        except subprocess.CalledProcessError:
+            if len(pairs) == 1:
+                raise
+            print(f"Batch conversion failed for {folder}; retrying missing files individually", flush=True)
+        for f, dst in pairs:
+            if not valid(dst) and len(pairs) > 1:
+                run(cli, "convert", "deserialize", f, "-o", folder)
+            require(valid(dst), f"Missing compiled resource: {dst}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--game", type=Path, required=True)
+    parser.add_argument("--cli", default="wolvenkit-cli")
+    parser.add_argument("--config", type=Path, default=PACK / "scope-presets.yaml")
+    parser.add_argument("--cache", type=Path, default=PACK / ".scope-cache")
+    parser.add_argument("--output", type=Path, default=PACK / "build", help="Generated install directory (for tools/package.py --component sss)")
+    parser.add_argument("--exports", type=Path, help="Use existing matching WolvenKit JSON exports instead of extracting")
+    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--generate-only", type=Path, help="Generate JSON/config without compiling; useful for debugging")
+    parser.add_argument("--models", help="Override config model list: all or comma-separated names")
+    parser.add_argument("--inspect", action="store_true", help="List layers and suggested indexes without building")
+    parser.add_argument("--report", type=Path, help="Write inspection results as JSON")
+    parser.add_argument("--skip-unsupported", action="store_true", help="Build supported models only; may omit custom item records")
+    args = parser.parse_args()
+    models = (MODELS if args.models == "all" else args.models.split(",")) if args.models else None
+    if models is not None:
+        require(models and len(set(models)) == len(models) and all(model in MODELS for model in models),
+                "Unknown or duplicate model")
+    assets = Assets(args.game.resolve(), args.cli, args.cache.resolve(), args.exports, args.refresh)
+    if args.inspect:
+        reports = []
+        for model in models or MODELS:
+            try:
+                report = inspect_model(assets, model)
+                reports.append(report)
+                print_inspection(report)
+            except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
+                print(f"\n=== {model}: unsupported: {exc} ===", flush=True)
+                reports.append({"model": model, "error": str(exc)})
+        if args.report:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(reports, indent=2), encoding="utf-8")
+            print(f"Inspection report: {args.report}")
+        print(f"Inspected {sum('error' not in x for x in reports)}/{len(reports)} models")
+        return
+    specs = load_config(args.config, models)
+    def generate(work):
+        source, staging, install = work / "source", work / "SCP_CustomScopes", work / "install"
+        sources, patches = [], []
+        built = {}
+        skipped = {}
+        for model, presets in specs.items():
+            model_sources, model_patches = [], []
+            try:
+                for tag, spec in presets.items():
+                    print(f"Generating {model}: {tag}", flush=True)
+                    files, links = build_look(assets, source, model, tag, spec)
+                    model_sources.extend(files)
+                    model_patches.extend(links)
+            except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
+                if not args.skip_unsupported:
+                    raise
+                skipped[model] = str(exc)
+                print(f"Skipping {model}: {exc}", flush=True)
+                shutil.rmtree(source / NAMESPACE / model, ignore_errors=True)
+                continue
+            built[model] = presets
+            sources.extend(model_sources)
+            patches.extend(model_patches)
+        require(built, "No scopes could be generated")
+        if skipped:
+            print("WARNING: the new pack omits these models and their custom records: " + ", ".join(skipped), flush=True)
+        mod = install / "archive/pc/mod"
+        mod.mkdir(parents=True)
+        (mod / "SCP_CustomScopes.archive.xl").write_text("resource:\n  patch:\n"+"".join(f"    {depot(src)}:\n      - {depot(dst)}\n" for src,dst in patches))
+        tweaks = install / "r6/tweaks"
+        tweaks.mkdir(parents=True)
+        (tweaks / "scp_custom_scopes.yaml").write_text(tweak_records(built), encoding="utf-8")
+        (tweaks / "zzzz_skinshaker_custom_scope_names.yaml").write_text(manifest_records(built), encoding="utf-8")
+        if args.generate_only:
+            print(f"Generated JSON and install config: {work}")
+            return
+        compile_sources(args.cli, sources, source, staging)
+        run(args.cli, "pack", staging, "-o", mod)
+        arc = mod / "SCP_CustomScopes.archive"
+        require(arc.is_file() and arc.read_bytes()[:4] == b"RDAR", "Missing packed archive")
+        stage_install(install, args.output)
+        print(f"Generated SSS install tree: {args.output}")
+    if args.generate_only:
+        args.generate_only.mkdir(parents=True, exist_ok=False)
+        generate(args.generate_only)
+    else:
+        with tempfile.TemporaryDirectory(prefix="scp-scope-build-") as work:
+            generate(Path(work))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"Scope pack build failed: {exc}") from exc

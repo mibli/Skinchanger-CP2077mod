@@ -14,8 +14,8 @@ with tempfile.TemporaryDirectory() as temp:
     shutil.copyfile(Path(__file__).with_name("package.py"), root / "tools/package.py")
     (root / "runtime/r6/scripts").mkdir(parents=True)
     (root / "runtime/r6/scripts/sample.reds").write_text("// sample")
-    (root / "resource-pack/r6/tweaks").mkdir(parents=True)
-    tweak = root / "resource-pack/r6/tweaks/sample.yaml"
+    (root / "res-packs/scp/r6/tweaks").mkdir(parents=True)
+    tweak = root / "res-packs/scp/r6/tweaks/sample.yaml"
     tweak.write_text("Items.SCP_Test:\n  appearanceName: test\n")
 
     def git(*args, env=None):
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as temp:
 
     def verify(version, mod_id):
         for component, member in [("runtime", "r6/scripts/sample.reds"),
-                                  ("resources", "r6/tweaks/sample.yaml")]:
+                                  ("scp", "r6/tweaks/sample.yaml")]:
             with ZipFile(root / "dist" / f"SkinShaker-{component}-{version}.zip") as archive:
                 assert set(archive.namelist()) == {member, "meta.ini"}
                 config = configparser.ConfigParser()
@@ -69,6 +69,23 @@ with tempfile.TemporaryDirectory() as temp:
     for version in ("20261218", "d2026.02.30.1", "d2026.12.18", "d2026.12.18/1"):
         assert build("--version", version).returncode != 0
     assert build("--mod-id", "-1").returncode != 0
+    # A runtime-only request does not read or package either optional pack.
+    assert build("--component", "runtime", "--version", "d2026.12.18.97").returncode == 0
+    assert (root / "dist/SkinShaker-runtime-d2026.12.18.97.zip").exists()
+    assert not (root / "dist/SkinShaker-scp-d2026.12.18.97.zip").exists()
+    assert build("--component", "sss", "--version", "d2026.12.18.96").returncode != 0
+    scope = root / "res-packs/sss/build"
+    (scope / "archive/pc/mod").mkdir(parents=True)
+    (scope / "r6/tweaks").mkdir(parents=True)
+    (scope / "archive/pc/mod/SCP_CustomScopes.archive").write_bytes(b"RDAR")
+    (scope / "archive/pc/mod/SCP_CustomScopes.archive.xl").write_text("resource: {}")
+    rec = "Items.SCP_w_att_scope_short_01__scp_custom_graphite"
+    (scope / "r6/tweaks/scp_custom_scopes.yaml").write_text(rec + ":\n  visualTags: [ scp_custom_graphite ]\n")
+    (scope / "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml").write_text('SkinShaker.customScopeLookNames:\n  - !append-once n"' + rec + '"\n')
+    assert build("--component", "sss", "--version", "d2026.12.18.96").returncode == 0
+    with ZipFile(root / "dist/SkinShaker-sss-d2026.12.18.96.zip") as archive:
+        assert len(archive.namelist()) == 5
+    assert not (root / "dist/SkinShaker-runtime-d2026.12.18.96.zip").exists()
     tweak.write_text("Items.UnwantedGameplayRecord:\n  statModifierGroups: []\n")
     assert build("--version", "d2026.12.18.99").returncode != 0
     assert not list((root / "dist").glob("*d2026.12.18.99.zip"))

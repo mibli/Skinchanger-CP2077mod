@@ -1,4 +1,4 @@
-"""Build two installable archives without bundling the other mod's code."""
+"""Package the runtime and independently selectable resource packs."""
 import argparse
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,6 +9,13 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 # Nexus assigns a real mod ID when the project is created.
 NEXUS_MOD_ID = 0
+COMPONENTS = {"runtime": "runtime", "scp": "res-packs/scp", "sss": "res-packs/sss/build"}
+SSS_MEMBERS = {
+    "archive/pc/mod/SCP_CustomScopes.archive",
+    "archive/pc/mod/SCP_CustomScopes.archive.xl",
+    "r6/tweaks/scp_custom_scopes.yaml",
+    "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml",
+}
 
 
 def git_version(root):
@@ -52,6 +59,7 @@ def validate_resources(folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--component", action="append", choices=COMPONENTS, help="Repeat to select install ZIPs (default: runtime and scp; sss requires a generated/imported build)")
     parser.add_argument("--version", help="Override the Git version (dYYYY.MM.DD.N)")
     parser.add_argument("--mod-id", type=int, default=NEXUS_MOD_ID,
                         help="Nexus mod ID (0 before publication)")
@@ -66,15 +74,27 @@ def main():
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.error(str(error) + "; use --version dYYYY.MM.DD.N when building outside Git")
 
-    # Validate both components before writing either archive.
+    # Validate every requested component before writing any archive.
     components = []
-    for foldername, label in (("runtime", "runtime"), ("resource-pack", "resources")):
-        folder = ROOT / foldername
-        files = [p for p in folder.rglob("*") if p.is_file() and p != folder / "meta.ini"]
+    for label in dict.fromkeys(args.component or ("runtime", "scp")):
+        folder = ROOT / COMPONENTS[label]
+        files = [p for p in folder.rglob("*") if p.is_file() and p.relative_to(folder).parts[0] in ("archive", "r6", "bin")]
         if not files:
-            raise RuntimeError(f"No {foldername} files found")
-        if foldername == "resource-pack":
+            parser.error(f"No {label} install files in {folder}; build or import SSS first if selected")
+        if label != "runtime":
             validate_resources(folder)
+        if label == "sss":
+            if {p.relative_to(folder).as_posix() for p in files} != SSS_MEMBERS:
+                parser.error("Incomplete or unexpected SSS installation tree")
+            with (folder / "archive/pc/mod/SCP_CustomScopes.archive").open("rb") as f:
+                if f.read(4) != b"RDAR":
+                    parser.error("SSS build does not contain a compiled archive")
+            records = (folder / "r6/tweaks/scp_custom_scopes.yaml").read_text()
+            names = (folder / "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml").read_text()
+            expected = re.findall(r"^Items\.SCP_[^:\n]+(?=:)", records, re.M)
+            actual = re.findall(r'!append-once n"([^"]+)"', names)
+            if not expected or sorted(expected) != sorted(actual) or len(set(actual)) != len(actual):
+                parser.error("SSS record catalogue does not match the generated records")
         components.append((folder, label, files))
 
     dist = ROOT / "dist"

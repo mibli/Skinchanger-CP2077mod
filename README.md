@@ -16,15 +16,17 @@ attachment tier upgrades or legacy uninstall workflow is included.
   CET module: `SkinShaker`; REDscript classes: `SS*`.
   Runtime preferences, reconstructed finish recipes, and debug settings
   are separate from SkinChangerPlus.
-- `resource-pack/`: install its contents into the game directory.
-  These are the shared appearance-only TweakXL records and archive assets.
-  Their existing Items.SCP_ / Items.SCPI_ identifiers, atlas paths and
-  ArchiveXL tags remain unchanged; they are used as *preview sources*,
-  never as inventory replacements.
-- Run `python3 tools/package.py` from the checkout to create two separate
-  installable date-versioned ZIPs in `dist/` (for example,
-  `SkinShaker-runtime-d2026.12.18.3.zip` and
-  `SkinShaker-resources-d2026.12.18.3.zip`). Each contains generated
+- `res-packs/scp/`: optional shared SCP appearance-only records and archives.
+  Existing Items.SCP_ / Items.SCPI_ IDs, atlas paths and ArchiveXL tags remain
+  unchanged. They are preview sources, never inventory replacements.
+- `res-packs/sss/`: optional Skin Shaker Scopes source, presets and generator.
+  Its generated install directory is `res-packs/sss/build/` (ignored by Git).
+  Neither resource pack is required to use native weapon looks.
+- Run `python3 tools/package.py` to package runtime and SCP separately by
+  default. Select individual ZIPs using `--component runtime`,
+  `--component scp`, or `--component sss` (repeat to select multiple).
+  SSS must first be locally built or imported. Each selected component
+  becomes its own date-versioned ZIP in `dist/`, with generated
   MO2 `meta.ini` metadata at the archive root. The version is the HEAD
   commit's UTC committer date and the number of first-parent commits on
   that date, including HEAD. Rebuilding the same commit retains its version.
@@ -34,15 +36,15 @@ attachment tier upgrades or legacy uninstall workflow is included.
   package does not invent them. MO2 may substitute download metadata when installing.
 
 Requires Cyber Engine Tweaks, REDscript, Codeware, TweakXL and ArchiveXL
-(for the look-tag and secret-look patches). Use this branch with its
-filtered resource pack. Do not copy the full SkinChangerPlus distribution
+(for the look-tag and secret-look patches). The filtered SCP and generated SSS packs are optional.
+Install only the packs you want. Do not copy the full SkinChangerPlus distribution
 into the game alongside it. The optional custom-scope material pack is
 recognised by its original archive name. See the Custom Scopes section below.
 
 ## Mod settings (optional)
 
 Install [Mod Settings](https://github.com/jackhumbert/mod_settings) to expose
-five persistent options under Skin Shaker:
+six persistent options under Skin Shaker:
 
 - **Keyboard picker shortcut:** native key capture (default V).
 - **Controller picker shortcut:** native button capture (default right stick
@@ -51,6 +53,9 @@ five persistent options under Skin Shaker:
   bindings may also trigger their normal game or mod action; rebind if needed.
 - **Show SKIN buttons:** on by default; hiding both weapon and scope tabs
   leaves the contextual shortcuts and their native hints available.
+- **Hide native looks covered by packs:** on by default. Turn off to show native
+  counterparts of installed resource-pack finishes; native/native deduplication
+  and safety exclusions still apply. Takes effect on the next picker opening.
 - **Reassembly animation:** Instant (default), Normal, or First equip.
   This controls intentional appearance-change reassembly, not passive save recovery.
 - **Debug logging:** off by default; enables all debug categories when on.
@@ -85,7 +90,7 @@ capture rows use `EInputKey` values directly; no Input Loader mapping is needed.
 The titleless compact picker uses the SKIN tab's left edge and equipped tile's top edge as its anchor, centers when
 space is limited, and does not dim the inventory. It preserves native notification
 scaling and validates the actual drawn tile bounds in the panel's parent coordinate space for alignment and height scaling (falling back to the original layout model when transforms disagree) (313 x 98 weapon
-and 96 x 98 scope cells at the 1080p reference). The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The modal releases its item grid and controllers on dismissal; only the noninteractive decorative frame canvas is retained, keyed by its dimensions, for reuse within the detail screen. The first reveal warms the native shapes for 100 ms; cached chrome uses 40 ms. Once geometry and the widget grid are assembled, the opaque chrome is revealed immediately; individual atlas images continue fading in without delaying the window.
+and 96 x 98 scope cells at the 1080p reference). Each thumbnail has a small bottom-left provenance overlay (native, SCP, or SSS), without reducing its image area. The full grid is built once on opening in bounded batches, with a persistent atlas-backed image for each finish. A native clipped scroll area and slider provide smooth scrolling; wheel and arrow navigation request a smooth row offset. Images fade in as their initial layout settles, and neither scrolling nor focus reloads an atlas. The modal releases its item grid and controllers on dismissal; only the noninteractive decorative frame canvas is retained, keyed by its dimensions, for reuse within the detail screen. The first reveal warms the native shapes for 100 ms; cached chrome uses 40 ms. Once geometry and the widget grid are assembled, the opaque chrome is revealed immediately; individual atlas images continue fading in without delaying the window.
 the Close control is right aligned beside the shared caption inside the opaque, native vector-beveled picker body. It has a frame only on hover. The applied or focused
 finish name is shown in a shared caption below the grid. The vanilla hint rows are temporarily hidden while the picker is open, replaced by native Reset / Apply / Back hints inside the native hint holder. If native hint creation fails, the original rows remain intact. The action glyphs follow the game's current input device. It retains Codeware's
 modal notification input ownership: ordinary inventory arrow navigation is
@@ -140,7 +145,9 @@ appearance resource, entity name and item type. Native implicit appearances
 (None in TweakDB) are grouped by their CName visual-tag sets; native explicit
 appearances also compare their appearance name. Existing SCP finishes within
 a visual-tag group remain independently selectable. The original's tag group
-is not added again. Quest, hidden, left-hand, multiplayer/internal and
+is not added again. The optional pack coverage filter also uses explicit
+`scpLookFrom` donor relationships; disabling it leaves native/native
+deduplication in place. Quest, hidden, left-hand, multiplayer/internal and
 iconless donor records are excluded. In ambiguous shared resources (Nue,
 Masamune, Saratoga, Knife), the existing reviewed SCP line mapping is retained
 and additional native donors are deferred.
@@ -170,28 +177,34 @@ optional third argument to `"start"` is the one-based starting offset.
 A MATCH identifies equal unique mesh signatures, not automatic permission
 to delete a donor. Check native catalogue eligibility and shared assets too.
 
-## Optional Custom Scopes
+## Optional Skin Shaker Scopes (SSS)
 
-To reuse a previously generated `SkinChangerPlus-CustomScopes.zip`:
+Build from your local game assets with the restored generator and editable
+presets in [res-packs/sss](res-packs/sss/README.md):
 
 ```sh
-python tools/import-scope-pack.py /path/to/SkinChangerPlus-CustomScopes.zip
+make sss-build GAME="/path/to/Cyberpunk 2077"
+make sss
 ```
 
-Install the resulting SkinShaker-CustomScopes ZIP alongside the updated
-runtime and base resource pack. The converter copies the compiled
-SCP_CustomScopes archive and ArchiveXL patch byte-for-byte, verifies
-cosmetic record definitions and patches belong to matching models/presets,
-and omits the legacy REDscript catalogue entirely. It generates an additive
-TweakXL CName name list (`SkinShaker.customScopeLookNames`) for hash-only
-custom record recovery. Multiple distinctly named YAML catalogue files can
-append with `!append-once`; use the same operation on
-`SkinShaker.shippedLookNames` for additional compatible SCP preview records.
-The existing generated archive is one combined binary pack and should
-not be installed simultaneously with its legacy ZIP. Binary add-ons
-must also have non-conflicting archive/resource paths.
-The custom scopes keep their stock icons unless separately rendered icons
-are supplied. No WolvenKit rebuild is required for conversion.
+Alternatively, reuse a previously generated `SkinChangerPlus-CustomScopes.zip`
+without WolvenKit:
+
+```sh
+python tools/import-scope-pack.py /path/to/SkinChangerPlus-CustomScopes.zip --stage
+python tools/package.py --component sss
+```
+
+The importer verifies the cosmetic records and patches, copies the compiled
+archive and ArchiveXL patch byte-for-byte, and omits the legacy REDscript
+catalogue. The new builder emits the same cosmetic IDs and an additive
+`SkinShaker.customScopeLookNames` manifest. The runtime supplies the typed
+manifest seed even without SCP installed. SSS can be installed alongside
+the runtime with or without SCP; its picker falls back to the original
+scope icon if a shared icon alias is unavailable. The generated archive
+retains its legacy internal name and resource paths for saved preferences;
+do not install both the old and new copies. Different binary add-ons must
+have non-conflicting archive/resource paths.
 
 Diagnostics:
 ```lua

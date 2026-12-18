@@ -384,10 +384,10 @@ public class SSPaletteCell extends CustomButton {
   private let m_iconFading: Bool;
   private let m_lastId: TweakDBID;
 
-  public static func Build(scopeMode: Bool, width: Float, height: Float, applied: Bool) -> ref<SSPaletteCell> {
+  public static func Build(scopeMode: Bool, width: Float, height: Float, applied: Bool, source: String) -> ref<SSPaletteCell> {
     let cell = new SSPaletteCell();
     cell.CreateInstance();
-    cell.Configure(scopeMode, width, height, applied);
+    cell.Configure(scopeMode, width, height, applied, source);
     return cell;
   }
 
@@ -398,7 +398,7 @@ public class SSPaletteCell extends CustomButton {
     this.SetRootWidget(root);
   }
 
-  private func Configure(scopeMode: Bool, width: Float, height: Float, applied: Bool) -> Void {
+  private func Configure(scopeMode: Bool, width: Float, height: Float, applied: Bool, source: String) -> Void {
     this.m_applied = applied;
     this.m_root.SetSize(Vector2(width, height));
     // Center the art with at least four reference pixels clear of the inner frame.
@@ -449,10 +449,28 @@ public class SSPaletteCell extends CustomButton {
       // Native 20x20 decal, positioned from the outer tile corner.
       SSPaletteShapes.Decal(this.m_root, width - 22.0, height - 23.0, accent);
     };
+    // Last child: provenance overlays the thumbnail without resizing it.
+    if StrLen(source) > 0 {
+      let label = new inkText();
+      label.SetName(n"SSFinishSource");
+      label.SetFontFamily("base\\gameplay\\gui\\fonts\\raj\\raj.inkfontfamily");
+      label.SetFontStyle(n"Medium");
+      label.SetFontSize(14);
+      label.SetText(source);
+      label.SetHorizontalAlignment(textHorizontalAlignment.Left);
+      label.SetVerticalAlignment(textVerticalAlignment.Center);
+      label.SetAnchor(inkEAnchor.TopLeft);
+      label.SetAnchorPoint(Vector2(0.0, 0.0));
+      label.SetSize(Vector2(width - 12.0, 14.0));
+      label.SetTranslation(6.0, height - 17.0);
+      label.SetTintColor(Equals(source, "native") ? new HDRColor(0.592157, 0.596078, 0.596078, 1.0) : new HDRColor(0.756863, 0.752941, 0.756863, 1.0));
+      label.SetInteractive(false);
+      label.Reparent(this.m_root);
+    };
     this.RefreshFrames();
   }
 
-  public func SetFinish(id: TweakDBID, applied: Bool, cache: ref<SSPaletteAtlasCache>) -> Void {
+  public func SetFinish(id: TweakDBID, applied: Bool, cache: ref<SSPaletteAtlasCache>, fallback: TweakDBID) -> Void {
     if !Equals(this.m_lastId, id) {
       this.m_lastId = id;
       this.m_icon.SetVisible(false);
@@ -466,6 +484,9 @@ public class SSPaletteCell extends CustomButton {
       this.m_iconNextMeasure = 0.10;
       this.m_iconFitDesired = Vector2(0.0, 0.0);
       this.m_iconPending = SSPaletteThumb.Apply(id, this.m_icon);
+      if !this.m_iconPending && TDBID.IsValid(fallback) {
+        this.m_iconPending = SSPaletteThumb.Apply(fallback, this.m_icon);
+      };
       this.m_iconFitSource = this.m_iconPending ? "pending" : "missing atlas";
       this.m_iconAtlas = null;
       if this.m_iconPending && IsDefined(cache) {
@@ -1003,17 +1024,23 @@ public class SSPalettePopup extends InMenuPopup {
     let option: ref<SSVariantOption>;
     let id: TweakDBID;
     let current: Bool;
+    let fallback: TweakDBID;
+    let empty: TweakDBID;
     while i < stop {
       option = this.m_options[i];
       id = option.record;
       current = i == this.m_appliedIndex;
-      cell = SSPaletteCell.Build(this.m_command.isScope, this.m_cellWidth, this.m_cellHeight, current);
+      cell = SSPaletteCell.Build(this.m_command.isScope, this.m_cellWidth, this.m_cellHeight, current, option.Source());
       cell.RegisterToCallback(n"OnBtnClick", this, n"OnSSChoose");
       cell.Reparent(this.m_scrollBody, this.GetGameController());
       this.PlaceWidget(cell.GetRootWidget(), Cast<Float>(i % this.m_columns) * (this.m_cellWidth + 4.0),
         Cast<Float>(i / this.m_columns) * (this.m_cellHeight + 4.0), this.m_cellWidth, this.m_cellHeight);
       cell.GetRootWidget().SetInteractive(false);
-      cell.SetFinish(id, current, this.m_atlasCache);
+      fallback = empty;
+      if Equals(option.Source(), "SSS") && this.m_command.isScope {
+        fallback = ItemID.GetTDBID(this.m_command.scope);
+      };
+      cell.SetFinish(id, current, this.m_atlasCache, fallback);
       ArrayPush(this.m_buttons, cell);
       i += 1;
     };

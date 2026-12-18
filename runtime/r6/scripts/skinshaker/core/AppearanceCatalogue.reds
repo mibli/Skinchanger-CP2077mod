@@ -11,6 +11,13 @@ public class SSVariantOption extends IScriptable {
     v.record = TDBID.Create(id);
     return v;
   }
+  public func Source() -> String {
+    if StrBeginsWith(this.id, "native:") { return "native"; };
+    if StrBeginsWith(this.id, "Items.SCP_w_att_scope_") && StrContains(this.id, "__scp_custom_") { return "SSS"; };
+    if StrBeginsWith(this.id, "Items.SCP_") || StrBeginsWith(this.id, "Items.SCPI_") { return "SCP"; };
+    return "";
+  }
+
   public static func Native(id: TweakDBID, label: String) -> ref<SSVariantOption> {
     let v = new SSVariantOption();
     v.id = "native:" + ToString(SSRecordNames.Key(id));
@@ -287,17 +294,35 @@ public abstract class SSInventoryVariants {
       && source.ItemType().GetID() == donor.ItemType().GetID();
   }
 
+  // Explicit resource-pack provenance is stronger than implicit visual tags.
+  // Leave native/native deduplication independent of the user's pack filter.
+  private static func PackDonors(packed: array<TweakDBID>) -> array<TweakDBID> {
+    let result: array<TweakDBID>;
+    let source: String;
+    for proxy in packed {
+      source = TweakDBInterface.GetString(proxy + t".scpLookFrom", "");
+      if StrLen(source) > 0 { ArrayPush(result, TDBID.Create(source)); };
+    };
+    return result;
+  }
+
   private static func NativeOptions(baseId: TweakDBID, resource: String, seen: array<TweakDBID>) -> array<ref<SSVariantOption>> {
     let result: array<ref<SSVariantOption>>;
     let catalogue = SSNativeCatalogue.Get();
     if !IsDefined(catalogue) || !SSNativeWeapons.IsKnown(baseId) || SSInventoryVariants.AmbiguousResource(resource) { return result; };
-    ArrayPush(seen, baseId);
+    let nativeSeen: array<TweakDBID>;
+    ArrayPush(nativeSeen, baseId);
+    let settings = SSPaletteService.Get();
+    let hideCovered = !IsDefined(settings) || settings.HideCoveredNativeLooks();
+    let packedDonors: array<TweakDBID>;
+    if hideCovered { packedDonors = SSInventoryVariants.PackDonors(seen); };
     let candidates = catalogue.Candidates(resource);
     for id in candidates {
-      if SSInventoryVariants.SameNativeModel(baseId, id) && !SSInventoryVariants.Covered(id, seen)
+      if SSInventoryVariants.SameNativeModel(baseId, id) && !SSInventoryVariants.Covered(id, nativeSeen)
+        && (!hideCovered || (!ArrayContains(packedDonors, id) && !SSInventoryVariants.Covered(id, seen)))
         && SSInventoryVariants.EligibleDonor(id) {
         ArrayPush(result, SSVariantOption.Native(id, SSInventoryVariants.NativeLabel(id)));
-        ArrayPush(seen, id);
+        ArrayPush(nativeSeen, id);
       };
     };
     return result;
