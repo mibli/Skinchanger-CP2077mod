@@ -3,12 +3,22 @@
 public class SSVariantOption extends IScriptable {
   public let id: String;
   public let label: String;
+  public let record: TweakDBID;
   public static func Create(id: String, label: String) -> ref<SSVariantOption> {
     let v = new SSVariantOption();
     v.id = id;
     v.label = label;
+    v.record = TDBID.Create(id);
     return v;
   }
+  public static func Native(id: TweakDBID, label: String) -> ref<SSVariantOption> {
+    let v = new SSVariantOption();
+    v.id = "native:" + ToString(SSRecordNames.Key(id));
+    v.label = label;
+    v.record = id;
+    return v;
+  }
+
 }
 
 public class SSNameEntry extends IScriptable {
@@ -26,6 +36,12 @@ public class SSRecordNames extends ScriptableService {
   public static func ShippedLooks() -> array<CName> {
     let values = TweakDBInterface.GetCNameArray(t"SkinShaker.shippedLookNames");
     return values;
+  }
+
+  // Optional scope pack declares its actual generated record IDs. The base
+  // installation has no dependency on the pack or the legacy REDscript.
+  public static func CustomScopeLooks() -> array<CName> {
+    return TweakDBInterface.GetCNameArray(t"SkinShaker.customScopeLookNames");
   }
 
   public static func Key(id: TweakDBID) -> Uint64 {
@@ -69,6 +85,10 @@ public class SSRecordNames extends ScriptableService {
     let looks = SSRecordNames.ShippedLooks();
     let count = ArraySize(looks);
     if count < 0 || count > 20000 { return; };
+    let custom = SSRecordNames.CustomScopeLooks();
+    if ArraySize(custom) <= 2048 {
+      for value in custom { ArrayPush(looks, value); };
+    };
     for value in looks {
       name = NameToString(value);
       if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(name))) {
@@ -96,8 +116,66 @@ public class SSRecordNames extends ScriptableService {
   }
 }
 
+public class SSNativeFamily extends IScriptable {
+  public let resource: String;
+  public let records: array<TweakDBID>;
+}
+
+public class SSNativeCatalogue extends ScriptableService {
+  private let m_families: ref<inkHashMap>;
+
+  public static func Get() -> ref<SSNativeCatalogue> {
+    return GameInstance.GetScriptableServiceContainer().GetService(n"SSNativeCatalogue") as SSNativeCatalogue;
+  }
+
+  private func Build() -> Void {
+    this.m_families = new inkHashMap();
+    let keys = SSNativeWeapons.Keys();
+    let records = TweakDBInterface.GetRecords(n"gamedataWeaponItem_Record");
+    for record in records {
+      if IsDefined(record) {
+        let id = record.GetID();
+        if SSNativeWeapons.Has(keys, id) {
+          let resource = SSInventoryVariants.Resource(id);
+          if StrLen(resource) > 0 {
+            let key = SSRecordNames.Key(TDBID.Create(resource));
+            let family: ref<SSNativeFamily>;
+            if this.m_families.KeyExist(key) {
+              family = this.m_families.Get(key) as SSNativeFamily;
+            } else {
+              family = new SSNativeFamily();
+              family.resource = resource;
+              this.m_families.Insert(key, family);
+            };
+            if IsDefined(family) && Equals(family.resource, resource) {
+              ArrayPush(family.records, id);
+              let i = ArraySize(family.records) - 1;
+              while i > 0 && SSRecordNames.Key(family.records[i - 1]) > SSRecordNames.Key(id) {
+                family.records[i] = family.records[i - 1];
+                i -= 1;
+              };
+              family.records[i] = id;
+            };
+          };
+        };
+      };
+    };
+  }
+
+  public func Candidates(resource: String) -> array<TweakDBID> {
+    let empty: array<TweakDBID>;
+    if !IsDefined(this.m_families) { this.Build(); };
+    let key = SSRecordNames.Key(TDBID.Create(resource));
+    if this.m_families.KeyExist(key) {
+      let family = this.m_families.Get(key) as SSNativeFamily;
+      if IsDefined(family) && Equals(family.resource, resource) { return family.records; };
+    };
+    return empty;
+  }
+}
+
 public abstract class SSInventoryVariants {
-  private static func Resource(id: TweakDBID) -> String {
+  public static func Resource(id: TweakDBID) -> String {
     let res: String = NameToString(TweakDBInterface.GetCName(id + t".appearanceResourceName", n""));
     return Equals(res, "None") ? "" : res;
   }
@@ -122,27 +200,85 @@ public abstract class SSInventoryVariants {
     return ArraySize(parts) == 2 ? parts[1] : "";
   }
 
+  public static func Appearance(id: TweakDBID) -> String {
+    let result = NameToString(TweakDBInterface.GetCName(id + t".appearanceName", n""));
+    return Equals(result, "None") ? "" : result;
+  }
+
+  private static func Technical(name: String) -> Bool {
+    let parts = StrSplit(StrLower(name), "_");
+    return ArrayContains(parts, "unbreakable") || ArrayContains(parts, "retrofix")
+      || ArrayContains(parts, "left") || ArrayContains(parts, "hand")
+      || ArrayContains(parts, "scene");
+  }
+
+  private static func SplitFamily(name: String) -> Bool {
+    let lower = StrLower(name);
+    return StrContains(lower, "preset_saratoga_") || StrContains(lower, "preset_masamune_")
+      || StrContains(lower, "preset_nue_") || StrContains(lower, "preset_knife_");
+  }
+
+  private static func NativeOptions(baseId: TweakDBID, base: String, resource: String, seen: array<String>) -> array<ref<SSVariantOption>> {
+    let result: array<ref<SSVariantOption>>;
+    let catalogue = SSNativeCatalogue.Get();
+    if !IsDefined(catalogue) || !SSNativeWeapons.IsKnown(baseId) { return result; };
+    let candidates = catalogue.Candidates(resource);
+    let knownBase = StrBeginsWith(base, "Items.Preset_");
+    let baseLook = SSInventoryVariants.Appearance(baseId);
+    if !knownBase {
+      // If the original's name is unavailable, do not guess which side of a
+      // split resource it belongs to.
+      for candidate in candidates {
+        if StrLen(SSInventoryVariants.Line(SSRecordNames.Of(candidate))) > 0 { return result; };
+      };
+    };
+    for id in candidates {
+      let name = SSRecordNames.Of(id);
+      let knownName = StrBeginsWith(name, "Items.Preset_");
+      let look = SSInventoryVariants.Appearance(id);
+      // Exact model resource, not broad weapon category. For families which
+      // share resources with a named standalone line, require a known name.
+      let safeLine = (knownName && !SSInventoryVariants.Technical(name) && Equals(SSInventoryVariants.Line(name), SSInventoryVariants.Line(base)))
+        || (!StrBeginsWith(name, "Items.") && !SSInventoryVariants.SplitFamily(base) && Equals(SSInventoryVariants.Line(base), ""));
+      if safeLine && StrLen(look) > 0 && !Equals(look, baseLook) && !ArrayContains(seen, look) && id != baseId {
+        // A stock record can be a visual donor even if it is iconic.
+        // No item replacement or gameplay properties are taken from it.
+        ArrayPush(result, SSVariantOption.Native(id, StrReplace(look, "_", " ")));
+        ArrayPush(seen, look);
+      };
+    };
+    return result;
+  }
+
   public static func GetVariants(base: String) -> array<ref<SSVariantOption>> {
-    let options = SSInventoryVariants.Options(base, false);
+    let options = SSInventoryVariants.Options(TDBID.Create(base), base, false);
     return options;
   }
 
   public static func GetIconicVariants(base: String) -> array<ref<SSVariantOption>> {
-    let options = SSInventoryVariants.Options(base, true);
+    let options = SSInventoryVariants.Options(TDBID.Create(base), base, true);
     return options;
   }
 
-  private static func Options(base: String, iconic: Bool) -> array<ref<SSVariantOption>> {
+  public static func GetVariantsById(id: TweakDBID) -> array<ref<SSVariantOption>> {
+    return SSInventoryVariants.Options(id, SSRecordNames.Of(id), false);
+  }
+
+  public static func GetIconicVariantsById(id: TweakDBID) -> array<ref<SSVariantOption>> {
+    return SSInventoryVariants.Options(id, SSRecordNames.Of(id), true);
+  }
+
+  private static func Options(baseId: TweakDBID, base: String, iconic: Bool) -> array<ref<SSVariantOption>> {
     let result: array<ref<SSVariantOption>>;
     let seen: array<String>;
-    let baseId: TweakDBID = TDBID.Create(base);
+    let seenAppearances: array<String>;
     let resource: String = SSInventoryVariants.Resource(baseId);
     let variant: String;
     let parent: String;
     let parentId: TweakDBID;
     let tag: String;
     let matches: Bool;
-    if !StrBeginsWith(base, "Items.Preset_") || StrLen(resource) == 0 || !IsDefined(TweakDBInterface.GetRecord(baseId)) { return result; };
+    if (!StrBeginsWith(base, "Items.Preset_") && !SSNativeWeapons.IsKnown(baseId)) || StrLen(resource) == 0 || !IsDefined(TweakDBInterface.GetRecord(baseId)) { return result; };
     if iconic && !SSInventoryVariants.IsIconic(baseId) { return result; };
     if !iconic && SSInventoryVariants.IsIconic(baseId) { return result; };
     let looks = SSRecordNames.ShippedLooks();
@@ -153,14 +289,21 @@ public abstract class SSInventoryVariants {
       if (iconic && StrBeginsWith(variant, "Items.SCPI_Preset_")) || (!iconic && StrBeginsWith(variant, "Items.SCP_Preset_")) {
         parent = SSRecordNames.Parent(variant);
         parentId = TDBID.Create(parent);
-        matches = iconic ? Equals(parent, base) : !SSInventoryVariants.IsIconic(parentId)
+        matches = iconic ? Equals(parent, base) : StrBeginsWith(base, "Items.Preset_") && !SSInventoryVariants.IsIconic(parentId)
           && Equals(SSInventoryVariants.Resource(parentId), resource) && Equals(SSInventoryVariants.Line(parent), SSInventoryVariants.Line(base));
         tag = SSInventoryVariants.Tag(variant);
         if matches && StrLen(tag) > 0 && !ArrayContains(seen, tag) && IsDefined(TweakDBInterface.GetRecord(TDBID.Create(variant))) {
           ArrayPush(result, SSVariantOption.Create(variant, StrReplace(tag, "_", " ")));
           ArrayPush(seen, tag);
+          let appearance = SSInventoryVariants.Appearance(TDBID.Create(variant));
+          if StrLen(appearance) > 0 && !ArrayContains(seenAppearances, appearance) { ArrayPush(seenAppearances, appearance); };
+          if !ArrayContains(seenAppearances, tag) { ArrayPush(seenAppearances, tag); };
         };
       };
+    };
+    let native = SSInventoryVariants.NativeOptions(baseId, base, resource, seenAppearances);
+    for option in native {
+      if ArraySize(result) < 128 { ArrayPush(result, option); };
     };
     return result;
   }
@@ -205,6 +348,18 @@ public abstract class SSInventoryVariants {
         for tag in tags {
           ArrayPush(result, prefix + tag);
         };
+        // Keep the exact original model/tier and add only declared custom
+        // records whose assets were generated by the optional scope pack.
+        let custom = SSRecordNames.CustomScopeLooks();
+        if ArraySize(custom) <= 2048 {
+          for value in custom {
+            let name = NameToString(value);
+            if StrBeginsWith(name, prefix + "scp_custom_") && !ArrayContains(result, name)
+              && IsDefined(TweakDBInterface.GetRecord(TDBID.Create(name))) {
+              ArrayPush(result, name);
+            };
+          };
+        };
         return result;
       };
     };
@@ -215,10 +370,12 @@ public abstract class SSInventoryVariants {
     let result: array<ref<SSVariantOption>>;
     let variants = SSInventoryVariants.ScopeCandidates(base);
     let count = ArraySize(variants);
-    if count < 0 || count > 11 { return result; };
+    if count < 0 || count > 64 { return result; };
     for variant in variants {
       if IsDefined(TweakDBInterface.GetRecord(TDBID.Create(variant))) {
-        ArrayPush(result, SSVariantOption.Create(variant, SSInventoryVariants.Tag(variant)));
+        let tag = SSInventoryVariants.Tag(variant);
+        let label = StrBeginsWith(tag, "scp_custom_") ? StrReplace(StrMid(tag, StrLen("scp_custom_"), StrLen(tag) - StrLen("scp_custom_")), "_", " ") : tag;
+        ArrayPush(result, SSVariantOption.Create(variant, label));
       };
     };
     return result;

@@ -1,0 +1,4 @@
+# Seed a typed CName array. Individual add-ons append their own IDs with
+# !append-once; no one pack needs to overwrite another catalogue.
+SkinShaker.customScopeLookNames:
+  - n"None"

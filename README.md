@@ -37,8 +37,7 @@ Requires Cyber Engine Tweaks, REDscript, Codeware, TweakXL and ArchiveXL
 (for the look-tag and secret-look patches). Use this branch with its
 filtered resource pack. Do not copy the full SkinChangerPlus distribution
 into the game alongside it. The optional custom-scope material pack is
-still recognised by its original archive name; its standalone distribution
-has not yet been verified.
+recognised by its original archive name. See the Custom Scopes section below.
 
 ## Mod settings (optional)
 
@@ -96,7 +95,7 @@ consumed while it is open. Arrow keys move focus on press, Enter confirms,
 C or Esc cancels, and clicking outside dismisses the picker. Closing hides the opaque panel immediately while retaining the native notification and its input shield for at least 60 ms. The modal then waits for a short quiet interval and key releases (bounded to 750 ms), completes the Codeware detach/hidden callbacks on the update loop, and guards late native navigation and confirm/cancel events for 350 ms. Fresh physical presses cancel the relevant guard. Pressing the configured picker shortcut during the close transition queues reopening the same validated item after native teardown. The first request opens without private reflection; after the first native attach, subsequent requests wait for the observed notification parent to leave the actual native children list and for the child count to return to its baseline for at least 50 ms. If that does not happen within 1.5 seconds, the request expires. Unexpected uninitialization still defers cleanup of the orphan's own notification token.
 Red marks unapplied focus, teal marks the applied finish and bright cyan marks applied focus. The runtime validates exact weapon and
 fitted scope IDs before any change, and refreshes only the matching detail
-column. Invalid catalogue counts fail closed (scope: 1–11, weapon: 1–128).
+column. Invalid catalogue counts fail closed (scope: 1–64, weapon: 1–128).
 
 For support, a compact read-only status check is still available in the CET console:
 
@@ -132,11 +131,41 @@ empty icon paths retain the vanilla result. Reopen inventory to refresh an
 existing tile after a console change; the palette explicitly refreshes its
 selected detail column. No atlas preloading or full inventory rebuild is added.
 
-The palette uses the existing runtime catalogue. It uses shipped appearance
-records, matches their actual model resource and keeps the
-separate Arasaka/Boar Carver lines distinct. Iconics use their own pinned
-look records. On-demand modded records and legacy inventory records are
-not supported; no compatibility or automatic migration is attempted.
+The palette preserves shipped appearance records and augments them with
+real vanilla weapon donor records for missing appearances. A one-time stock
+record scan uses the native 2.5/Phantom Liberty weapon ID index, groups by
+actual appearance resource, and deduplicates by appearance name. It never
+matches on a broad weapon category or clones a native record just to use
+its appearance. A native donor is identified by its raw TweakDBID
+(`native:<number>` in the CET catalogue), rendered via the same preview
+pipeline, and uses the game's own icon when available. Donors may be iconic,
+but only cosmetic output is captured. Separate Arasaka/Boar Carver lines
+remain distinct; ambiguous nameless records in those families are excluded.
+Previously shipped records and saved preferences remain valid. Modded
+donor records and legacy inventory records are not supported.
+
+## Optional Custom Scopes
+
+To reuse a previously generated `SkinChangerPlus-CustomScopes.zip`:
+
+```sh
+python tools/import-scope-pack.py /path/to/SkinChangerPlus-CustomScopes.zip
+```
+
+Install the resulting SkinShaker-CustomScopes ZIP alongside the updated
+runtime and base resource pack. The converter copies the compiled
+SCP_CustomScopes archive and ArchiveXL patch byte-for-byte, verifies
+cosmetic record definitions and patches belong to matching models/presets,
+and omits the legacy REDscript catalogue entirely. It generates an additive
+TweakXL CName name list (`SkinShaker.customScopeLookNames`) for hash-only
+custom record recovery. Multiple distinctly named YAML catalogue files can
+append with `!append-once`; use the same operation on
+`SkinShaker.shippedLookNames` for additional compatible SCP preview records.
+The existing generated archive is one combined binary pack and should
+not be installed simultaneously with its legacy ZIP. Binary add-ons
+must also have non-conflicting archive/resource paths.
+The custom scopes keep their stock icons unless separately rendered icons
+are supplied. No WolvenKit rebuild is required for conversion.
 
 Diagnostics:
 ```lua

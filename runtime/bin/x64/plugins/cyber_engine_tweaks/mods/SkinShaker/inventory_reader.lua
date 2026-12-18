@@ -19,8 +19,12 @@ return function(utils)
     local id=e and e:GetItemInEquipSlot(gamedataEquipmentArea.Weapon,index)
     if not ts or not utils.is_valid_item_id(id) or not ts:HasItem(player,id) then return nil,"No original weapon in that slot." end
     local base=utils.base_id_from_item_id(id)
-    if not base:match("^Items%.Preset_") then return nil,"Only original vanilla weapon records are supported." end
+    if not base:match("^Items%.Preset_") then
+      local ok, native = pcall(function() return SSNativeWeapons.IsKnown(id.id or id.tdbid) end)
+      if not ok or not native then return nil,"Only original vanilla weapon records are supported." end
+    end
     return {itemID=id,baseId=base}
   end
   return R
 end
+

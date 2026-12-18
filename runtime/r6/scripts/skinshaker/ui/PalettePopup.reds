@@ -558,7 +558,7 @@ public class SSPalettePopup extends InMenuPopup {
     };
     let i = 1;
     while i < ArraySize(this.m_options) {
-      if TDBID.Create(this.m_options[i].id) == this.m_current { this.m_keyFocus = i; break; };
+      if this.m_options[i].record == this.m_current { this.m_keyFocus = i; break; };
       i += 1;
     };
     this.m_appliedIndex = this.m_keyFocus;
@@ -856,7 +856,7 @@ public class SSPalettePopup extends InMenuPopup {
         id = ItemID.GetTDBID(this.m_command.isScope ? this.m_command.scope : this.m_command.weapon);
         current = !TDBID.IsValid(this.m_current);
       } else {
-        id = TDBID.Create(option.id);
+        id = option.record;
         current = id == this.m_current;
       };
       cell = SSPaletteCell.Build(this.m_command.isScope, this.m_cellWidth, this.m_cellHeight, current);

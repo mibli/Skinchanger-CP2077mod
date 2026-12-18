@@ -318,6 +318,8 @@ end
 -- CET-facing diagnostic selection surface, independent of the native palette.
 local finishes = dofile("finish_api.lua")(reader, weaponData, weaponTransmog, scopeTransmog, {
   GetVariants=function(id) return SSInventoryVariants.GetVariants(id) end,
+  GetVariantsById=function(id) return SSInventoryVariants.GetVariantsById(id) end,
+  GetIconicVariantsById=function(id) return SSInventoryVariants.GetIconicVariantsById(id) end,
   GetIconicVariants=function(id) return SSInventoryVariants.GetIconicVariants(id) end,
   GetScopeVariants=function(id) return SSInventoryVariants.GetScopeVariants(id) end,
   ScopeCandidates=function(id) return SSInventoryVariants.ScopeCandidates(id) end,

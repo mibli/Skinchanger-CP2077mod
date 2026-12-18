@@ -750,7 +750,7 @@ public class SSPaletteService extends ScriptableService {
 
 public abstract class SSPaletteItems {
   public static func ValidCount(count: Int32, scopeMode: Bool) -> Bool {
-    return count > 0 && count <= (scopeMode ? 11 : 128);
+    return count > 0 && count <= (scopeMode ? 64 : 128);
   }
 
   public static func Equipped(id: ItemID) -> Bool {
@@ -763,9 +763,9 @@ public abstract class SSPaletteItems {
   public static func WeaponOptions(id: ItemID) -> array<ref<SSVariantOption>> {
     let result: array<ref<SSVariantOption>>;
     if !SSPaletteItems.Equipped(id) { return result; };
-    let base = SSRecordNames.Of(ItemID.GetTDBID(id));
-    result = SSInventoryVariants.GetVariants(base);
-    if ArraySize(result) == 0 { result = SSInventoryVariants.GetIconicVariants(base); };
+    let base = ItemID.GetTDBID(id);
+    result = SSInventoryVariants.GetVariantsById(base);
+    if ArraySize(result) == 0 { result = SSInventoryVariants.GetIconicVariantsById(base); };
     return result;
   }
 

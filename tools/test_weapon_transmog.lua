@@ -279,3 +279,23 @@ cold.tick(.25)
 assert(previewBody.meshAppearance.value=="pimp1")
 print("Holstered preview copy identity, ambiguous rejection and deferred material change passed")
 
+
+-- Real native donor IDs do not require a synthetic SCP record/name. A saved
+-- preference keeps the raw donor ID across the next Lua session.
+local donor = TweakDBID.new("Items.Preset_Nue_NativeFinish")
+local token = "native:" .. string.format("%.0f", donor.hash + donor.length * 4294967296)
+SSNativeWeapons = {IsKnown=function(id) return id.name == donor.name end}
+SSInventoryVariants.Appearance = function(id) assert(id.name == donor.name); return "native_finish" end
+table.insert(catalogue[default], {id=token, record=donor, label="native finish"})
+local nativeRuntime = dofile(path)(utils,weaponData,resolver)
+weapon = nil
+assert(nativeRuntime.select(selected,token).ok)
+assert(memory.gun.variant == donor.name and memory.gun.look == "native_finish")
+assert(bound.key == token and bound.id.name == donor.name)
+assert(not nativeRuntime.select(selected,"native:999").ok)
+assert(memory.gun.variant == donor.name)
+debugUnknown=true
+local reopened=dofile(path)(utils,weaponData,resolver)
+assert(reopened.current("gun")==token and bound.id.name==donor.name)
+assert(reopened.select(selected,"original").ok and memory.gun==nil)
+print("Native visual donor selection, exact-ID recovery and original restoration passed")

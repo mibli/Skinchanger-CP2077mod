@@ -6,6 +6,12 @@ public abstract class SSInventoryIcons {
       return "";
     };
     let icon = TweakDBInterface.GetString(variant + t".iconPath", "");
+    if StrLen(icon) == 0 || Equals(icon, "None") {
+      let rec = TweakDBInterface.GetItemRecord(variant);
+      if IsDefined(rec) {
+        icon = UIInventoryItemsManager.ResolveItemIconName(variant, rec, GetPlayer(GetGameInstance()));
+      };
+    };
     return Equals(icon, "None") ? "" : icon;
   }
 

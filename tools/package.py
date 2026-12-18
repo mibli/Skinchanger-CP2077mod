@@ -44,7 +44,7 @@ def validate_resources(folder):
         text = p.read_text(encoding="utf-8")
         for key in re.findall(r"^([^# \s][^:]*):", text, re.M):
             if not (key.startswith(("Items.SCP_", "Items.SCPI_", "UIIcon."))
-                    or key in ("$dlc", "SkinShaker.shippedLookNames")):
+                    or key in ("$dlc", "SkinShaker.shippedLookNames", "SkinShaker.customScopeLookNames")):
                 raise RuntimeError(f"Unexpected resource key {key} in {p}")
         if re.search(r"^\s*statModifierGroups:|KrausserBonusStats|SCP_ExtraMod", text, re.M):
             raise RuntimeError(f"Gameplay definition in {p}")

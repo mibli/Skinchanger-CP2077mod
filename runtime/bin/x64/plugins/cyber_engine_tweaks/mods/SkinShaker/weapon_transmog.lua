@@ -20,10 +20,25 @@ local function source_base(record)
   return nil -- no legacy inventory records are supported
 end
 
--- The native picker already resolves iconic/unbreakable record families.
--- Use its catalogue rather than duplicating that logic in Lua.
-local function catalogue_contains(baseId, target)
+-- Use the exact same catalogue and typed record IDs as the picker.
+local function item_record(itemID)
+  local ok, id = pcall(function() return itemID.id or itemID.tdbid end)
+  return ok and id or nil
+end
+
+local function native_key(id)
+  if not id then return nil end
+  local ok, known = pcall(function() return SSNativeWeapons.IsKnown(id) end)
+  if ok and known then
+    return "native:" .. string.format("%.0f", tonumber(id.hash) + tonumber(id.length) * 4294967296)
+  end
+end
+
+local function catalogue_option(baseId, target, itemID)
+  local record = item_record(itemID)
   local getters = {
+    function() if record then return SSInventoryVariants.GetVariantsById(record) end end,
+    function() if record then return SSInventoryVariants.GetIconicVariantsById(record) end end,
     function() return SSInventoryVariants.GetVariants(baseId) end,
     function() return SSInventoryVariants.GetIconicVariants(baseId) end,
   }
@@ -31,11 +46,10 @@ local function catalogue_contains(baseId, target)
     local ok, variants = pcall(getter)
     if ok then
       for _, variant in ipairs(variants or {}) do
-        if variant.id == target then return true end
+        if variant.id == target then return variant end
       end
     end
   end
-  return false
 end
 
 return function(utils, weaponData, resolver, logger)
@@ -335,7 +349,10 @@ return function(utils, weaponData, resolver, logger)
     local rawKey = tostring(raw.hash) .. ":" .. tostring(raw.length)
     local key = variantKeys[rawKey]
     if not key then
-      if not variant_parts(name) then
+      local native = native_key(raw)
+      if native then
+        name = native
+      elseif not variant_parts(name) then
         -- Recover a human-readable name from the existing catalogue by exact
         -- TDBID identity, not merely by matching a skin tag.
         local base = utils.base_id_from_item_id(weaponID)
@@ -368,7 +385,9 @@ return function(utils, weaponData, resolver, logger)
 
   function Runtime.select(weapon, target)
     local catalogueBase = source_base(weapon.baseId)
-    if catalogueBase and (target == weapon.baseId or target == "original") then
+    local originalRecord = item_record(weapon.itemID)
+    local originalNative = native_key(originalRecord)
+    if (catalogueBase or originalNative) and (target == weapon.baseId or target == "original") then
       if not Runtime.forget(weapon.itemID) then
         return { ok = false, message = "Weapon transmog storage unavailable." }
       end
@@ -376,16 +395,33 @@ return function(utils, weaponData, resolver, logger)
       return { ok = true, message = "Original weapon finish restored on re-equip." }
     end
     local base, look = variant_parts(target)
-    if not base then
+    local isNative = type(target) == "string" and target:match("^native:%d+$") ~= nil
+    if not base and not isNative then
       return { ok = false, message = "Unsupported weapon finish record." }
     end
-    if not catalogueBase or not TweakDB:GetRecord(catalogueBase) or not TweakDB:GetRecord(weapon.baseId) then
+    if not ((catalogueBase and TweakDB:GetRecord(catalogueBase) and TweakDB:GetRecord(weapon.baseId))
+         or (originalNative and TweakDB:GetRecord(originalRecord))) then
       return { ok = false, message = "Unrecognized original weapon record." }
     end
-    if not catalogue_contains(weapon.baseId, target) and not catalogue_contains(catalogueBase, target) then
+    local option = catalogue_option(weapon.baseId, target, weapon.itemID)
+    if not option then
       return { ok = false, message = "Weapon finish is not in this original weapon's catalogue." }
     end
-    if not TweakDB:GetRecord(target) then
+    local record
+    if isNative then
+      record = option.record
+      if native_key(record) ~= target then
+        return {ok=false,message="Invalid native appearance donor."}
+      end
+      look = SSInventoryVariants.Appearance(record)
+      if type(look) ~= "string" or look == "" then
+        return {ok=false,message="Native donor has no appearance."}
+      end
+      resolver.bind_id(target, record)
+    else
+      record = TweakDBID.new(target)
+    end
+    if not TweakDB:GetRecord(isNative and record or target) then
       return { ok = false, message = "Weapon finish record unavailable." }
     end
     local player = Game.GetPlayer()
@@ -404,7 +440,7 @@ return function(utils, weaponData, resolver, logger)
       deferred = compatible == 0
     end
     local system = state()
-    if not system or not system:Remember(weapon.itemID, CName.new(look), TweakDBID.new(target)) then
+    if not system or not system:Remember(weapon.itemID, CName.new(look), record) then
       return { ok = false, message = "Could not store weapon finish." }
     end
     local key = Runtime.current(weapon.itemID)
@@ -462,4 +498,5 @@ return function(utils, weaponData, resolver, logger)
 
   return Runtime
 end
+
 

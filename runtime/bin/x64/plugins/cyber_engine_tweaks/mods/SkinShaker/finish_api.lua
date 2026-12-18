@@ -17,8 +17,15 @@ return function(reader, parts, weapon, scope, catalogue)
   function api.weapon_looks(slot)
     local entry,err=slot_entry(slot)
     if not entry then return err end
-    local variants=catalogue.GetVariants(entry.baseId)
-    if #variants==0 then variants=catalogue.GetIconicVariants(entry.baseId) end
+    local record=type(entry.itemID) ~= "string" and (entry.itemID.id or entry.itemID.tdbid)
+    local variants
+    if record and catalogue.GetVariantsById then
+      variants=catalogue.GetVariantsById(record)
+      if #variants==0 then variants=catalogue.GetIconicVariantsById(record) end
+    else
+      variants=catalogue.GetVariants(entry.baseId)
+      if #variants==0 then variants=catalogue.GetIconicVariants(entry.baseId) end
+    end
     return formatted(variants)
   end
   function api.weapon_skin(slot,target)
@@ -63,3 +70,4 @@ return function(reader, parts, weapon, scope, catalogue)
   end
   return api
 end
+
