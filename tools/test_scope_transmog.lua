@@ -1,6 +1,6 @@
 -- Run from repository root: lua tools/test_scope_transmog.lua
-local modulePath = os.getenv("SCP_RUNTIME_MODULE")
-  or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/scope_transmog.lua"
+local base = "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/"
+local modulePath = os.getenv("SCP_RUNTIME_MODULE") or base .. "shaker/scope_transmog.lua"
 local target = "Items.SSS_w_att_scope_short_01__sss_custom_matte_black"
 local military = "Items.SCP_w_att_scope_short_01__military1"
 local neon = "Items.SCP_w_att_scope_short_01__neon1"
@@ -79,7 +79,8 @@ Game = {
 local utils = { item_instance_key = function(id) return id or "" end }
 local weaponData = { inspect_weapon_parts = function(data) return data end }
 local swapEngine = { find_scope_part = function(data) return data end }
-local runtime = dofile(modulePath)(utils, weaponData, swapEngine)
+local runtime = dofile(modulePath)(utils, weaponData, swapEngine, nil,
+  dofile(base .. "lib/ironfixer.lua"), dofile(base .. "lib/scope_appearance.lua"))
 local selected = { itemID = "gun-1" }
 
 assert(runtime.select(selected, target, "Matte Black").ok)

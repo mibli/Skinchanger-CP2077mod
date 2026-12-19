@@ -19,11 +19,16 @@ logging.trace("lifecycle", "loading "..MOD_NAME)
 local utils = dofile("utils.lua")
 local weaponData = dofile("weapon_data.lua")(utils)
 local reader = dofile("inventory_reader.lua")(utils)
-local scopeTransmog = dofile("scope_transmog.lua")(utils, weaponData, reader, logging)
 local weaponResolver = dofile("weapon_appearance_resolver.lua").new(logging)
 local overlapAudit = dofile("native_overlap_audit.lua").new(weaponResolver)
 mod.native_overlap_audit = overlapAudit.command
 local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver, logging)
+local iron = dofile("lib/ironfixer.lua")
+local scopeResolver = dofile("lib/scope_appearance.lua")
+local scopeTransmog = dofile("shaker/scope_transmog.lua")(utils, weaponData, reader, logging,
+  iron, scopeResolver, weaponTransmog.equippedIDs)
+mod.ironfixer = iron
+mod.ironfixer_scope = scopeResolver
 mod.weapon_transmog_debug = function() return weaponTransmog.debug_drawn() end
 local weaponGeometryModule = dofile("weapon_geometry.lua")
 local weaponGeometry = weaponGeometryModule.new(weaponResolver, weaponTransmog, utils, logging)
@@ -343,6 +348,7 @@ local function guarded(label, fn, ...)
   if not ok then logging.warn("lifecycle",label..": "..tostring(err)) end
 end
 registerForEvent("onInit",function()
+  guarded("scope lifecycle",scopeTransmog.install_hooks)
   guarded("refresh hook",weaponRefresh.install_hooks)
   guarded("resolver hooks",weaponResolver.install_hooks)
   guarded("pipeline defaults",function()

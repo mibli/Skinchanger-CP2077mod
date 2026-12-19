@@ -231,3 +231,33 @@ recovery, and loading after removal need game-side testing. The initial palette
 does not include per-finish swatch tints or legacy extra buttons.
 
 The picker chrome uses named native `inkShape` presets, generated once in Codeware's file depot as `skinshaker_palette_shapes_v7.inkshapecollection`. No runtime vertex-list mutation or raster strip approximation is used. If the collection cannot be loaded, the picker remains functional with square-corner frames. The picker chrome explicitly draws the opaque background, margin decoration, six convex vector-frame bands, then the full-width vertical divider in forward Ink child order. Its frame no longer uses a full-size red backing covered by a dark inset. The chrome is revealed after initial layout and cached independently of the notification; SKIN tabs still use native beveled presets. Applied appearances use the game's equipped-item atlas pattern with focus-sensitive tint opacity. Palette diagnostics report the collection load state under `Shapes`.
+
+## IronFixer (experimental runtime library)
+
+The first extraction separates visual operations from SkinShaker's saved
+finish choices. The CET module `lib/ironfixer.lua` consumes value-only
+mesh recipes: `{hash = "<decimal resource hash>", appearance = "<mesh appearance>"}`
+with an optional exact component name. It exposes `describe`, `capture`,
+`apply`, `restore`, `previewSource` and a caller-owned refresh scheduler.
+It holds no inventory IDs, native handles or saved preferences, and never
+edits TweakDB, shared material arrays or equipment slots.
+
+`lib/scope_appearance.lua` translates the native scope housing hashes and
+mesh-name aliases into those recipes. `shaker/scope_transmog.lua` is the
+first client; it remains responsible for saved choices and resolving actual
+fitted scope IDs. The REDscript preview identity bridge compares native
+preview IDs ignoring only the display unique counter. If unavailable, the
+exact preview-ID path remains available; ambiguous matches are rejected.
+Lifecycle events request a bounded retry burst, with the original 250 ms
+poll as a fallback. Normal reconciliation does not flush material caches.
+
+For CET diagnostics, `GetMod("SkinShaker").ironfixer` and
+`GetMod("SkinShaker").ironfixer_scope` expose the two tables.
+Run `lua tools/test_ironfixer.lua` and `lua tools/test_scope_transmog.lua`
+from the repository root for offline mock tests.
+
+This initial extraction deliberately does not migrate the weapon geometry,
+decal or hidden native appearance resolver pipelines, alter scope archives,
+or force native assembly invalidation. The generic capture/restore API is
+available but the scope reset still uses the original re-equip path.
+Game-side lifecycle and REDscript bridge behavior require in-game validation.
