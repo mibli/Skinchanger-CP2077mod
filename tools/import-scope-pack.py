@@ -7,9 +7,12 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from package import ROOT, NEXUS_MOD_ID, git_version, meta_ini
 
-ARCHIVE = "archive/pc/mod/SCP_CustomScopes.archive"
+LEGACY_ARCHIVE = "archive/pc/mod/SCP_CustomScopes.archive"
+LEGACY_PATCH = LEGACY_ARCHIVE + ".xl"
+LEGACY_RECORDS = "r6/tweaks/scp_custom_scopes.yaml"
+ARCHIVE = "archive/pc/mod/SSS_CustomScopes.archive"
 PATCH = ARCHIVE + ".xl"
-RECORDS = "r6/tweaks/scp_custom_scopes.yaml"
+RECORDS = "r6/tweaks/sss_custom_scopes.yaml"
 MANIFEST = "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml"
 THUMBS = "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive"
 ICON_ALIASES = "r6/tweaks/sss_scope_stock_icons.yaml"
@@ -94,19 +97,23 @@ def convert(source, output, version, mod_id, stock_icons=STOCK_ICONS):
         raise ValueError("Choose a different output path")
     if source.is_dir():
         read = lambda name: (source / name).read_bytes()
-        archive, patch, records = (read(name) for name in (ARCHIVE, PATCH, RECORDS))
+        archive, patch, records = (read(name) for name in (LEGACY_ARCHIVE, LEGACY_PATCH, LEGACY_RECORDS))
     else:
         with ZipFile(source) as old:
-            for name in (ARCHIVE, PATCH, RECORDS):
+            for name in (LEGACY_ARCHIVE, LEGACY_PATCH, LEGACY_RECORDS):
                 if old.namelist().count(name) != 1:
                     raise ValueError(f"Missing or duplicate required member: {name}")
-            archive, patch, records = (old.read(name) for name in (ARCHIVE, PATCH, RECORDS))
+            archive, patch, records = (old.read(name) for name in (LEGACY_ARCHIVE, LEGACY_PATCH, LEGACY_RECORDS))
     if archive[:4] != b"RDAR" or len(archive) < 64:
         raise ValueError("Not a compiled REDengine archive")
     parsed = parse_records(records.decode("utf-8-sig"))
     # Check that every declared model/tag has an appearance and housing patch.
     # Reject unrelated game-resource patches before reusing the supplied file.
     validate_patch(patch.decode("utf-8-sig"), parsed)
+    # Rename the TweakDB IDs only. The compiled archive references its original
+    # visual tag and depot paths, which cannot be renamed without rebuilding.
+    parsed = [(name.replace("Items.SCP_", "Items.SSS_", 1), base, tag, icon)
+              for name, base, tag, icon in parsed]
     # Legacy SCP aliases now use equivalent, independently shipped SSS IDs.
     aliases = {f"scp_scope_{model}_default": f"sss_scope_{model}_default" for model in STOCK_MODELS}
     cosmetic = "".join(
@@ -154,6 +161,8 @@ def main():
                     target = output / name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(pack.read(name))
+            for name in (LEGACY_ARCHIVE, LEGACY_PATCH, LEGACY_RECORDS):
+                (output / name).unlink(missing_ok=True)
     else:
         output = args.output or ROOT / "dist" / f"SkinShaker-sss-{version}.zip"
         count = convert(args.source, output, version, args.mod_id)

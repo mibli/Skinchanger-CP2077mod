@@ -17,8 +17,8 @@ from pathlib import Path
 PACK = Path(__file__).resolve().parent
 ROOT = PACK.parents[1]
 MODELS = [f"{kind}_{i:02}" for kind, n in (("long", 6), ("short", 7), ("sniper", 3)) for i in range(1, n+1)]
-NAMESPACE = Path("scp_custom_scopes")
-PREFIX = "scp_custom_"
+NAMESPACE = Path("sss_custom_scopes")
+PREFIX = "sss_custom_"
 CLI_CALLS = Counter()
 
 
@@ -644,7 +644,7 @@ def build_look(assets, source, model, tag, spec):
     return outputs, [(patch_app, app_path), (patch_mesh, mesh_path)]
 
 
-# Retain the proven record IDs and icon aliases used by existing custom packs.
+# Use SSS-only record IDs; the stock icon aliases are supplied by SSS.
 # The eight custom stock icon aliases are supplied by SSS itself; the other
 # eight are native game UIIcon records.
 ICONS = {
@@ -664,13 +664,13 @@ def tweak_records(specs):
         for suffix in ("", "_legendary") if model in TIER5 else ("",):
             base = f"w_att_scope_{model}{suffix}"
             for tag in presets:
-                result.append(f"Items.SCP_{base}__{tag}:\n  $base: Items.{base}\n"
+                result.append(f"Items.SSS_{base}__{tag}:\n  $base: Items.{base}\n"
                               f"  visualTags: [ {tag} ]\n  iconPath: {icon}\n")
     return "\n".join(result)
 
 
 def manifest_records(specs):
-    names = re.findall(r"^Items\.SCP_[^:\n]+(?=:)", tweak_records(specs), re.M)
+    names = re.findall(r"^Items\.SSS_[^:\n]+(?=:)", tweak_records(specs), re.M)
     return "SkinShaker.customScopeLookNames:\n" + "".join(
         f'  - !append-once n"{name}"\n' for name in names)
 
@@ -700,6 +700,11 @@ def stage_install(install, output):
             target = output / path.relative_to(install)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
+    # Remove only the previous generated filenames after the new build succeeds.
+    for legacy in ("archive/pc/mod/SCP_CustomScopes.archive",
+                   "archive/pc/mod/SCP_CustomScopes.archive.xl",
+                   "r6/tweaks/scp_custom_scopes.yaml"):
+        (output / legacy).unlink(missing_ok=True)
 
 
 def is_cr2w(path):
@@ -768,7 +773,7 @@ def compile_sources(cli, sources, source, staging, batch=True):
 
 
 def generate_pack(args, assets, specs, work):
-    source, staging, install = work / "source", work / "SCP_CustomScopes", work / "install"
+    source, staging, install = work / "source", work / "SSS_CustomScopes", work / "install"
     sources, patches = [], []
     built = {}
     skipped = {}
@@ -798,10 +803,10 @@ def generate_pack(args, assets, specs, work):
     patch_yaml = "resource:\n  patch:\n" + "".join(
         f"    {depot(src)}:\n      - {depot(dst)}\n" for src, dst in patches
     )
-    (mod / "SCP_CustomScopes.archive.xl").write_text(patch_yaml, encoding="utf-8")
+    (mod / "SSS_CustomScopes.archive.xl").write_text(patch_yaml, encoding="utf-8")
     tweaks = install / "r6/tweaks"
     tweaks.mkdir(parents=True)
-    (tweaks / "scp_custom_scopes.yaml").write_text(tweak_records(built), encoding="utf-8")
+    (tweaks / "sss_custom_scopes.yaml").write_text(tweak_records(built), encoding="utf-8")
     (tweaks / "zzzz_skinshaker_custom_scope_names.yaml").write_text(manifest_records(built), encoding="utf-8")
     add_stock_icons(install)
     if args.generate_only:
@@ -809,7 +814,7 @@ def generate_pack(args, assets, specs, work):
         return
     compile_sources(args.cli, sources, source, staging, batch=not args.no_batch)
     run(args.cli, "pack", staging, "-o", mod)
-    arc = mod / "SCP_CustomScopes.archive"
+    arc = mod / "SSS_CustomScopes.archive"
     require(arc.is_file() and arc.read_bytes()[:4] == b"RDAR", "Missing packed archive")
     stage_install(install, args.output)
     print(f"Generated SSS install tree: {args.output}")
@@ -862,7 +867,7 @@ def main():
         args.generate_only.mkdir(parents=True, exist_ok=False)
         generate_pack(args, assets, specs, args.generate_only)
     else:
-        with tempfile.TemporaryDirectory(prefix="scp-scope-build-") as work:
+        with tempfile.TemporaryDirectory(prefix="sss-scope-build-") as work:
             generate_pack(args, assets, specs, Path(work))
 
 

@@ -11,11 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 NEXUS_MOD_ID = 0
 COMPONENTS = {"runtime": "runtime", "scp": "res-packs/scp", "sss": "res-packs/sss/build"}
 SSS_MEMBERS = {
-    "archive/pc/mod/SCP_CustomScopes.archive",
-    "archive/pc/mod/SCP_CustomScopes.archive.xl",
+    "archive/pc/mod/SSS_CustomScopes.archive",
+    "archive/pc/mod/SSS_CustomScopes.archive.xl",
     "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive",
     "r6/tweaks/sss_scope_stock_icons.yaml",
-    "r6/tweaks/scp_custom_scopes.yaml",
+    "r6/tweaks/sss_custom_scopes.yaml",
     "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml",
 }
 
@@ -52,7 +52,7 @@ def validate_resources(folder):
     for p in folder.rglob("*.yaml"):
         text = p.read_text(encoding="utf-8")
         for key in re.findall(r"^([^# \s][^:]*):", text, re.M):
-            if not (key.startswith(("Items.SCP_", "Items.SCPI_", "UIIcon."))
+            if not (key.startswith(("Items.SCP_", "Items.SCPI_", "Items.SSS_w_att_scope_", "UIIcon."))
                     or key in ("$dlc", "SkinShaker.shippedLookNames", "SkinShaker.customScopeLookNames")):
                 raise RuntimeError(f"Unexpected resource key {key} in {p}")
         if re.search(r"^\s*statModifierGroups:|KrausserBonusStats|SCP_ExtraMod", text, re.M):
@@ -88,13 +88,13 @@ def main():
         if label == "sss":
             if {p.relative_to(folder).as_posix() for p in files} != SSS_MEMBERS:
                 parser.error("Incomplete or unexpected SSS installation tree")
-            for name in ("SCP_CustomScopes.archive", "SkinChangerPlus_ScopeThumbs.archive"):
+            for name in ("SSS_CustomScopes.archive", "SkinChangerPlus_ScopeThumbs.archive"):
                 with (folder / "archive/pc/mod" / name).open("rb") as f:
                     if f.read(4) != b"RDAR":
                         parser.error(f"SSS build does not contain a valid {name}")
-            records = (folder / "r6/tweaks/scp_custom_scopes.yaml").read_text()
+            records = (folder / "r6/tweaks/sss_custom_scopes.yaml").read_text()
             names = (folder / "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml").read_text()
-            expected = re.findall(r"^Items\.SCP_[^:\n]+(?=:)", records, re.M)
+            expected = re.findall(r"^Items\.SSS_w_att_scope_[^:\n]+(?=:)", records, re.M)
             actual = re.findall(r'!append-once n"([^"]+)"', names)
             if not expected or sorted(expected) != sorted(actual) or len(set(actual)) != len(actual):
                 parser.error("SSS record catalogue does not match the generated records")

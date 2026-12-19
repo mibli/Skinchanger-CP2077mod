@@ -23,16 +23,16 @@ class ScopeTests(unittest.TestCase):
     def setUp(self):
         self.specs = pack.load_config(pack.PACK / "scope-presets.yaml")
     def test_config(self):
-        matte = self.specs["short_01"]["scp_custom_matte_black"]
+        matte = self.specs["short_01"]["sss_custom_matte_black"]
         self.assertEqual(len(self.specs), 16)
-        self.assertEqual(list(self.specs["short_01"]), ["scp_custom_matte_black"])
+        self.assertEqual(list(self.specs["short_01"]), ["sss_custom_matte_black"])
         self.assertEqual(matte["color"], "#101010")
         self.assertEqual(matte["roughness"], .85)
         self.assertEqual(matte["metalness"], .15)
         self.assertEqual(matte["layers"], [0,1,2,3,4,5,6,10,11,12,17,18])
     def test_template(self):
         original = template()
-        clone = pack.tint_template(original, self.specs["short_01"]["scp_custom_matte_black"], ("vanilla",)*3)
+        clone = pack.tint_template(original, self.specs["short_01"]["sss_custom_matte_black"], ("vanilla",)*3)
         self.assertEqual(clone["overrides"]["roughLevelsOut"][0]["v"], {"Elements": [0,.85]})
         self.assertEqual(clone["overrides"]["metalLevelsOut"][0]["v"], {"Elements": [0,.15]})
         self.assertEqual(clone["overrides"]["colorScale"][0]["v"], {"Elements": [16/255]*3})
@@ -47,7 +47,7 @@ class ScopeTests(unittest.TestCase):
                 return copy.deepcopy(setup if p.suffix == ".mlsetup" else template())
         with tempfile.TemporaryDirectory() as d:
             src = Path(d)
-            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), {**self.specs["short_01"]["scp_custom_matte_black"], "layers":[0]},"scp_custom_matte_black")
+            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), {**self.specs["short_01"]["sss_custom_matte_black"], "layers":[0]},"sss_custom_matte_black")
             result = pack.root(pack.read_json(src / (str(out)+".json")))
             self.assertEqual(result["layers"][1], layer)
             self.assertEqual(pack.value(result["layers"][0]["colorScale"]), "vanilla")
@@ -63,7 +63,7 @@ class ScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             src = Path(d)
             out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"),
-                {**self.specs["short_01"]["scp_custom_matte_black"], "layers":[0,1,2]}, "scp_custom_matte_black")
+                {**self.specs["short_01"]["sss_custom_matte_black"], "layers":[0,1,2]}, "sss_custom_matte_black")
             layers = pack.root(pack.read_json(src / (str(out)+".json")))["layers"]
             self.assertEqual(len(files), 3)
             self.assertEqual(layers[0]["material"], layers[2]["material"])
@@ -86,7 +86,7 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(pack.layer_info(layers[2], 2)["family"], "glass")
         self.assertFalse(pack.layer_info(layers[3], 3)["suggested"])
         specs = pack.load_config(pack.PACK / "scope-presets.yaml", ["long_01"])
-        self.assertIn(4, specs["long_01"]["scp_custom_matte_black"]["layers"])
+        self.assertIn(4, specs["long_01"]["sss_custom_matte_black"]["layers"])
     def test_material_library_and_legacy_config(self):
         with tempfile.TemporaryDirectory() as d:
             config = Path(d) / "config.yaml"
@@ -102,17 +102,17 @@ presets:
   legacy: {color: '#111111', roughness: 0.3, metalness: 0.4}
 """)
             result = pack.load_config(config)["short_01"]
-            two = result["scp_custom_two_tone"]
+            two = result["sss_custom_two_tone"]
             self.assertEqual(two["color"], "#123456")
             self.assertEqual(two["layer_materials"][1]["color"], "#303030")
-            self.assertEqual(result["scp_custom_legacy"]["layers"], "auto")
+            self.assertEqual(result["sss_custom_legacy"]["layers"], "auto")
             base = {"material":pack.ref("base/material.mltemplate"), **{field:pack.cname("vanilla") for field in pack.TINT_FIELDS},"overrides":pack.cname("None")}
             setup = doc({"layers":[copy.deepcopy(base), copy.deepcopy(base)]})
             class Assets:
                 def get(self, p):
                     return copy.deepcopy(setup if p.suffix == ".mlsetup" else template())
             src = Path(d)
-            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), two, "scp_custom_two_tone")
+            out, files = pack.recolor_setup(Assets(), src, Path("base/example.mlsetup"), Path("test"), two, "sss_custom_two_tone")
             layers = pack.root(pack.read_json(src / (str(out)+".json")))["layers"]
             self.assertNotEqual(layers[0]["material"], layers[1]["material"])
             self.assertEqual(len(files), 3)
@@ -203,18 +203,40 @@ presets:
             self.assertEqual((install / "archive/pc/mod" / pack.STOCK_ICON_ARCHIVE).read_bytes(), b"RDARfixture")
             self.assertEqual((install / "r6/tweaks" / pack.STOCK_ICON_YAML).read_text(), aliases)
 
+    def test_stage_replaces_legacy_names_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = Path(d) / "new", Path(d) / "old"
+            old_files = (
+                "archive/pc/mod/SCP_CustomScopes.archive",
+                "archive/pc/mod/SCP_CustomScopes.archive.xl",
+                "r6/tweaks/scp_custom_scopes.yaml",
+                "r6/tweaks/unrelated.yaml",
+            )
+            for name in old_files:
+                path = dst / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"old")
+            generated = src / "archive/pc/mod/SSS_CustomScopes.archive"
+            generated.parent.mkdir(parents=True)
+            generated.write_bytes(b"RDAR")
+            pack.stage_install(src, dst)
+            for name in old_files[:3]:
+                self.assertFalse((dst / name).exists())
+            self.assertTrue((dst / old_files[3]).is_file())
+            self.assertEqual((dst / generated.relative_to(src)).read_bytes(), b"RDAR")
+
     def test_catalogue_and_tweaks(self):
         # Exercise all supported model branches and legendary records.
         specs = {m:self.specs["short_01"] for m in pack.MODELS}
         record = pack.tweak_records(specs)
         manifest = pack.manifest_records(specs)
-        self.assertEqual(record.count("visualTags: [ scp_custom_matte_black ]"),22)
+        self.assertEqual(record.count("visualTags: [ sss_custom_matte_black ]"),22)
         self.assertEqual(manifest.count("!append-once"),22)
-        self.assertIn('n"Items.SCP_w_att_scope_long_04_legendary__scp_custom_matte_black"', manifest)
+        self.assertIn('n"Items.SSS_w_att_scope_long_04_legendary__sss_custom_matte_black"', manifest)
         self.assertNotIn("SkinScopeCatalogue", manifest)
         self.assertIn("iconPath: sss_scope_short_06_default", record)
         self.assertNotIn("iconPath: scp_scope_", record)
-        self.assertIn("Items.SCP_w_att_scope_long_04_legendary__scp_custom_matte_black:",record)
+        self.assertIn("Items.SSS_w_att_scope_long_04_legendary__sss_custom_matte_black:",record)
         self.assertIn("$base: Items.w_att_scope_long_04_legendary",record)
     def test_fnv(self):
         self.assertEqual(pack.fnv(Path("scp_darkgrey/scopes/short_01.mlsetup")),12999651508205695114)

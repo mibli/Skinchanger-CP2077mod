@@ -77,12 +77,12 @@ with tempfile.TemporaryDirectory() as temp:
     scope = root / "res-packs/sss/build"
     (scope / "archive/pc/mod").mkdir(parents=True)
     (scope / "r6/tweaks").mkdir(parents=True)
-    (scope / "archive/pc/mod/SCP_CustomScopes.archive").write_bytes(b"RDAR")
-    (scope / "archive/pc/mod/SCP_CustomScopes.archive.xl").write_text("resource: {}")
+    (scope / "archive/pc/mod/SSS_CustomScopes.archive").write_bytes(b"RDAR")
+    (scope / "archive/pc/mod/SSS_CustomScopes.archive.xl").write_text("resource: {}")
     (scope / "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive").write_bytes(b"RDAR")
     (scope / "r6/tweaks/sss_scope_stock_icons.yaml").write_text("UIIcon.sss_scope_short_04_default: {}\n")
-    rec = "Items.SCP_w_att_scope_short_04__scp_custom_matte_black"
-    (scope / "r6/tweaks/scp_custom_scopes.yaml").write_text(rec + ":\n  visualTags: [ scp_custom_matte_black ]\n  iconPath: sss_scope_short_04_default\n")
+    rec = "Items.SSS_w_att_scope_short_04__sss_custom_matte_black"
+    (scope / "r6/tweaks/sss_custom_scopes.yaml").write_text(rec + ":\n  visualTags: [ sss_custom_matte_black ]\n  iconPath: sss_scope_short_04_default\n")
     (scope / "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml").write_text('SkinShaker.customScopeLookNames:\n  - !append-once n"' + rec + '"\n')
     assert build("--component", "sss", "--version", "d2026.12.18.96").returncode == 0
     with ZipFile(root / "dist/SkinShaker-sss-d2026.12.18.96.zip") as archive:

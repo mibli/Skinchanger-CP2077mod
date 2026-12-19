@@ -1,16 +1,20 @@
 -- Runtime-only scope finishes. All stock item and gameplay data stays intact.
 -- The scope picker never replaces inventory items. Gameplay extras remain separate.
 local POLL_INTERVAL = 0.25
-local ARCHIVE = "SCP_CustomScopes.archive"
+local ARCHIVE = "SSS_CustomScopes.archive"
 
 local function parse_variant(record)
   if type(record) ~= "string" then return nil end
   local model, suffix, tag = record:match("^Items%.SCP_w_att_scope_([a-z]+_%d%d)(.-)__([%w_]+)$")
+  if not model then
+    model, suffix, tag = record:match("^Items%.SSS_w_att_scope_([a-z]+_%d%d)(.-)__([%w_]+)$")
+    if not tag or not (tag:match("^sss_custom_") or tag:match("^scp_custom_")) then return nil end
+  end
   if suffix == "" or suffix == "_legendary" then return model, tag end
 end
 
 local function is_custom(tag)
-  return tag:match("^scp_custom_") ~= nil
+  return tag:match("^sss_custom_") ~= nil or tag:match("^scp_custom_") ~= nil
 end
 
 local function scope_model(record)

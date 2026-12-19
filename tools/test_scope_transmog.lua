@@ -1,7 +1,7 @@
 -- Run from repository root: lua tools/test_scope_transmog.lua
 local modulePath = os.getenv("SCP_RUNTIME_MODULE")
   or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/scope_transmog.lua"
-local target = "Items.SCP_w_att_scope_short_01__scp_custom_graphite"
+local target = "Items.SSS_w_att_scope_short_01__sss_custom_matte_black"
 local military = "Items.SCP_w_att_scope_short_01__military1"
 local neon = "Items.SCP_w_att_scope_short_01__neon1"
 local default = "Items.SCP_w_att_scope_short_01__default"
@@ -25,7 +25,7 @@ TweakDBID = { new = function(value) return value end }
 TweakDB = {
   GetRecord = function() return recordExists and {} or nil end,
 }
-ModArchiveExists = function() return pack end
+ModArchiveExists = function(name) return name == "SSS_CustomScopes.archive" and pack end
 local function component(name, hash)
   return {
     mesh = hash and { hash = hash } or nil,
@@ -82,15 +82,15 @@ local swapEngine = { find_scope_part = function(data) return data end }
 local runtime = dofile(modulePath)(utils, weaponData, swapEngine)
 local selected = { itemID = "gun-1" }
 
-assert(runtime.select(selected, target, "Graphite").ok)
+assert(runtime.select(selected, target, "Matte Black").ok)
 assert(scope.baseId == original and preferences["scope-1"].variant == target)
 runtime.tick(0.25)
-assert(housing.meshAppearance.value == "scp_custom_graphite")
-assert(previewHousing.meshAppearance.value == "scp_custom_graphite")
+assert(housing.meshAppearance.value == "sss_custom_matte_black")
+assert(previewHousing.meshAppearance.value == "sss_custom_matte_black")
 assert(decal.calls == 0 and misleading.calls == 0 and nonMesh.calls == 0)
 runtime.tick(0.25)
 assert(housing.calls == 1 and previewHousing.calls == 1)
-assert(runtime.select(selected, "Items.SCP_w_att_scope_long_01__scp_custom_graphite").ok == false)
+assert(runtime.select(selected, "Items.SSS_w_att_scope_long_01__sss_custom_matte_black").ok == false)
 assert(not runtime.select(selected, "Items.Preset_Nue_Default").ok)
 assert(not runtime.select(selected, "Items.SCP_w_att_scope_short_01_other__military1").ok)
 scope.baseId = "Items.SCP_w_att_scope_short_01__default"
@@ -158,6 +158,8 @@ test_housing("long_01", "10919310306352735283",
 -- be called, even for an unknown look, a missing backend, or a stale gun key.
 -- Isolation build deliberately does not load the old picker or swap engine.
 assert(runtime.select(selected,military).ok)
+assert(runtime.select(selected,"Items.SSS_w_att_scope_short_01__scp_custom_graphite").ok)
 assert(runtime.select(selected,"original").ok)
 assert(not state:HasPreferences())
 print("Runtime scope transmog tests passed")
+
