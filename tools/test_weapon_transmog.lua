@@ -1,6 +1,10 @@
 -- Run from repository root: lua tools/test_weapon_transmog.lua
-local path = os.getenv("SCP_WEAPON_RUNTIME_MODULE")
-  or "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/weapon_transmog.lua"
+local basePath = "runtime/bin/x64/plugins/cyber_engine_tweaks/mods/SkinShaker/"
+local path = os.getenv("SCP_WEAPON_RUNTIME_MODULE") or basePath .. "shaker/weapon_transmog.lua"
+local iron = dofile(basePath .. "lib/ironfixer.lua")
+local function newRuntime(utils, weaponData, resolver)
+  return dofile(path)(utils, weaponData, resolver, nil, iron)
+end
 local default = "Items.Preset_Nue_Default"
 local gold = "Items.SCP_Preset_Nue_Pimp__pimp1"
 local neon = "Items.SCP_Preset_Nue_Neon__neon2"
@@ -117,7 +121,7 @@ local resolver = {
   tick = function() end,
   shutdown = function() end,
 }
-local runtime = dofile(path)(utils, weaponData, resolver)
+local runtime = newRuntime(utils, weaponData, resolver)
 local selected = { baseId = default, itemID = "gun" }
 assert(runtime.select(selected, gold).ok)
 assert(memory.gun.look == "pimp1")
@@ -224,7 +228,7 @@ print("Transient world and preview availability tests passed")
 
 -- A fresh Lua session cannot depend on the debug name being registered.
 debugUnknown=true
-local cold=dofile(path)(utils,weaponData,resolver)
+local cold=newRuntime(utils,weaponData,resolver)
 assert(cold.current("gun")==gold, "recover exact name from catalogue using native ID")
 -- Even if a modded catalogue entry is unavailable, the raw native ID is bound.
 local bound
@@ -270,6 +274,15 @@ local oldPreviewID=ts.CreatePreviewItemID
 ts.CreatePreviewItemID=function()return "preview-gun"end
 assert(cold.previewOriginalID(preview)==nil)
 ts.CreatePreviewItemID=oldPreviewID
+-- Native bridge permits only the explicitly normalized identity. The mock
+-- models that result; engine semantics are covered by in-game validation.
+preview.GetItemID=function() return "preview-gun-copy" end
+IronFixerPreviewIdentity={Matches=function(expected,actual)
+  return expected=="preview-gun" and actual=="preview-gun-copy"
+end}
+assert(cold.previewOriginalID(preview)=="gun")
+IronFixerPreviewIdentity=nil
+preview.GetItemID=function() return "preview-gun" end
 cold.decals={deferPreview=function(id,variant)assert(id=="gun" and variant==gold);return true end}
 previewBody.meshAppearance=CName.new("default")
 cold.tick(.25)
@@ -298,14 +311,14 @@ SSInventoryVariants.GetVariants = function() error("Native selection must not re
 local nameReads = 0
 state.VariantName = function() nameReads=nameReads+1; error("Native restore must not resolve name") end
 ts.GetItemInSlot = function() return nil end
-local nativeRuntime = dofile(path)(utils,weaponData,resolver)
+local nativeRuntime = newRuntime(utils,weaponData,resolver)
 weapon = nil
 assert(nativeRuntime.select(selectedNative,token).ok)
 assert(memory[original].variant == donor.name and memory[original].look == "native")
 assert(bound.key == token and bound.id.name == donor.name)
 assert(not nativeRuntime.select(selectedNative,"native:999").ok)
 assert(memory[original].variant == donor.name)
-local reopened=dofile(path)(utils,weaponData,resolver)
+local reopened=newRuntime(utils,weaponData,resolver)
 assert(reopened.current(original)==token and bound.id.name==donor.name)
 assert(nameReads==0)
 local resetQueued=false

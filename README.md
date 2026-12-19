@@ -253,10 +253,18 @@ poll as a fallback. Normal reconciliation does not flush material caches.
 
 For CET diagnostics, `GetMod("SkinShaker").ironfixer` and
 `GetMod("SkinShaker").ironfixer_scope` expose the two tables.
-Run `lua tools/test_ironfixer.lua` and `lua tools/test_scope_transmog.lua`
+Run `lua tools/test_ironfixer.lua`, `lua tools/test_scope_transmog.lua` and
+`lua tools/test_weapon_transmog.lua`
 from the repository root for offline mock tests.
 
-This initial extraction deliberately does not migrate the weapon geometry,
+The weapon client now lives under `shaker/weapon_transmog.lua` as well.
+It uses IronFixer's caller-owned `newAppearanceBank` (bounded asynchronous
+mesh appearance-name cache) and `reconcileMap` (exact donor matching,
+compatibility checks and component application). It also shares preview
+identity matching with the scope client. The bank is reset on the existing
+weapon session boundary; no item or rendered entity is retained by it.
+
+This extraction deliberately does not migrate the weapon geometry,
 decal or hidden native appearance resolver pipelines, alter scope archives,
 or force native assembly invalidation. The generic capture/restore API is
 available but the scope reset still uses the original re-equip path.

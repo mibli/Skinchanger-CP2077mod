@@ -77,6 +77,98 @@ function Iron.capture(entity, filter)
   return result
 end
 
+-- Apply a finish to a component already selected by the caller's exact matcher.
+-- The result reports the native call's return value, not a visual guarantee.
+function Iron.applyComponent(component, appearance, options)
+  options = options or {}
+  if type(appearance) ~= "string" or appearance == "" or appearance == "None" then return "invalid-appearance" end
+  local ok, result = pcall(function()
+    local same = Iron.name(component.meshAppearance) == appearance
+    if same and not options.force then return "unchanged" end
+    if same then component:ResetMaterialCache() end
+    return component:ChangeAppearance(CName.new(appearance), options.wait ~= false) == true
+      and "changed" or "change-rejected"
+  end)
+  return ok and result or "change-rejected"
+end
+
+-- Cache resource appearance names, not weapons or rendered component handles.
+-- Each caller owns its bank and can discard pending tokens on session change.
+function Iron.newAppearanceBank(load, limit)
+  limit = limit or 256
+  local entries, count, sequence = {}, 0, 0
+  local bank = {}
+  function bank.reset()
+    entries, count, sequence = {}, 0, 0
+  end
+  function bank.names(hash)
+    local key = Iron.hash(hash)
+    if not key then return nil end
+    sequence = sequence + 1
+    local entry = entries[key]
+    if not entry then
+      if count >= limit then
+        local oldest, age
+        for k, e in pairs(entries) do
+          if not e.token and (not age or e.used < age) then oldest, age = k, e.used end
+        end
+        if not oldest then return nil end
+        entries[oldest], count = nil, count - 1
+      end
+      local token = load(hash)
+      entry = {token=token, used=sequence}
+      if not token then entry.names = {} end
+      entries[key], count = entry, count + 1
+    end
+    entry.used = sequence
+    if entry.token then
+      if entry.token:IsLoaded() then
+        local resource, names = entry.token:GetResource(), {}
+        if resource then
+          for _, a in ipairs(resource.appearances or {}) do
+            local name = Iron.name(a.name)
+            if name ~= "" and name ~= "None" then names[name] = true end
+          end
+        end
+        entry.names, entry.token = names, nil
+      elseif entry.token:IsFailed() then
+        entry.names, entry.token = {}, nil
+      end
+    end
+    return entry.names
+  end
+  return bank
+end
+
+-- Reconcile an exact donor key -> appearance map with a rendered entity.
+-- The supplied matcher defines the eligible component set (e.g. excludes attachments).
+-- Only appearances confirmed by the mesh resource are ever requested.
+function Iron.reconcileMap(entity, map, bank, keyFor, change)
+  local report = {compatible=0, pending=false, changed=0, unchanged=0, failed=0, rejected={}}
+  if not entity or not entity:IsAttached() or type(map) ~= "table" then return report end
+  for _, component in ipairs(entity:GetComponents()) do
+    local key = keyFor(component)
+    local target = key and map[key]
+    if target then
+      local names = bank.names(component.mesh.hash)
+      if not names then report.pending = true
+      elseif names[target] then
+        report.compatible = report.compatible + 1
+        if change then
+          local result = Iron.applyComponent(component, target)
+          if result == "changed" then report.changed = report.changed + 1
+          elseif result == "unchanged" then report.unchanged = report.unchanged + 1
+          else
+            report.failed = report.failed + 1
+            report.rejected[#report.rejected+1] = {key=key, appearance=target}
+          end
+        end
+      end
+    end
+  end
+  return report
+end
+
 -- Set only existing mesh appearances, never mutate shared mesh/material arrays.
 -- force=true is explicitly for refreshing an already selected material bank.
 -- Normal repeated reconciliation is a no-op, not a material cache flush.
@@ -87,17 +179,10 @@ function Iron.apply(entity, recipe, options)
   if not targets then return report end
   report.matched = #targets
   for _, t in ipairs(targets) do
-    local same = t.descriptor.appearance == t.desired
-    if same and not options.force then
-      report.unchanged = report.unchanged + 1
-    else
-      local ok, result = pcall(function()
-        if same then t.component:ResetMaterialCache() end
-        return t.component:ChangeAppearance(CName.new(t.desired), options.wait ~= false)
-      end)
-      if ok and result == true then report.changed = report.changed + 1
-      else report.failed = report.failed + 1 end
-    end
+    local result = Iron.applyComponent(t.component, t.desired, options)
+    if result == "unchanged" then report.unchanged = report.unchanged + 1
+    elseif result == "changed" then report.changed = report.changed + 1
+    else report.failed = report.failed + 1 end
   end
   if report.failed > 0 then report.status = "change-rejected" end
   return report

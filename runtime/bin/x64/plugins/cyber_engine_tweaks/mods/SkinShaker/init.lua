@@ -22,8 +22,8 @@ local reader = dofile("inventory_reader.lua")(utils)
 local weaponResolver = dofile("weapon_appearance_resolver.lua").new(logging)
 local overlapAudit = dofile("native_overlap_audit.lua").new(weaponResolver)
 mod.native_overlap_audit = overlapAudit.command
-local weaponTransmog = dofile("weapon_transmog.lua")(utils, weaponData, weaponResolver, logging)
 local iron = dofile("lib/ironfixer.lua")
+local weaponTransmog = dofile("shaker/weapon_transmog.lua")(utils, weaponData, weaponResolver, logging, iron)
 local scopeResolver = dofile("lib/scope_appearance.lua")
 local scopeTransmog = dofile("shaker/scope_transmog.lua")(utils, weaponData, reader, logging,
   iron, scopeResolver, weaponTransmog.equippedIDs)

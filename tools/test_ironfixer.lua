@@ -57,4 +57,28 @@ scheduler.signal()
 assert(scheduler.tick(0) and ticks==1)
 assert(scheduler.tick(0.25) and scheduler.tick(0.25) and ticks==3)
 assert(not scheduler.tick(0.5) and scheduler.tick(0.5) and ticks==4)
-print("IronFixer component, identity and lifecycle tests passed")
+-- A resource bank owns only temporary loads and cached appearance names.
+local loaded, loads, failed = false, 0, false
+local bank=iron.newAppearanceBank(function(hash)
+  loads=loads+1
+  return {IsLoaded=function() return loaded end, IsFailed=function() return failed end,
+    GetResource=function() return {appearances={{name=CName.new("neon_1")}}} end}
+end,1)
+components[3]=nil
+local keyFor=function(c) return c==a and "housing" or nil end
+a.meshAppearance=CName.new("default")
+local map={housing="neon_1"}
+assert(iron.reconcileMap(entity,map,bank,keyFor,true).pending and loads==1)
+assert(bank.names("123ULL")==nil and loads==1, "pending token is not evicted")
+loaded=true
+local inspected=iron.reconcileMap(entity,map,bank,keyFor,false)
+assert(inspected.compatible==1 and inspected.changed==0 and a.meshAppearance.value=="default")
+assert(iron.reconcileMap(entity,map,bank,keyFor,true).changed==1)
+assert(iron.reconcileMap(entity,map,bank,keyFor,true).unchanged==1 and loads==1)
+assert(iron.reconcileMap(entity,{housing="missing"},bank,keyFor,true).compatible==0)
+assert(bank.names("123ULL").neon_1 and loads==2, "completed bank entry can be evicted")
+bank.reset()
+loaded=false; failed=true
+assert(next(bank.names("123ULL"))==nil and loads==3)
+assert(next(bank.names("123ULL"))==nil and loads==3, "failed token is not retried per tick")
+print("IronFixer component, identity, lifecycle and resource bank tests passed")
