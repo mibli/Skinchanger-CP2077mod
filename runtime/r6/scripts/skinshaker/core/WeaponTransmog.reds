@@ -804,9 +804,11 @@ public class SSWeaponExtractionIdentityProbe extends ScriptableService {
   private let m_lines: array<String>;
   private let m_ids: array<EntityID>;
   private let m_paths: array<Uint64>;
+  private let m_detailMode: Int32;
 
   public func Arm(marker: CName) -> Bool {
     this.Disarm();
+    this.m_detailMode = 0;
     ArrayClear(this.m_roots);
     ArrayClear(this.m_lines);
     ArrayClear(this.m_ids);
@@ -815,6 +817,15 @@ public class SSWeaponExtractionIdentityProbe extends ScriptableService {
     this.m_marker = marker;
     this.m_handler = GameInstance.GetCallbackSystem().RegisterCallback(n"Entity/Extract", this, n"OnExtract");
     return IsDefined(this.m_handler) && this.m_handler.IsRegistered();
+  }
+
+  // Opt-in detail stages. Inspect only inside the live native callback;
+  // never retain appearance wrappers or expose them to CET.
+  public func ArmDetails(marker: CName, includeResource: Bool) -> Bool {
+    if !this.Arm(marker) { return false; };
+    this.m_detailMode = 1;
+    if includeResource { this.m_detailMode = 2; };
+    return true;
   }
 
   public func Disarm() -> Void {
@@ -851,6 +862,27 @@ public class SSWeaponExtractionIdentityProbe extends ScriptableService {
           "/" + IntToString(ArraySize(groups)) + " | group components: " + IntToString(ArraySize(groups[i].GetComponents()));
         if IsDefined(root) { line = line + " | root class: " + NameToString(root.GetClassName()); };
         if IsDefined(weapon) { line = line + " | item then: " + TDBID.ToStringDEBUG(ItemID.GetTDBID(weapon.GetItemID())); };
+        if this.m_detailMode >= 1 {
+          let definition = groups[i].GetDefinition();
+          if IsDefined(definition) {
+            line = line + " | definition: " + NameToString(definition.name) + " | dependencies: " + IntToString(ArraySize(definition.resolvedDependencies));
+          } else {
+            line = line + " | definition: null";
+          };
+        };
+        if this.m_detailMode >= 2 {
+          let resource = groups[i].GetResource();
+          if IsDefined(resource) {
+            line = line + " | resource type: " + NameToString(resource.baseEntityType) + " / " + NameToString(resource.partType) +
+              " | appearances: " + IntToString(ArraySize(resource.appearances));
+            let appearance: ref<appearanceAppearanceDefinition>;
+            for appearance in resource.appearances {
+              if IsDefined(appearance) { line = line + " | " + NameToString(appearance.name); };
+            };
+          } else {
+            line = line + " | resource: null";
+          };
+        };
         ArrayPush(this.m_lines, line);
         ArrayPush(this.m_roots, root);
         ArrayPush(this.m_ids, builder.GetEntityID());
