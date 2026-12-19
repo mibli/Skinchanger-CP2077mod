@@ -12,6 +12,8 @@ with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     (root / "tools").mkdir()
     shutil.copyfile(Path(__file__).with_name("package.py"), root / "tools/package.py")
+    (root / "res-packs/sss").mkdir(parents=True)
+    shutil.copyfile(Path(__file__).resolve().parents[1] / "res-packs/sss/scope-icons.json", root / "res-packs/sss/scope-icons.json")
     (root / "runtime/r6/scripts").mkdir(parents=True)
     (root / "runtime/r6/scripts/sample.reds").write_text("// sample")
     (root / "res-packs/scp/r6/tweaks").mkdir(parents=True)
@@ -79,16 +81,14 @@ with tempfile.TemporaryDirectory() as temp:
     (scope / "r6/tweaks").mkdir(parents=True)
     (scope / "archive/pc/mod/SSS_CustomScopes.archive").write_bytes(b"RDAR")
     (scope / "archive/pc/mod/SSS_CustomScopes.archive.xl").write_text("resource: {}")
-    (scope / "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive").write_bytes(b"RDAR")
-    (scope / "r6/tweaks/sss_scope_stock_icons.yaml").write_text("UIIcon.sss_scope_short_04_default: {}\n")
     rec = "Items.SSS_w_att_scope_short_04__sss_custom_matte_black"
-    (scope / "r6/tweaks/sss_custom_scopes.yaml").write_text(rec + ":\n  visualTags: [ sss_custom_matte_black ]\n  iconPath: sss_scope_short_04_default\n")
+    (scope / "r6/tweaks/sss_custom_scopes.yaml").write_text(rec + ":\n  visualTags: [ sss_custom_matte_black ]\n  iconPath: kanone_mini_default\n")
     (scope / "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml").write_text('SkinShaker.customScopeLookNames:\n  - !append-once n"' + rec + '"\n')
     assert build("--component", "sss", "--version", "d2026.12.18.96").returncode == 0
     with ZipFile(root / "dist/SkinShaker-sss-d2026.12.18.96.zip") as archive:
-        assert len(archive.namelist()) == 7
+        assert len(archive.namelist()) == 5
     assert not (root / "dist/SkinShaker-runtime-d2026.12.18.96.zip").exists()
-    (scope / "r6/tweaks/sss_scope_stock_icons.yaml").write_text("UIIcon.sss_scope_short_05_default: {}\n")
+    (scope / "r6/tweaks/sss_custom_scopes.yaml").write_text(rec + ":\n  visualTags: [ sss_custom_matte_black ]\n  iconPath: scp_scope_short_04_default\n")
     assert build("--component", "sss", "--version", "d2026.12.18.95").returncode != 0
     tweak.write_text("Items.UnwantedGameplayRecord:\n  statModifierGroups: []\n")
     assert build("--version", "d2026.12.18.99").returncode != 0

@@ -1,5 +1,6 @@
 """Package the runtime and independently selectable resource packs."""
 import argparse
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -13,8 +14,6 @@ COMPONENTS = {"runtime": "runtime", "scp": "res-packs/scp", "sss": "res-packs/ss
 SSS_MEMBERS = {
     "archive/pc/mod/SSS_CustomScopes.archive",
     "archive/pc/mod/SSS_CustomScopes.archive.xl",
-    "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive",
-    "r6/tweaks/sss_scope_stock_icons.yaml",
     "r6/tweaks/sss_custom_scopes.yaml",
     "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml",
 }
@@ -88,21 +87,19 @@ def main():
         if label == "sss":
             if {p.relative_to(folder).as_posix() for p in files} != SSS_MEMBERS:
                 parser.error("Incomplete or unexpected SSS installation tree")
-            for name in ("SSS_CustomScopes.archive", "SkinChangerPlus_ScopeThumbs.archive"):
-                with (folder / "archive/pc/mod" / name).open("rb") as f:
-                    if f.read(4) != b"RDAR":
-                        parser.error(f"SSS build does not contain a valid {name}")
+            with (folder / "archive/pc/mod/SSS_CustomScopes.archive").open("rb") as f:
+                if f.read(4) != b"RDAR":
+                    parser.error("SSS build does not contain a valid scope archive")
             records = (folder / "r6/tweaks/sss_custom_scopes.yaml").read_text()
             names = (folder / "r6/tweaks/zzzz_skinshaker_custom_scope_names.yaml").read_text()
             expected = re.findall(r"^Items\.SSS_w_att_scope_[^:\n]+(?=:)", records, re.M)
             actual = re.findall(r'!append-once n"([^"]+)"', names)
             if not expected or sorted(expected) != sorted(actual) or len(set(actual)) != len(actual):
                 parser.error("SSS record catalogue does not match the generated records")
-            aliases = (folder / "r6/tweaks/sss_scope_stock_icons.yaml").read_text()
-            defined = set(re.findall(r"^UIIcon\.(sss_scope_[^:\n]+):", aliases, re.M))
-            required = set(re.findall(r"^  iconPath: (sss_scope_\w+)$", records, re.M))
-            if not required <= defined:
-                parser.error("SSS records reference missing stock icon aliases")
+            native_icons = json.loads((ROOT / "res-packs/sss/scope-icons.json").read_text())
+            required = re.findall(r"^  iconPath: (\w+)$", records, re.M)
+            if len(required) != len(expected) or not set(required) <= set(native_icons.values()):
+                parser.error("SSS records reference unexpected or non-native icons")
         components.append((folder, label, files))
 
     dist = ROOT / "dist"

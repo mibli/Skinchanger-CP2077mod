@@ -644,15 +644,8 @@ def build_look(assets, source, model, tag, spec):
     return outputs, [(patch_app, app_path), (patch_mesh, mesh_path)]
 
 
-# Use SSS-only record IDs; the stock icon aliases are supplied by SSS.
-# The eight custom stock icon aliases are supplied by SSS itself; the other
-# eight are native game UIIcon records.
-ICONS = {
-    "long_01": "grandstand_default", "long_02": "percipient_deafult",
-    "long_03": "clearvue_default", "long_04": "saika_default",
-    "short_01": "gimleteye_default", "short_02": "hyakume_default",
-    "short_03": "add_vantage_default", "sniper_02": "prospecta_default",
-}
+# Native UIIcon suffixes; no SCP records or archives are required.
+ICONS = read_json(PACK / "scope-icons.json")
 TIER5 = {"long_04", "long_05", "short_06", "short_07", "sniper_01", "sniper_03"}
 
 
@@ -660,7 +653,7 @@ def tweak_records(specs):
     result = []
     for model, presets in specs.items():
         require(model in MODELS, f"Unknown model: {model}")
-        icon = ICONS.get(model, f"sss_scope_{model}_default")
+        icon = ICONS[model]
         for suffix in ("", "_legendary") if model in TIER5 else ("",):
             base = f"w_att_scope_{model}{suffix}"
             for tag in presets:
@@ -675,23 +668,6 @@ def manifest_records(specs):
         f'  - !append-once n"{name}"\n' for name in names)
 
 
-STOCK_ICON_ARCHIVE = "SkinChangerPlus_ScopeThumbs.archive"
-STOCK_ICON_YAML = "sss_scope_stock_icons.yaml"
-
-
-def add_stock_icons(install, assets=PACK / "stock-icons"):
-    """Copy the shared atlas unchanged and install SSS's own icon aliases."""
-    archive = assets / STOCK_ICON_ARCHIVE
-    with archive.open("rb") as stream:
-        require(stream.read(4) == b"RDAR", "Missing compiled shared scope atlas")
-    dest = install / "archive/pc/mod" / STOCK_ICON_ARCHIVE
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(archive, dest)
-    dest = install / "r6/tweaks" / STOCK_ICON_YAML
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(assets / STOCK_ICON_YAML, dest)
-
-
 def stage_install(install, output):
     # Copy only generated files, never delete arbitrary user directories.
     require(install.resolve() != output.resolve(), "Choose a separate staging destination")
@@ -703,7 +679,9 @@ def stage_install(install, output):
     # Remove only the previous generated filenames after the new build succeeds.
     for legacy in ("archive/pc/mod/SCP_CustomScopes.archive",
                    "archive/pc/mod/SCP_CustomScopes.archive.xl",
-                   "r6/tweaks/scp_custom_scopes.yaml"):
+                   "r6/tweaks/scp_custom_scopes.yaml",
+                   "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive",
+                   "r6/tweaks/sss_scope_stock_icons.yaml"):
         (output / legacy).unlink(missing_ok=True)
 
 
@@ -808,7 +786,6 @@ def generate_pack(args, assets, specs, work):
     tweaks.mkdir(parents=True)
     (tweaks / "sss_custom_scopes.yaml").write_text(tweak_records(built), encoding="utf-8")
     (tweaks / "zzzz_skinshaker_custom_scope_names.yaml").write_text(manifest_records(built), encoding="utf-8")
-    add_stock_icons(install)
     if args.generate_only:
         print(f"Generated JSON and install config: {work}")
         return

@@ -24,8 +24,7 @@ make sss
 ```
 
 The build produces `res-packs/sss/build/` with only the install files
-(scope archive, ArchiveXL patch, cosmetic YAML, additive manifest, stock icon
-archive and SSS icon definitions).
+(scope archive, ArchiveXL patch, cosmetic YAML and additive manifest).
 Packaging creates a date-versioned SSS ZIP with meta.ini. The scope archive
 is now `SSS_CustomScopes.archive`, paired with its own ArchiveXL file and
 `sss_custom_scopes.yaml`. Update the runtime at the same time and replace the old
@@ -76,8 +75,6 @@ selects the layers shared between presets, and `overrides` can refine parameters
 or assign materials to individual layer indices. See the bundled config.
 Automatic layer selection is a heuristic, not visual mask analysis. Unselected
 layers, original masks, glass and auxiliary meshes are unchanged. Keep stable
-preset keys if changing colors. SSS ships its own eight stock scope icon aliases with a byte-identical copy of
-the SCP stock scope atlas archive; the remaining aliases use game icons. The
-shared archive has the same install filename so both optional packs can coexist
-without loading duplicate copies. No SCP definitions are required. The picker
+preset keys if changing colors. SSS uses only native game stock icon records, listed in `scope-icons.json`.
+No SCP archive, definitions or assets are included or required. The picker
 uses stock thumbnails for now; color-specific thumbnails are not generated.

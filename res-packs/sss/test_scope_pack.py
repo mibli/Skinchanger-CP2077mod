@@ -190,18 +190,12 @@ presets:
                 assets.prefetch(paths)
             self.assertEqual(len(calls), 2)
 
-    def test_stock_icon_aliases_are_independent(self):
-        aliases = (pack.PACK / "stock-icons/sss_scope_stock_icons.yaml").read_text()
-        expected = set(pack.MODELS) - set(pack.ICONS)
-        self.assertEqual(set(pack.re.findall(r"^UIIcon\.sss_scope_(\w+)_default:", aliases, pack.re.M)), expected)
-        with tempfile.TemporaryDirectory() as d:
-            src, install = Path(d) / "assets", Path(d) / "install"
-            src.mkdir()
-            (src / pack.STOCK_ICON_ARCHIVE).write_bytes(b"RDARfixture")
-            (src / pack.STOCK_ICON_YAML).write_text(aliases)
-            pack.add_stock_icons(install, src)
-            self.assertEqual((install / "archive/pc/mod" / pack.STOCK_ICON_ARCHIVE).read_bytes(), b"RDARfixture")
-            self.assertEqual((install / "r6/tweaks" / pack.STOCK_ICON_YAML).read_text(), aliases)
+    def test_native_scope_icons_cover_all_models(self):
+        self.assertEqual(set(pack.ICONS), set(pack.MODELS))
+        self.assertEqual(pack.ICONS["long_05"], "w_att__scope_long_05")
+        self.assertEqual(pack.ICONS["short_04"], "kanone_mini_default")
+        self.assertEqual(pack.ICONS["sniper_01"], "kanone_max_default")
+        self.assertFalse(any(icon.startswith(("scp_", "sss_")) for icon in pack.ICONS.values()))
 
     def test_stage_replaces_legacy_names_only(self):
         with tempfile.TemporaryDirectory() as d:
@@ -210,6 +204,8 @@ presets:
                 "archive/pc/mod/SCP_CustomScopes.archive",
                 "archive/pc/mod/SCP_CustomScopes.archive.xl",
                 "r6/tweaks/scp_custom_scopes.yaml",
+                "archive/pc/mod/SkinChangerPlus_ScopeThumbs.archive",
+                "r6/tweaks/sss_scope_stock_icons.yaml",
                 "r6/tweaks/unrelated.yaml",
             )
             for name in old_files:
@@ -220,9 +216,9 @@ presets:
             generated.parent.mkdir(parents=True)
             generated.write_bytes(b"RDAR")
             pack.stage_install(src, dst)
-            for name in old_files[:3]:
+            for name in old_files[:-1]:
                 self.assertFalse((dst / name).exists())
-            self.assertTrue((dst / old_files[3]).is_file())
+            self.assertTrue((dst / old_files[-1]).is_file())
             self.assertEqual((dst / generated.relative_to(src)).read_bytes(), b"RDAR")
 
     def test_catalogue_and_tweaks(self):
@@ -234,7 +230,7 @@ presets:
         self.assertEqual(manifest.count("!append-once"),22)
         self.assertIn('n"Items.SSS_w_att_scope_long_04_legendary__sss_custom_matte_black"', manifest)
         self.assertNotIn("SkinScopeCatalogue", manifest)
-        self.assertIn("iconPath: sss_scope_short_06_default", record)
+        self.assertIn("iconPath: w_att_scope_short_06", record)
         self.assertNotIn("iconPath: scp_scope_", record)
         self.assertIn("Items.SSS_w_att_scope_long_04_legendary__sss_custom_matte_black:",record)
         self.assertIn("$base: Items.w_att_scope_long_04_legendary",record)

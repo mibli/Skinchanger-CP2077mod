@@ -34,16 +34,11 @@ with tempfile.TemporaryDirectory() as temp:
         f.writestr(module.LEGACY_PATCH, patch)
         f.writestr(module.LEGACY_RECORDS, records)
         f.writestr("r6/scripts/cp77skinchangerplus/core/SkinScopeCatalogue.reds", "legacy")
-    icons = root / "stock-icons"
-    icons.mkdir()
-    (icons / Path(module.THUMBS).name).write_bytes(archive)
-    (icons / Path(module.ICON_ALIASES).name).write_text("UIIcon.sss_scope_sniper_01_default: {}\n")
-    assert module.convert(old, new, "d2026.12.18.1", 0, icons) == 2
+    assert module.convert(old, new, "d2026.12.18.1", 0) == 2
     with ZipFile(new) as f:
-        assert set(f.namelist()) == {module.ARCHIVE, module.PATCH, module.RECORDS, module.MANIFEST, module.THUMBS, module.ICON_ALIASES, "meta.ini"}
+        assert set(f.namelist()) == {module.ARCHIVE, module.PATCH, module.RECORDS, module.MANIFEST, "meta.ini"}
         assert f.read(module.ARCHIVE) == archive and f.read(module.PATCH) == patch
-        assert module.parse_records(f.read(module.RECORDS).decode().replace("Items.SSS_", "Items.SCP_")) == module.parse_records(records.replace("scp_scope_sniper_01_default", "sss_scope_sniper_01_default"))
-        assert f.read(module.THUMBS) == archive
+        assert module.parse_records(f.read(module.RECORDS).decode().replace("Items.SSS_", "Items.SCP_")) == module.parse_records(records.replace("scp_scope_sniper_01_default", "kanone_max_default"))
         assert b'Items.SSS_w_att_scope_short_01__scp_custom_graphite' in f.read(module.MANIFEST)
         assert b'Items.SSS_w_att_scope_sniper_01_legendary__scp_custom_matte_black' in f.read(module.MANIFEST)
         assert b"version = d2026.12.18.1" in f.read("meta.ini")
