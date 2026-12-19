@@ -65,6 +65,18 @@ local function is_housing(component, model)
   return expected[key] == true
 end
 
+-- Appearance definition names are not always the housing mesh's names.
+-- Verified against the native .app/.mesh recipe audit; keep the saved tag
+-- unchanged and translate only at the component boundary.
+local HOUSING_APPEARANCE_ALIASES = {
+  short_02 = {
+    military1 = "military_1", military2 = "military_2",
+    neon1 = "neon_1", neon2 = "neon_2",
+    pimp1 = "pimp_1", pimp2 = "pimp_2",
+  },
+  short_03 = { frank = "Frank_Kenshin" },
+}
+
 return function(utils, weaponData, swapEngine, logger)
   local Runtime = {}
   local elapsed = 0
@@ -98,6 +110,8 @@ return function(utils, weaponData, swapEngine, logger)
     if not entity or not entity:IsAttached() then return end
     local model, tag = resolve_look(scope, system)
     if not model then return end
+    local aliases = HOUSING_APPEARANCE_ALIASES[model]
+    local meshAppearance = aliases and aliases[tag] or tag
 
     -- Multiple components may render different chunks of the same housing
     -- resource. Apply to each of those, never to the other scope resources.
@@ -105,8 +119,8 @@ return function(utils, weaponData, swapEngine, logger)
     for _, component in ipairs(entity:GetComponents()) do
       if is_housing(component, model) then
         found = true
-        if name_string(component.meshAppearance) ~= tag then
-          component:ChangeAppearance(CName.new(tag), true)
+        if name_string(component.meshAppearance) ~= meshAppearance then
+          component:ChangeAppearance(CName.new(meshAppearance), true)
         end
       end
     end

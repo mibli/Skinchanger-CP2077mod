@@ -125,7 +125,9 @@ assert(runtime.forget("gun-1"))
 assert(not state:HasPreferences())
 -- Reproduce the actual CET dumps for short_06 and long_01. Several names
 -- pass the old heuristic, but only the actual housing hash is eligible.
-local function test_housing(model, hash, otherHashes)
+local function test_housing(model, hash, otherHashes, tag, expected)
+  tag = tag or "military1"
+  expected = expected or tag
   scope.baseId = "Items.w_att_scope_" .. model .. "_Generated"
   local primary = component("w_att__scope_" .. model .. "_01", hash .. "ULL")
   local duplicate = component("different_assembly_name", hash .. "ULL")
@@ -137,10 +139,11 @@ local function test_housing(model, hash, otherHashes)
   for i = #components, 1, -1 do components[i] = nil end
   components[1], components[2] = primary, duplicate
   for _, c in ipairs(unrelated) do table.insert(components, c) end
-  assert(runtime.select(selected, "Items.SCP_w_att_scope_" .. model .. "__military1").ok)
+  assert(runtime.select(selected, "Items.SCP_w_att_scope_" .. model .. "__" .. tag).ok)
   runtime.tick(0.25)
-  assert(primary.meshAppearance.value == "military1")
-  assert(duplicate.meshAppearance.value == "military1")
+  assert(primary.meshAppearance.value == expected)
+  assert(duplicate.meshAppearance.value == expected)
+  assert(preferences["scope-1"].look == tag)
   for _, c in ipairs(unrelated) do assert(c.calls == 0) end
   runtime.tick(0.25)
   assert(primary.calls == 1 and duplicate.calls == 1)
@@ -153,6 +156,12 @@ test_housing("short_06", "121931447557850563",
   { "14887274667267731054", "3605416672788537020", "16731390419434827564" })
 test_housing("long_01", "10919310306352735283",
   { "11830337265034869978", "456711105873981372", "12196433729613526385", "2512694440877534364" })
+for _, prefix in ipairs({"military", "neon", "pimp"}) do
+  for i = 1, 2 do
+    test_housing("short_02", "14019526922557570611", { "1108159667608352474" }, prefix .. i, prefix .. "_" .. i)
+  end
+end
+test_housing("short_03", "10683171639424709979", {}, "frank", "Frank_Kenshin")
 
 -- Exercise the public picker entry point. The legacy swap backend must never
 -- be called, even for an unknown look, a missing backend, or a stale gun key.
