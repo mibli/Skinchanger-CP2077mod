@@ -28,5 +28,6 @@ scope-inspect:
 	$(PYTHON) $(SSS)/generate-scope-pack.py --game "$(GAME)" --cli "$(WOLVENKIT)" --inspect --report "$(SCOPE_REPORT)" $(if $(SCOPE_MODELS),--models "$(SCOPE_MODELS)",) $(SCOPE_ARGS)
 scope-test:
 	$(PYTHON) $(SSS)/test_scope_pack.py
+	$(PYTHON) tools/test_export_native_scope_recipes.py
 	$(PYTHON) tools/test_import_scope_pack.py
 	$(PYTHON) tools/test_package.py

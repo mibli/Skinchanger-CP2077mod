@@ -78,3 +78,14 @@ layers, original masks, glass and auxiliary meshes are unchanged. Keep stable
 preset keys if changing colors. SSS uses only native game stock icon records, listed in `scope-icons.json`.
 No SCP archive, definitions or assets are included or required. The picker
 uses stock thumbnails for now; color-specific thumbnails are not generated.
+
+## Native scope assembly audit (developer)
+
+After a complete SSS build, run `python tools/export-native-scope-recipes.py`
+from the repository root to inspect the cached original game scope assemblies.
+The audit writes `dist/native-scope-recipe-audit.json` with depot hashes, typed
+mesh component fields from both source and compiled definitions, and any
+housing appearance references missing from the original mesh. It does not
+invoke WolvenKit, install game resources or generate runtime records. If more
+than one complete cached fingerprint exists, pass `--cache <fingerprint-dir>`
+to choose the appropriate game version.
